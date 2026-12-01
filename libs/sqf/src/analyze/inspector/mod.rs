@@ -887,19 +887,20 @@ pub fn run_processed(
             ignored_vars.insert(var.to_ascii_lowercase());
         }
     } else {
-        ignored_vars.insert("_fnc_scriptName".to_ascii_lowercase());
-        ignored_vars.insert("_fnc_scriptNameParent".to_ascii_lowercase());
+        for var in [
+            // from CfgFunctions
+            "_fnc_scriptName",
+            "_fnc_scriptNameParent",
+            // Set by the engine when the file runs as an event handler, which a function file can't see
+            "_thisEvent",
+            "_thisEventHandler",
+            "_thisArgs",
+            "_thisScriptedEventHandler",
+        ] {
+            ignored_vars.insert(var.to_ascii_lowercase());
+        }
     }
 
-    // Set by the engine when the file runs as an event handler, which a function file can't see
-    for var in [
-        "_thisEvent",
-        "_thisEventHandler",
-        "_thisArgs",
-        "_thisScriptedEventHandler",
-    ] {
-        ignored_vars.insert(var.to_ascii_lowercase());
-    }
     let re1 = RE_IGNORE_VARIABLES.get_or_init(|| {
         Regex::new(r"(?:\#pragma hemtt ignore_variables|\/\/ ?IGNORE_PRIVATE_WARNING) ?\[(.*)\]")
             .expect("regex ok")

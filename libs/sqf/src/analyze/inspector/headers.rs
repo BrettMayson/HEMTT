@@ -283,7 +283,6 @@ fn get_regex(inspector_config: &InspectorOptions) -> Option<(Regex, Regex)> {
 
 mod tests {
     #[test]
-
     pub fn test_header() {
         let options =
             hemtt_common::config::InspectorOptions::default().with_header_regex("ace".to_string());
