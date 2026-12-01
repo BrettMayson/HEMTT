@@ -94,6 +94,7 @@ lint!(s52_duplicate_case, true);
 lint!(s53_select_substring_len, true);
 lint!(s54_branch_types_mismatch, false);
 lint!(s57_params_in_loop, true);
+lint!(s58_string_local_variable, true);
 
 #[test]
 fn test_s29_function_undefined() {

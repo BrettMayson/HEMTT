@@ -572,7 +572,8 @@ impl<'a> Inspector<'a> {
                             let _ = self.cmd_generic_call(&rhs_set, None, true); // loop
                             None
                         }
-                        "try" => {
+                        "try" | "collect3denhistory" => {
+                            // code runs immediately, in the current scope
                             let _ = self.cmd_generic_call(&rhs_set, None, false);
                             None
                         }
@@ -881,7 +882,6 @@ pub fn run_processed(
 
     let mut ignored_vars = IndexSet::new();
     ignored_vars.insert("_this".to_ascii_lowercase());
-
     if let Some(Some(vars_to_ignore)) = inspector_config.map(|c| c.vars_to_ignore()) {
         for var in vars_to_ignore {
             ignored_vars.insert(var.to_ascii_lowercase());
@@ -891,6 +891,15 @@ pub fn run_processed(
         ignored_vars.insert("_fnc_scriptNameParent".to_ascii_lowercase());
     }
 
+    // Set by the engine when the file runs as an event handler, which a function file can't see
+    for var in [
+        "_thisEvent",
+        "_thisEventHandler",
+        "_thisArgs",
+        "_thisScriptedEventHandler",
+    ] {
+        ignored_vars.insert(var.to_ascii_lowercase());
+    }
     let re1 = RE_IGNORE_VARIABLES.get_or_init(|| {
         Regex::new(r"(?:\#pragma hemtt ignore_variables|\/\/ ?IGNORE_PRIVATE_WARNING) ?\[(.*)\]")
             .expect("regex ok")

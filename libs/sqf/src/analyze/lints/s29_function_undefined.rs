@@ -10,13 +10,10 @@ use toml::Value;
 
 use crate::{analyze::LintData, BinaryCommand, Expression, Statement};
 
-crate::analyze::lint!(CollectFunctions);
+crate::analyze::lint!(S29FunctionUndefined);
 
-impl Lint<LintData> for CollectFunctions {
-    fn display(&self) -> bool {
-        false
-    }
-
+/// This lint uses data from the Config lint `LintCollectCfgFunctions` 
+impl Lint<LintData> for S29FunctionUndefined {
     fn ident(&self) -> &'static str {
         "function_undefined"
     }

@@ -87,7 +87,18 @@ fn generate_texture_headers(
                 .unwrap_or_default()
                 .to_lowercase();
             if ["paa", "pax"].contains(&ext.as_str()) {
-                textures.push(TextureHeader::from_file(&root, &entry.to_path_buf())?);
+                textures.push(
+                    TextureHeader::from_file(&root, &entry.to_path_buf()).map_err(|e| {
+                        // name the texture, the addon alone doesn't say which file to look at
+                        std::io::Error::new(
+                            e.kind(),
+                            format!(
+                                "{}: {e}",
+                                entry.strip_prefix(&root).unwrap_or(entry).display()
+                            ),
+                        )
+                    })?,
+                );
                 created = true;
             }
         }

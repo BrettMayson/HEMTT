@@ -64,6 +64,8 @@ mod tests {
     inspect!(fnc_header1);
     inspect!(fnc_header2);
     inspect!(cba_funcs);
+    inspect!(test_event_handler_vars);
+    inspect!(test_external_functions);
 
     #[test]
     #[ignore = "more of a test of the wiki than of hemtt, may break on bad edits to the wiki"]

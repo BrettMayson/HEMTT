@@ -15,6 +15,7 @@ pub mod hemtt;
 pub mod inspector;
 pub mod lint;
 pub mod preprocessor;
+pub mod rapify;
 pub mod signing;
 pub mod version;
 
@@ -51,6 +52,9 @@ pub struct ProjectConfig {
 
     /// Inspector specific configuration
     inspector: inspector::InspectorOptions,
+
+    // Rapify specific configuration
+    rapify: rapify::RapifyConfig,
 
     /// Signing specific configuration
     signing: signing::SigningConfig,
@@ -130,6 +134,12 @@ impl ProjectConfig {
     /// Inspector specific configuration
     pub const fn inspector(&self) -> &inspector::InspectorOptions {
         &self.inspector
+    }
+
+    #[must_use]
+    /// Rapify specific configuration
+    pub const fn rapify(&self) -> &rapify::RapifyConfig {
+        &self.rapify
     }
 
     #[must_use]
@@ -230,6 +240,9 @@ pub struct ProjectFile {
     inspector: inspector::InspectorOptionsFile,
 
     #[serde(default)]
+    rapify: rapify::RapifySectionFile,
+
+    #[serde(default)]
     signing: signing::SigningSectionFile,
 
     #[serde(skip)]
@@ -288,6 +301,7 @@ impl TryFrom<ProjectFile> for ProjectConfig {
             lints: file.lints.into(),
             preprocessor: file.preprocessor.into(),
             inspector: file.inspector.into(),
+            rapify: file.rapify.into(),
             signing: file.signing.into(),
             runtime: RuntimeArguments::default(),
             expected_paths,
@@ -322,7 +336,7 @@ impl TryFrom<ProjectFile> for ProjectConfig {
 mod test_helper {
     use std::collections::HashMap;
 
-    use super::{files, hemtt, inspector, lint, preprocessor, signing, version};
+    use super::{files, hemtt, inspector, lint, preprocessor, rapify, signing, version};
 
     impl super::ProjectConfig {
         #[must_use]
@@ -341,6 +355,7 @@ mod test_helper {
                 files: files::FilesSectionFile::default(),
                 lints: lint::LintSectionFile::default(),
                 hemtt: hemtt::HemttSectionFile::default(),
+                rapify: rapify::RapifySectionFile::default(),
                 preprocessor: preprocessor::PreprocessorOptionsFile::default(),
                 inspector: inspector::InspectorOptionsFile::default(),
                 signing: signing::SigningSectionFile::default(),

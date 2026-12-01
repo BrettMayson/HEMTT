@@ -1,0 +1,5 @@
+---
+source: libs/sqf/tests/inspector.rs
+expression: "(issues.len(), issues)"
+---
+(3, [Undefined("_hint", 61..66, false), Undefined("_hint", 123..128, false), Unused("_hint", Assignment(9..14, 19..35), false)])
