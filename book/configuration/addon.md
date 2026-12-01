@@ -3,6 +3,9 @@
 In addition to `.hemtt/project.toml`, HEMTT also supports an optional `addon.toml` in each addon folder.
 
 ```toml,fp=addons/banana/addon.toml
+# ignore mismatched $PBOPREFIX$ for addon
+ignore_pboprefix = true # Default: false
+
 [binarize]
 enabled = false # Default: true
 exclude = [
@@ -32,9 +35,6 @@ exclude_temporary = [
 
 [properties]
 iso = "14001"
-
-# ignore mismatched $PBOPREFIX$ for addon
-ignore_pboprefix = true # Default: false
 ```
 
 ## binarize
@@ -67,6 +67,8 @@ exclude = [
 ## sqfc
 
 HEMTT compiles SQF to SQFC (compiled SQF) for faster loading. Files listed here are still linted, but their SQFC is not included in the PBO, so the game uses the plain SQF.
+
+Files that check `__A3_DEBUG__` (e.g. `#ifdef __A3_DEBUG__`) are compiled twice, and the SQFC includes a second code block that the game uses when started with `-debug`. No configuration is needed.
 
 `sqfc.exclude` is an array of glob patterns for files that should never be compiled to SQFC.
 

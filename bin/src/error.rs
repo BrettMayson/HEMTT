@@ -11,6 +11,9 @@ pub enum Error {
     #[error("No meta.cpp with publishedid found in current directory")]
     PublishedIdNotFound,
 
+    #[error("Steam Workshop error: {0}")]
+    Workshop(String),
+
     #[error("Unable to create link: {0}")]
     #[allow(dead_code)] // Unused on Linux and Mac
     Link(String),
@@ -74,6 +77,12 @@ pub enum Error {
     Zip(#[from] zip::result::ZipError),
     #[error("Stringtable unknown language: {0}")]
     StringtableUnknownLanguage(String),
+    #[error("Stringtable error: {0}")]
+    Stringtable(String),
+    #[error("`{0}` was not found")]
+    NotFound(String),
+    #[error("PBO entry `{0}` would be written outside the output folder")]
+    UnsafePboPath(String),
 }
 
 impl From<vfs::VfsError> for Error {

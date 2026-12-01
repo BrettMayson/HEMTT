@@ -11,4 +11,8 @@ try {
 private _testHandler = { YYY = _testVariable };
 "XXX" addPublicVariableEventHandler _testHandler; // called in event scope, so _testVariable is undef
 
+private _created = 0;
+collect3DENHistory { _created = _created + 1 }; // called immediately in this scope
+systemChat str _created;
+
 // ToDo 2.22 spawn/continueWith
