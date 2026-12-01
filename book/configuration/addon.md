@@ -3,6 +3,10 @@
 In addition to `.hemtt/project.toml`, HEMTT also supports an optional `addon.toml` in each addon folder.
 
 ```toml,fp=addons/banana/addon.toml
+# ignore mismatched $PBOPREFIX$ for addon
+# top level keys must come before any [section], or TOML puts them in that section
+ignore_pboprefix = true # Default: false
+
 [binarize]
 enabled = false # Default: true
 exclude = [
@@ -32,9 +36,6 @@ exclude_temporary = [
 
 [properties]
 iso = "14001"
-
-# ignore mismatched $PBOPREFIX$ for addon
-ignore_pboprefix = true # Default: false
 ```
 
 ## binarize
