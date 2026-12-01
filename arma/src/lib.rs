@@ -1,13 +1,15 @@
-use std::io::{ErrorKind, Read, Write};
+use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::sync::mpsc::{Receiver, Sender};
 
-use arma_rs::{Context, ContextState, Extension, arma};
+use arma_rs::{Context, ContextState, Extension, Value, arma};
 use hemtt_common::arma::control::{
     fromarma::{self, Control, Message},
     toarma,
 };
 
 mod photoshoot;
+mod test;
 
 /// TCP port for communication between HEMTT and Arma 3
 const HEMTT_TCP_PORT: u16 = 21337;
@@ -18,99 +20,140 @@ fn init() -> Extension {
         .command("mission", mission)
         .command("log", log)
         .group("photoshoot", photoshoot::group())
+        .group("test", test::group())
         .finish();
     let ctx = ext.context();
     let (send, recv) = std::sync::mpsc::channel::<Message>();
     ctx.global().set(send);
-    std::thread::spawn(move || {
-        let mut socket = loop {
-            match TcpStream::connect(format!("127.0.0.1:{HEMTT_TCP_PORT}")) {
-                Ok(stream) => {
-                    stream
-                        .set_nonblocking(true)
-                        .expect("failed to set TCP socket to nonblocking mode");
-                    break stream;
-                }
-                Err(_) => {
-                    std::thread::sleep(std::time::Duration::from_millis(1000));
-                }
-            }
-        };
-        loop {
-            let mut len_buf = [0u8; 4];
-            match socket.read_exact(&mut len_buf) {
-                Ok(()) if !len_buf.is_empty() && len_buf != [255u8; 4] => {
-                    let len = u32::from_le_bytes(len_buf);
-                    let mut buf = vec![0u8; len as usize];
-                    if socket.read_exact(&mut buf).is_ok()
-                        && let Ok(buf) = String::from_utf8(buf)
-                        && let Ok(message) = serde_json::from_str::<toarma::Message>(&buf)
-                    {
-                        match message {
-                            toarma::Message::Control(control) => match control {
-                                toarma::Control::Exit => {
-                                    std::process::exit(0);
-                                }
-                            },
-                            toarma::Message::Photoshoot(photoshoot) => match photoshoot {
-                                toarma::Photoshoot::Weapon(weapon) => {
-                                    println!("Weapon: {weapon}");
-                                    ctx.callback_data("hemtt_ps_items", "weapon_add", weapon)
-                                        .expect("callback_data failed");
-                                }
-                                toarma::Photoshoot::Vehicle(vehicle) => {
-                                    println!("Vehicle: {vehicle}");
-                                    ctx.callback_data("hemtt_ps_items", "vehicle_add", vehicle)
-                                        .expect("callback_data failed");
-                                }
-                                toarma::Photoshoot::Preview(class) => {
-                                    println!("Preview: {class}");
-                                    ctx.callback_data("hemtt_ps_previews", "add", class)
-                                        .expect("callback_data failed");
-                                }
-                                toarma::Photoshoot::PreviewRun => {
-                                    println!("PreviewRun");
-                                    ctx.callback_null("hemtt_ps_previews", "run")
-                                        .expect("callback_null failed");
-                                }
-                                toarma::Photoshoot::Done => {
-                                    println!("Done");
-                                    ctx.callback_null("hemtt_ps", "done")
-                                        .expect("callback_null failed");
-                                }
-                            },
-                        }
-                    }
-                }
-                Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                    // Normal for nonblocking sockets, continue
-                }
-                Err(_) => {
-                    // Connection error, sleep a bit and continue
-                    std::thread::sleep(std::time::Duration::from_millis(100));
-                }
-                _ => {
-                    // Empty read or other case
-                }
-            }
+    std::thread::spawn(move || connection(&ctx, recv));
+    ext
+}
 
-            if let Ok(message) = recv.recv_timeout(std::time::Duration::from_millis(100)) {
-                crate::send(&message, &mut socket);
+/// Connect to HEMTT, then relay messages in both directions
+///
+/// Messages sent before the connection is made are buffered in the channel.
+/// If the connection to HEMTT is lost, Arma is closed, there is no way to
+/// continue without it, and leaving Arma open would leave an orphaned process.
+fn connection(ctx: &Context, recv: Receiver<Message>) {
+    let stream = loop {
+        match TcpStream::connect(format!("127.0.0.1:{HEMTT_TCP_PORT}")) {
+            Ok(stream) => break stream,
+            Err(_) => std::thread::sleep(std::time::Duration::from_secs(1)),
+        }
+    };
+    let _ = stream.set_nodelay(true);
+    let mut reader = match stream.try_clone() {
+        Ok(reader) => reader,
+        Err(e) => {
+            println!("failed to clone HEMTT socket: {e}");
+            return;
+        }
+    };
+    let mut writer = stream;
+    std::thread::spawn(move || {
+        for message in recv {
+            if let Err(e) = write_message(&mut writer, &message) {
+                println!("failed to send message to HEMTT: {e}");
+                break;
             }
         }
     });
-    ext
+    loop {
+        match read_message(&mut reader) {
+            Ok(Some(message)) => dispatch(ctx, message),
+            Ok(None) => {}
+            Err(e) => {
+                println!("lost connection to HEMTT: {e}");
+                std::process::exit(0);
+            }
+        }
+    }
+}
+
+/// Read a single length prefixed message
+///
+/// Returns `Ok(None)` if the message could not be parsed, the stream is still usable
+fn read_message(socket: &mut TcpStream) -> std::io::Result<Option<toarma::Message>> {
+    let mut len_buf = [0u8; 4];
+    socket.read_exact(&mut len_buf)?;
+    let len = u32::from_le_bytes(len_buf);
+    let mut buf = vec![0u8; len as usize];
+    socket.read_exact(&mut buf)?;
+    let Ok(buf) = String::from_utf8(buf) else {
+        println!("received non utf-8 message from HEMTT");
+        return Ok(None);
+    };
+    match serde_json::from_str::<toarma::Message>(&buf) {
+        Ok(message) => Ok(Some(message)),
+        Err(e) => {
+            println!("failed to parse message from HEMTT: {e}");
+            Ok(None)
+        }
+    }
+}
+
+fn write_message(socket: &mut TcpStream, message: &fromarma::Message) -> std::io::Result<()> {
+    let message = serde_json::to_string(&message).map_err(std::io::Error::other)?;
+    let len = u32::try_from(message.len()).map_err(std::io::Error::other)?;
+    socket.write_all(&u32::to_le_bytes(len))?;
+    socket.write_all(message.as_bytes())?;
+    socket.flush()
+}
+
+fn dispatch(ctx: &Context, message: toarma::Message) {
+    let result = match message {
+        toarma::Message::Control(toarma::Control::Exit) => {
+            std::process::exit(0);
+        }
+        toarma::Message::Photoshoot(photoshoot) => match photoshoot {
+            toarma::Photoshoot::Weapon(weapon) => {
+                ctx.callback_data("hemtt_ps_items", "weapon_add", weapon)
+            }
+            toarma::Photoshoot::Vehicle(vehicle) => {
+                ctx.callback_data("hemtt_ps_items", "vehicle_add", vehicle)
+            }
+            toarma::Photoshoot::Preview(class) => {
+                ctx.callback_data("hemtt_ps_previews", "add", class)
+            }
+            toarma::Photoshoot::PreviewRun => ctx.callback_null("hemtt_ps_previews", "run"),
+            toarma::Photoshoot::Done => ctx.callback_null("hemtt_ps", "done"),
+        },
+        toarma::Message::Test(test) => match test {
+            toarma::Test::Load(file) => ctx.callback_data("hemtt_test", "load", file),
+            toarma::Test::Run {
+                file,
+                name,
+                timeout,
+            } => ctx.callback_data(
+                "hemtt_test",
+                "run",
+                Value::Array(vec![
+                    Value::String(file),
+                    Value::String(name),
+                    Value::Number(f64::from(timeout)),
+                ]),
+            ),
+        },
+    };
+    if let Err(e) = result {
+        println!("callback failed: {e}");
+    }
+}
+
+/// Queue a message to be sent to HEMTT
+pub fn send(ctx: &Context, message: Message) {
+    let Some(sender) = ctx.global().get::<Sender<Message>>() else {
+        println!("no connection to HEMTT, dropping {message:?}");
+        return;
+    };
+    if let Err(e) = sender.send(message) {
+        println!("failed to queue message for HEMTT: {e}");
+    }
 }
 
 #[allow(clippy::needless_pass_by_value)]
 fn mission(ctx: Context, mission: String) {
-    let Some(sender) = ctx.global().get::<std::sync::mpsc::Sender<Message>>() else {
-        println!("`mission` called without a sender");
-        return;
-    };
-    sender
-        .send(Message::Control(Control::Mission(mission)))
-        .expect("send failed");
+    send(&ctx, Message::Control(Control::Mission(mission)));
 }
 
 #[allow(clippy::needless_pass_by_value)]
@@ -126,23 +169,118 @@ fn log(ctx: Context, level: String, message: String) {
             fromarma::Level::Info
         }
     };
-    let Some(sender) = ctx.global().get::<std::sync::mpsc::Sender<Message>>() else {
-        println!("`log` called without a sender");
-        return;
-    };
-    sender
-        .send(Message::Log(level, message))
-        .expect("send failed");
+    send(&ctx, Message::Log(level, message));
 }
 
-fn send(message: &fromarma::Message, socket: &mut TcpStream) {
-    let message = serde_json::to_string(&message).expect("failed to serialize message");
-    let len = u32::try_from(message.len()).expect("message too large for u32 length prefix");
-    socket
-        .write_all(&u32::to_le_bytes(len))
-        .expect("failed to send message length");
-    socket
-        .write_all(message.as_bytes())
-        .expect("failed to send message payload");
-    socket.flush().expect("flush failed");
+#[cfg(test)]
+mod tests {
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::time::Duration;
+
+    use arma_rs::{Value, testing::Result};
+    use hemtt_common::arma::control::{fromarma, toarma};
+
+    fn read(socket: &mut TcpStream) -> fromarma::Message {
+        let mut len = [0u8; 4];
+        socket.read_exact(&mut len).expect("read length");
+        let mut buf = vec![0u8; u32::from_le_bytes(len) as usize];
+        socket.read_exact(&mut buf).expect("read message");
+        serde_json::from_slice(&buf).expect("parse message")
+    }
+
+    fn write(socket: &mut TcpStream, message: &toarma::Message) {
+        let message = serde_json::to_vec(message).expect("serialize");
+        let len = u32::try_from(message.len()).expect("length");
+        socket.write_all(&len.to_le_bytes()).expect("write length");
+        socket.write_all(&message).expect("write message");
+    }
+
+    #[test]
+    fn relays_test_messages() {
+        // HEMTT listens on a fixed port, skip if something else (like HEMTT) is using it
+        let Ok(listener) = TcpListener::bind(("127.0.0.1", super::HEMTT_TCP_PORT)) else {
+            eprintln!("port {} is in use, skipping", super::HEMTT_TCP_PORT);
+            return;
+        };
+        let ext = super::init().testing();
+
+        let (_, code) = ext.call("test:ready", None);
+        assert_eq!(code, 0);
+        let (mut socket, _) = listener.accept().expect("extension connects");
+        socket
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("timeout");
+        assert!(matches!(
+            read(&mut socket),
+            fromarma::Message::Test(fromarma::Test::Ready)
+        ));
+
+        // HEMTT -> Arma, as an ExtensionCallback
+        write(
+            &mut socket,
+            &toarma::Message::Test(toarma::Test::Run {
+                file: String::from("\\z\\tag\\addons\\main\\tests\\math.sqf"),
+                name: String::from("adds"),
+                timeout: 30,
+            }),
+        );
+        let result = ext.callback_handler(
+            |name, func, data| {
+                if name == "hemtt_test" && func == "run" {
+                    Result::Ok(data)
+                } else {
+                    Result::Continue
+                }
+            },
+            Duration::from_secs(5),
+        );
+        let Result::<Option<Value>, ()>::Ok(Some(data)) = result else {
+            panic!("expected a run callback");
+        };
+        assert_eq!(
+            data,
+            Value::Array(vec![
+                Value::String(String::from("\\z\\tag\\addons\\main\\tests\\math.sqf")),
+                Value::String(String::from("adds")),
+                Value::Number(30.0),
+            ])
+        );
+
+        // Arma -> HEMTT, values are formatted with `str`, so an empty string is no value
+        let (_, code) = ext.call(
+            "test:fail",
+            Some(
+                ["\"assertEq\"", "\"\"", "\"0\"", "\"\"\"text\"\"\""]
+                    .map(String::from)
+                    .to_vec(),
+            ),
+        );
+        assert_eq!(code, 0);
+        let fromarma::Message::Test(fromarma::Test::Failure(failure)) = read(&mut socket) else {
+            panic!("expected a failure");
+        };
+        assert_eq!(failure.kind, "assertEq");
+        assert_eq!(failure.message, "");
+        assert_eq!(failure.left.as_deref(), Some("0"));
+        assert_eq!(failure.right.as_deref(), Some("\"text\""));
+
+        let (_, code) = ext.call(
+            "test:loaded",
+            Some(vec![
+                String::from("\"\\z\\tag\\addons\\main\\tests\\math.sqf\""),
+                String::from("[\"adds\",\"fails\"]"),
+            ]),
+        );
+        assert_eq!(code, 0);
+        let fromarma::Message::Test(fromarma::Test::Loaded { tests, .. }) = read(&mut socket)
+        else {
+            panic!("expected loaded");
+        };
+        assert_eq!(tests, vec!["adds", "fails"]);
+
+        // The extension closes the process when HEMTT disconnects, as Arma should close
+        // without it. Keep the connection open so the test harness can finish.
+        std::mem::forget(socket);
+    }
 }

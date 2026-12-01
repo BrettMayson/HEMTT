@@ -207,25 +207,21 @@ dependencies = [
 [[package]]
 name = "arma-rs"
 version = "1.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "073088d1fe06e078aac2e63d111f13718eac51eef7a4b84b3fe674b5649271fe"
+source = "git+https://github.com/BrettMayson/arma-rs?branch=main#abef6b893c8ebfd777b8a512f48e4247f87326ef"
 dependencies = [
  "arma-rs-proc",
  "crossbeam-channel",
  "libc",
- "link_args",
  "log",
  "seq-macro",
  "state",
- "winapi",
  "windows 0.62.2",
 ]
 
 [[package]]
 name = "arma-rs-proc"
 version = "1.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3734f626a7d15aa789031a581cbeeea35ccbed6c136b7415d7ad6dc6d5caeeed"
+source = "git+https://github.com/BrettMayson/arma-rs?branch=main#abef6b893c8ebfd777b8a512f48e4247f87326ef"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1156,7 +1152,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2466,12 +2462,6 @@ dependencies = [
  "pkg-config",
  "vcpkg",
 ]
-
-[[package]]
-name = "link_args"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2c7721e472624c9aaad27a5eb6b7c9c6045c7a396f2efb6dabaec1b640d5e89b"
 
 [[package]]
 name = "linkme"
@@ -3816,7 +3806,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4456,10 +4446,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5314,7 +5304,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

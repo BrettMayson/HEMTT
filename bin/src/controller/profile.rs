@@ -1,5 +1,3 @@
-#![allow(clippy::unwrap_used)] // Experimental feature
-
 use std::{fs::File, io::Write};
 
 use crate::{context::Context, error::Error};
@@ -22,9 +20,14 @@ pub fn setup(ctx: &Context) -> Result<(), Error> {
         let file = file.to_string();
         trace!("unpacking {:?}", file);
         let path = ctx.profile().join(&file);
-        fs_err::create_dir_all(path.parent().unwrap())?;
+        let Some(data) = embedded::Distributables::get(&file) else {
+            continue;
+        };
+        if let Some(parent) = path.parent() {
+            fs_err::create_dir_all(parent)?;
+        }
         let mut f = File::create(&path)?;
-        f.write_all(&embedded::Distributables::get(&file).unwrap().data)?;
+        f.write_all(&data.data)?;
     }
     Ok(())
 }
@@ -53,15 +56,8 @@ pub fn autotest(ctx: &Context, missions: &[(String, AutotestMission)]) -> Result
                 r#"class {} {{campaign = "";mission = "{}";}};"#,
                 name,
                 match file {
-                    AutotestMission::Internal(s) => format!(
-                        r"{}\autotest\{}",
-                        ctx.profile()
-                            .display()
-                            .to_string()
-                            .replace('/', "\\")
-                            .replace('\n', "\r\n"),
-                        s
-                    ),
+                    AutotestMission::Internal(s) =>
+                        format!(r"{}\autotest\{}", super::arma_path(ctx.profile()), s),
                     AutotestMission::Custom(s) => s.clone(),
                 }
             )
