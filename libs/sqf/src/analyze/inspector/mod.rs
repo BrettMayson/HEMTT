@@ -479,7 +479,8 @@ impl<'a> Inspector<'a> {
                             let _ = self.cmd_generic_call(&rhs_set, None, true); // loop
                             None
                         }
-                        "try" => {
+                        "try" | "collect3denhistory" => {
+                            // code runs immediately, in the current scope
                             let _ = self.cmd_generic_call(&rhs_set, None, false);
                             None
                         }
