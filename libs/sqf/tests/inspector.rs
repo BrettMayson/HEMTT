@@ -55,6 +55,7 @@ mod tests {
     inspect!(test_code_usage);
     inspect!(test_variable_usage);
     inspect!(test_variable_narrowing);
+    inspect!(test_external_functions);
 
     #[test]
     #[ignore = "more of a test of the wiki than of hemtt, may break on bad edits to the wiki"]
