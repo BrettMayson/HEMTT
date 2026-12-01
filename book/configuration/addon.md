@@ -4,7 +4,6 @@ In addition to `.hemtt/project.toml`, HEMTT also supports an optional `addon.tom
 
 ```toml,fp=addons/banana/addon.toml
 # ignore mismatched $PBOPREFIX$ for addon
-# top level keys must come before any [section], or TOML puts them in that section
 ignore_pboprefix = true # Default: false
 
 [binarize]
