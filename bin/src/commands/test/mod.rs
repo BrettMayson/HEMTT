@@ -1,0 +1,563 @@
+use std::sync::Arc;
+
+use crate::{
+    context::Context,
+    controller::{Controller, Outcome},
+    error::Error,
+    report::Report,
+};
+
+use super::{
+    JustArgs, dev,
+    launch::{LaunchArgs, read_profile},
+};
+
+mod error;
+mod locate;
+mod output;
+mod runner;
+
+use self::{
+    error::bcte7_no_tests::NoTests,
+    runner::{TestFile, TestRunner},
+};
+
+#[derive(clap::Parser)]
+#[command(verbatim_doc_comment)]
+/// Run the project's tests in Arma 3
+///
+/// `hemtt test` builds your mod with [`hemtt dev`](dev.md), launches Arma 3 with it,
+/// and runs the tests defined in your addons, reporting the results back to the terminal.
+///
+/// This feature is experimental, and requires Arma 3 v2.18 or newer to report
+/// the location of failed assertions.
+///
+/// ## Writing Tests
+///
+/// Tests are `.sqf` files in an addon's `tests` folder, any folder structure can be used inside it.
+/// Each file registers one or more tests with `hemtt_fnc_test`.
+///
+/// ```sqf,fp=addons/main/tests/math.sqf
+/// #include "..\script_component.hpp"
+///
+/// ["adds numbers", {
+///     [1 + 1, 2] call hemtt_fnc_assertEq;
+/// }] call hemtt_fnc_test;
+///
+/// ["spawns a vehicle", {
+///     private _vehicle = "B_MRAP_01_F" createVehicle [0, 0, 0];
+///     sleep 1;
+///     [alive _vehicle, "the vehicle should be alive"] call hemtt_fnc_assert;
+///     deleteVehicle _vehicle;
+/// }, 10] call hemtt_fnc_test; // Optional timeout in seconds
+/// ```
+///
+/// Tests are named by their addon, file and name, the tests above are
+/// `main::math::adds numbers` and `main::math::spawns a vehicle`.
+///
+/// Each test runs in its own scheduled script, so it can `sleep` and `waitUntil`.
+/// Tests run one at a time, in the order they are registered.
+///
+/// ## Assertions
+///
+/// | Function                | Arguments                | Passes when               |
+/// | ----------------------- | ------------------------ | ------------------------- |
+/// | `hemtt_fnc_assert`      | `[condition, message]`   | `condition` is `true`     |
+/// | `hemtt_fnc_assertEq`    | `[left, right, message]` | `left isEqualTo right`    |
+/// | `hemtt_fnc_assertNotEq` | `[left, right, message]` | `!(left isEqualTo right)` |
+/// | `hemtt_fnc_fail`        | `[message]`              | never                     |
+///
+/// The message is optional. A failed assertion stops the test. Assertions in a script
+/// the test spawned can not stop it, but they still fail the test if they fail before it finishes.
+///
+/// A script error while a test is running also fails the test.
+///
+/// If the first test compared against `3` instead, it would be reported as:
+///
+/// ```text
+/// error[BCTE1]: test `main::math::adds numbers` failed: assertion `left == right` failed
+///   ┌─ addons/main/tests/math.sqf:4:5
+///   │
+/// 4 │     [1 + 1, 3] call hemtt_fnc_assertEq;
+///   │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ left: 2, right: 3
+///   │
+///   = note:  left: 2
+///           right: 3
+/// ```
+///
+/// ## Configuration
+///
+/// Arma 3 is launched with the `test` launch profile if it exists, otherwise the default profile.
+/// Other profiles can be used with `--profile`. See [`hemtt launch`](launch.md) for the options.
+///
+/// ```toml,fp=.hemtt/launch.toml
+/// [test]
+/// workshop = [
+///     "450814997", # CBA_A3's Workshop ID
+/// ]
+/// ```
+pub struct Command {
+    #[arg(verbatim_doc_comment)]
+    /// Only run tests whose name contains one of these filters
+    ///
+    /// ```bash
+    /// hemtt test math # main::math::adds numbers
+    /// ```
+    filters: Vec<String>,
+
+    #[arg(long, action = clap::ArgAction::Append)]
+    /// Skip tests whose name contains this filter
+    skip: Vec<String>,
+
+    #[arg(long, short, action = clap::ArgAction::Append, verbatim_doc_comment)]
+    /// Launch profile to use, defaults to `test` if it exists
+    ///
+    /// Configured in either:
+    /// - `.hemtt/project.toml` under `hemtt.launch`
+    /// - `.hemtt/launch.toml`
+    profile: Vec<String>,
+
+    #[arg(long, default_value_t = 30)]
+    /// Seconds a test may run for, unless it sets its own timeout
+    timeout: u32,
+
+    #[arg(raw = true, verbatim_doc_comment)]
+    /// Passthrough additional arguments to Arma 3
+    ///
+    /// ```bash
+    /// hemtt test -- -world=empty
+    /// ```
+    passthrough: Vec<String>,
+
+    #[clap(flatten)]
+    binarize: dev::BinarizeArgs,
+
+    #[clap(flatten)]
+    just: JustArgs,
+
+    #[clap(flatten)]
+    global: crate::GlobalArgs,
+}
+
+/// Execute the test command
+///
+/// # Errors
+/// [`Error`] depending on the modules
+/// [`Error::Io`] if an IO error occurs in the Arma controller
+pub fn execute(cmd: &Command) -> Result<Report, Error> {
+    let mut report = Report::new();
+    let global = Context::read_global()?;
+    let config = Context::read_project()?;
+    let mut profiles = cmd.profile.clone();
+    if profiles.is_empty() && config.hemtt().launch().contains_key("test") {
+        profiles.push(String::from("test"));
+    }
+    let Some(mut launch) = read_profile(&global, &config, &profiles, &mut report) else {
+        return Ok(report);
+    };
+    launch.set_mission(None);
+
+    let (dev_report, ctx) = dev::execute(
+        &dev::Command {
+            global: cmd.global.clone(),
+            dev: dev::DevArgs {
+                optional: Vec::new(),
+                all_optionals: true,
+                no_rap: false,
+            },
+            binarize: cmd.binarize.clone(),
+            just: JustArgs {
+                just: cmd.just.just.clone(),
+            },
+        },
+        launch.optionals(),
+        launch.binarize(),
+    )?;
+    report.merge(dev_report);
+    if report.failed() {
+        return Ok(report);
+    }
+
+    let files = discover(&ctx)?;
+    if files.is_empty() {
+        report.push(NoTests::code(false));
+        return Ok(report);
+    }
+    debug!("Found {} test files", files.len());
+
+    let runner = Arc::new(TestRunner::new(
+        files,
+        cmd.filters.clone(),
+        cmd.skip.clone(),
+        cmd.timeout,
+    ));
+    let mut controller = Controller::new();
+    controller.add_action(Box::new(runner.clone()));
+    let (launch_report, outcome) = controller.run(
+        &ctx,
+        &LaunchArgs::for_controller(cmd.passthrough.clone()),
+        &launch,
+    )?;
+    report.merge(launch_report);
+    if outcome == Outcome::NotLaunched {
+        return Ok(report);
+    }
+    report.extend(runner.complete(outcome));
+    Ok(report)
+}
+
+/// Find the test files in every addon
+fn discover(ctx: &Context) -> Result<Vec<TestFile>, Error> {
+    let mut files = Vec::new();
+    for addon in ctx.addons() {
+        let tests = ctx.workspace_path().join(addon.folder())?.join("tests")?;
+        if !tests.is_dir()? {
+            continue;
+        }
+        let root = format!("{}/", tests.as_str());
+        for path in tests.walk_dir()? {
+            if !path.is_file()?
+                || !path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("sqf"))
+            {
+                continue;
+            }
+            let Some(relative) = path.as_str().strip_prefix(&root) else {
+                continue;
+            };
+            let stem = relative.rsplit_once('.').map_or(relative, |(stem, _)| stem);
+            files.push(TestFile {
+                game_path: format!(
+                    "\\{}\\tests\\{}",
+                    addon.prefix(),
+                    relative.replace('/', "\\")
+                ),
+                display: format!("{}::{}", addon.name(), stem.replace('/', "::")),
+                path,
+            });
+        }
+    }
+    files.sort_by(|a, b| a.display.cmp(&b.display));
+    Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use std::sync::Arc;
+
+    use clap::Parser;
+    use hemtt_common::arma::control::{
+        fromarma::{self, Failure, ScriptError, StackFrame},
+        toarma,
+    };
+    use hemtt_workspace::reporting::WorkspaceFiles;
+    use sealed_test::prelude::*;
+
+    use crate::{
+        context::Context,
+        controller::{Action, Outcome},
+    };
+
+    use super::{discover, runner::TestRunner};
+
+    const MATH: &str = "\\z\\tag\\addons\\main\\tests\\math.sqf";
+    const SLOW: &str = "\\z\\tag\\addons\\main\\tests\\nested\\slow.sqf";
+    const RUNNER: &str = "Z:\\tmp\\hemtt\\profile\\autotest\\hemtt_test.VR\\init.sqf";
+
+    fn dev() -> (hemtt_test::directory::TemporaryDirectory, Context) {
+        let directory = hemtt_test::directory::TemporaryDirectory::copy(&std::path::PathBuf::from(
+            format!("{}/tests/workspace_test/", env!("CARGO_MANIFEST_DIR")),
+        ));
+        let cli = crate::Cli::parse_from(["hemtt", "dev"]);
+        let Some(crate::Commands::Dev(cmd)) = &cli.command else {
+            unreachable!()
+        };
+        let (report, ctx) = crate::commands::dev::execute(cmd, &[], false).unwrap();
+        assert!(!report.failed());
+        (directory, ctx)
+    }
+
+    fn test(msg: fromarma::Test) -> fromarma::Message {
+        fromarma::Message::Test(msg)
+    }
+
+    fn frame(file: &str, line: u32, scope: &str, snippet: &str) -> StackFrame {
+        StackFrame {
+            file: file.to_string(),
+            line,
+            scope: scope.to_string(),
+            snippet: snippet.to_string(),
+        }
+    }
+
+    fn finished(file: &str, name: &str, timed_out: bool) -> fromarma::Message {
+        test(fromarma::Test::Finished {
+            file: file.to_string(),
+            name: name.to_string(),
+            timed_out,
+        })
+    }
+
+    fn run_of(messages: &[toarma::Message]) -> Option<(String, String)> {
+        match messages {
+            [toarma::Message::Test(toarma::Test::Run { file, name, .. })] => {
+                Some((file.clone(), name.clone()))
+            }
+            _ => None,
+        }
+    }
+
+    #[sealed_test]
+    fn discovers_and_reports() {
+        let (_directory, ctx) = dev();
+        let files = discover(&ctx).unwrap();
+        assert_eq!(
+            files
+                .iter()
+                .map(|f| (f.display.as_str(), f.game_path.as_str()))
+                .collect::<Vec<_>>(),
+            vec![("main::math", MATH), ("main::nested::slow", SLOW)]
+        );
+
+        let runner = Arc::new(TestRunner::new(
+            files,
+            Vec::new(),
+            vec![String::from("skipped")],
+            30,
+        ));
+        let out = runner.incoming(&ctx, test(fromarma::Test::Ready));
+        assert!(matches!(
+            out.as_slice(),
+            [toarma::Message::Test(toarma::Test::Load(f))] if f == MATH
+        ));
+        // Arma may report paths in a different case
+        let out = runner.incoming(
+            &ctx,
+            test(fromarma::Test::Loaded {
+                file: MATH.to_lowercase(),
+                tests: ["adds", "fails", "errors", "skipped thing"]
+                    .map(String::from)
+                    .to_vec(),
+            }),
+        );
+        assert!(matches!(
+            out.as_slice(),
+            [toarma::Message::Test(toarma::Test::Load(f))] if f == SLOW
+        ));
+        let out = runner.incoming(
+            &ctx,
+            test(fromarma::Test::Loaded {
+                file: SLOW.to_string(),
+                tests: vec![String::from("waits")],
+            }),
+        );
+        assert_eq!(run_of(&out), Some((MATH.to_string(), "adds".to_string())));
+
+        let out = runner.incoming(&ctx, finished(MATH, "adds", false));
+        assert_eq!(run_of(&out), Some((MATH.to_string(), "fails".to_string())));
+        runner.incoming(
+            &ctx,
+            test(fromarma::Test::Failure(Failure {
+                kind: String::from("assertEq"),
+                message: String::from("subtraction"),
+                left: Some(String::from("0")),
+                right: Some(String::from("2")),
+                stack: vec![
+                    frame(RUNNER, 150, "hemtt_test", "[] call (_this select 0);"),
+                    frame(
+                        MATH,
+                        7,
+                        "",
+                        "[_value, 2, \"subtraction\"] call hemtt_fnc_assertEq;",
+                    ),
+                    frame(
+                        RUNNER,
+                        70,
+                        "hemtt_assert",
+                        "[\"assertEq\"] call hemtt_test_fnc_fail;",
+                    ),
+                    frame(RUNNER, 25, "", "\"hemtt_comm\" callExtension [];"),
+                ],
+            })),
+        );
+        let out = runner.incoming(&ctx, finished(MATH, "fails", false));
+        assert_eq!(run_of(&out), Some((MATH.to_string(), "errors".to_string())));
+
+        runner.incoming(
+            &ctx,
+            test(fromarma::Test::ScriptError(ScriptError {
+                message: String::from("Error Generic error in expression"),
+                file: String::from("z\\tag\\addons\\main\\tests\\math.sqf"),
+                line: 12,
+                snippet: String::from("_value = _value + \"one\";"),
+            })),
+        );
+        let out = runner.incoming(&ctx, finished(MATH, "errors", false));
+        assert_eq!(run_of(&out), Some((SLOW.to_string(), "waits".to_string())));
+        // a late message for a finished test is ignored
+        assert!(
+            runner
+                .incoming(&ctx, finished(MATH, "errors", false))
+                .is_empty()
+        );
+        assert!(!runner.finished());
+
+        runner.incoming(
+            &ctx,
+            test(fromarma::Test::Started {
+                file: SLOW.to_string(),
+                name: String::from("waits"),
+                timeout: 5.0,
+            }),
+        );
+        assert!(
+            runner
+                .incoming(&ctx, finished(SLOW, "waits", true))
+                .is_empty()
+        );
+        assert!(runner.finished());
+
+        let codes = runner.complete(Outcome::Finished);
+        assert_eq!(
+            codes.iter().map(|c| c.ident()).collect::<Vec<_>>(),
+            vec!["BCTE1", "BCTE2", "BCTE3", "BCTE6"]
+        );
+        let files = WorkspaceFiles::new();
+        let render = |i: usize| {
+            regex::Regex::new("\u{1b}\\[[0-9;]*m")
+                .unwrap()
+                .replace_all(&codes[i].diagnostic().unwrap().to_string(&files), "")
+                .to_string()
+        };
+
+        let assertion = codes[0].diagnostic().unwrap();
+        let label = &assertion.labels[0];
+        let content = label.file().read_to_string().unwrap();
+        assert_eq!(label.file().as_str(), "/addons/main/tests/math.sqf");
+        assert_eq!(
+            &content[label.range().clone()],
+            "[_value, 2, \"subtraction\"] call hemtt_fnc_assertEq"
+        );
+        let text = render(0);
+        assert!(text.contains(
+            "test `main::math::fails` failed: assertion `left == right` failed: subtraction"
+        ));
+        assert!(text.contains("addons/main/tests/math.sqf:7:5"));
+        assert!(text.contains(" left: 0"));
+
+        let text = render(1);
+        assert!(text.contains("test `main::math::errors` failed: script error"));
+        assert!(text.contains("addons/main/tests/math.sqf:12:5"));
+
+        let text = render(2);
+        assert!(text.contains("test `main::nested::slow::waits` timed out after 5 seconds"));
+        assert!(text.contains("nested/slow.sqf:1:2"), "{text}");
+
+        let text = render(3);
+        assert!(text.contains("test result: FAILED. 1 passed; 3 failed"));
+
+        let results = runner.results();
+        assert_eq!(results.len(), 4);
+    }
+
+    #[sealed_test]
+    fn arma_closing_is_reported() {
+        let (_directory, ctx) = dev();
+        let runner = Arc::new(TestRunner::new(
+            discover(&ctx).unwrap(),
+            vec![String::from("math")],
+            Vec::new(),
+            30,
+        ));
+        runner.incoming(&ctx, test(fromarma::Test::Ready));
+        runner.incoming(
+            &ctx,
+            test(fromarma::Test::Loaded {
+                file: MATH.to_string(),
+                tests: vec![String::from("adds"), String::from("fails")],
+            }),
+        );
+        let out = runner.incoming(
+            &ctx,
+            test(fromarma::Test::Loaded {
+                file: SLOW.to_string(),
+                tests: vec![String::from("waits")],
+            }),
+        );
+        // `waits` does not match the filter
+        assert_eq!(run_of(&out), Some((MATH.to_string(), "adds".to_string())));
+        let codes = runner.complete(Outcome::Disconnected);
+        assert_eq!(
+            codes.iter().map(|c| c.ident()).collect::<Vec<_>>(),
+            vec!["BCTE5"]
+        );
+        let note = codes[0].note().unwrap();
+        assert!(note.contains("`main::math::adds` was running"), "{note}");
+        assert!(note.contains("1 test did not run"), "{note}");
+    }
+
+    #[sealed_test]
+    fn no_tests_match() {
+        let (_directory, ctx) = dev();
+        let runner = Arc::new(TestRunner::new(
+            discover(&ctx).unwrap(),
+            vec![String::from("nothing")],
+            Vec::new(),
+            30,
+        ));
+        runner.incoming(&ctx, test(fromarma::Test::Ready));
+        for file in [MATH, SLOW] {
+            runner.incoming(
+                &ctx,
+                test(fromarma::Test::Loaded {
+                    file: file.to_string(),
+                    tests: vec![String::from("adds")],
+                }),
+            );
+        }
+        assert!(runner.finished());
+        let codes = runner.complete(Outcome::Finished);
+        assert_eq!(
+            codes.iter().map(|c| c.ident()).collect::<Vec<_>>(),
+            vec!["BCTE7"]
+        );
+    }
+}
+
+#[cfg(test)]
+mod cli_tests {
+    #![allow(clippy::unwrap_used)]
+
+    use clap::{CommandFactory, Parser};
+
+    #[test]
+    fn parses_filters_and_passthrough() {
+        crate::Cli::command().debug_assert();
+        let cli = crate::Cli::try_parse_from([
+            "hemtt",
+            "test",
+            "math",
+            "vehicle",
+            "--skip",
+            "slow",
+            "-p",
+            "ace",
+            "--timeout",
+            "5",
+            "--",
+            "-world=empty",
+        ])
+        .unwrap();
+        let Some(crate::Commands::Test(cmd)) = cli.command else {
+            unreachable!()
+        };
+        assert_eq!(cmd.filters, vec!["math", "vehicle"]);
+        assert_eq!(cmd.skip, vec!["slow"]);
+        assert_eq!(cmd.profile, vec!["ace"]);
+        assert_eq!(cmd.timeout, 5);
+        assert_eq!(cmd.passthrough, vec!["-world=empty"]);
+    }
+}
