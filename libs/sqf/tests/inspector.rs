@@ -55,6 +55,7 @@ mod tests {
     inspect!(test_code_usage);
     inspect!(test_variable_usage);
     inspect!(test_variable_narrowing);
+    inspect!(test_event_handler_vars);
     inspect!(test_external_functions);
 
     #[test]
