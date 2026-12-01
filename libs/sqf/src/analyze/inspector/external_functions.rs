@@ -36,7 +36,12 @@ impl Inspector<'_> {
                             ],
                         );
                     }
-                    "cba_fnc_filter" if gv_array.len() > 1 => {
+                    "cba_fnc_filter"
+                    | "cba_fnc_select"
+                    | "cba_fnc_reject"
+                    | "bis_fnc_conditionalselect"
+                        if gv_array.len() > 1 =>
+                    {
                         self.external_current_scope(
                             &gv_array[1],
                             &vec![("_x", GameValue::Anything)],
@@ -50,6 +55,23 @@ impl Inspector<'_> {
                                 ("_accumulator", GameValue::Anything),
                             ],
                         );
+                    }
+                    "bis_fnc_sortby" if gv_array.len() > 2 => {
+                        // [array, inputs, algorithm, order, filter], the inputs are _input0, _input1, ...
+                        let mut magic = vec![("_x", GameValue::Anything)];
+                        for input in [
+                            "_input0", "_input1", "_input2", "_input3", "_input4", "_input5",
+                            "_input6", "_input7", "_input8", "_input9",
+                        ] {
+                            magic.push((input, GameValue::Anything));
+                        }
+                        self.external_current_scope(&gv_array[2], &magic);
+                        if gv_array.len() > 4 {
+                            self.external_current_scope(
+                                &gv_array[4],
+                                &vec![("_x", GameValue::Anything)],
+                            );
+                        }
                     }
                     "cba_fnc_directcall" if !gv_array.is_empty() => {
                         self.external_current_scope(&gv_array[0], &vec![]);
@@ -79,7 +101,41 @@ impl Inspector<'_> {
                     {
                         self.external_new_scope(&gv_array[0], &vec![]);
                     }
-                    "cba_fnc_addclasseventhandler" if gv_array.len() > 2 => {
+                    "cba_fnc_addeventhandler" | "cba_fnc_addplayereventhandler"
+                        if gv_array.len() > 1 =>
+                    {
+                        self.external_new_scope(
+                            &gv_array[1],
+                            &vec![
+                                ("_thisType", GameValue::String(None)),
+                                ("_thisId", GameValue::Number(None)),
+                            ],
+                        );
+                    }
+                    "cba_fnc_waituntilandexecute" if !gv_array.is_empty() => {
+                        // condition, statement and timeout code all run later
+                        for index in [0, 1, 4] {
+                            if gv_array.len() > index {
+                                self.external_new_scope(&gv_array[index], &vec![]);
+                            }
+                        }
+                    }
+                    "bis_fnc_addscriptedeventhandler" if gv_array.len() > 2 => {
+                        self.external_new_scope(
+                            &gv_array[2],
+                            &vec![("_thisScriptedEventHandler", GameValue::Number(None))],
+                        );
+                    }
+                    "zen_dialog_fnc_create" if gv_array.len() > 2 => {
+                        for index in [2, 3] {
+                            if gv_array.len() > index {
+                                self.external_new_scope(&gv_array[index], &vec![]);
+                            }
+                        }
+                    }
+                    "cba_fnc_addclasseventhandler" | "zen_custom_modules_fnc_register"
+                        if gv_array.len() > 2 =>
+                    {
                         self.external_new_scope(&gv_array[2], &vec![]);
                     }
                     "cba_fnc_addbiseventhandler" if gv_array.len() > 2 => {
