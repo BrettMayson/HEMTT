@@ -3,6 +3,8 @@
 
 use std::time::Duration;
 
+use dialoguer::console::style;
+
 use super::runner::Status;
 
 fn plural(count: usize, word: &str) -> String {
@@ -19,10 +21,11 @@ pub fn starting(tests: usize, files: usize) {
 
 pub fn result(status: Status, duration: Duration, name: &str) {
     let seconds = duration.as_secs_f64();
+    // Print the result in the appropriate color
     match status {
-        Status::Passed => info!("PASS    {seconds:>6.3}s {name}"),
-        Status::Failed => error!("FAIL    {seconds:>6.3}s {name}"),
-        Status::TimedOut => error!("TIMEOUT {seconds:>6.3}s {name}"),
+        Status::Passed => println!("      {}    {seconds:>6.3}s {name}", style("PASS").green()),
+        Status::Failed => println!("      {}    {seconds:>6.3}s {name}", style("FAIL").red()),
+        Status::TimedOut => println!("      {} {seconds:>6.3}s {name}", style("TIMEOUT").yellow()),
     }
 }
 
