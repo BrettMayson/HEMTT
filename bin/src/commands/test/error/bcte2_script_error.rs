@@ -9,6 +9,8 @@ use crate::commands::test::locate::Location;
 pub struct TestScriptError {
     test: String,
     error: ScriptError,
+    /// How many times the error occurred during the test
+    count: usize,
     location: Option<Location>,
     /// Where the test was registered, used when the error is outside the project
     fallback: Option<Location>,
@@ -29,6 +31,10 @@ impl Code for TestScriptError {
             self.test,
             arma_error(&self.error.message)
         )
+    }
+
+    fn note(&self) -> Option<String> {
+        (self.count > 1).then(|| format!("occurred {} times", self.count))
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {
@@ -57,12 +63,14 @@ impl TestScriptError {
     pub fn code(
         test: String,
         error: ScriptError,
+        count: usize,
         location: Option<Location>,
         fallback: Option<Location>,
     ) -> Arc<dyn Code> {
         Arc::new(Self {
             test,
             error,
+            count,
             location,
             fallback,
         })

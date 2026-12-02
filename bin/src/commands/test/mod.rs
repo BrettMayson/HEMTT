@@ -72,6 +72,10 @@ use self::{
 ///
 /// A script error while a test is running also fails the test.
 ///
+/// If Arma stops responding, such as a test freezing it, HEMTT stops the run and closes Arma
+/// instead of waiting on the remaining tests. Arma is also closed if it does not start or
+/// gets stuck while starting.
+///
 /// If the first test compared against `3` instead, it would be reported as:
 ///
 /// ```text
@@ -117,7 +121,7 @@ pub struct Command {
     /// - `.hemtt/launch.toml`
     profile: Vec<String>,
 
-    #[arg(long, default_value_t = 30)]
+    #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u32).range(1..))]
     /// Seconds a test may run for, unless it sets its own timeout
     timeout: u32,
 
@@ -243,7 +247,7 @@ fn discover(ctx: &Context) -> Result<Vec<TestFile>, Error> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     #![allow(clippy::unwrap_used)]
 
     use std::sync::Arc;
@@ -267,7 +271,7 @@ mod tests {
     const SLOW: &str = "\\z\\tag\\addons\\main\\tests\\nested\\slow.sqf";
     const RUNNER: &str = "Z:\\tmp\\hemtt\\profile\\autotest\\hemtt_test.VR\\init.sqf";
 
-    fn dev() -> (hemtt_test::directory::TemporaryDirectory, Context) {
+    pub(super) fn dev() -> (hemtt_test::directory::TemporaryDirectory, Context) {
         let directory = hemtt_test::directory::TemporaryDirectory::copy(&std::path::PathBuf::from(
             format!("{}/tests/workspace_test/", env!("CARGO_MANIFEST_DIR")),
         ));
@@ -524,6 +528,271 @@ mod tests {
             codes.iter().map(|c| c.ident()).collect::<Vec<_>>(),
             vec!["BCTE7"]
         );
+    }
+}
+
+#[cfg(test)]
+mod hardening_tests {
+    #![allow(clippy::unwrap_used)]
+
+    use std::{sync::Arc, time::Duration};
+
+    use hemtt_common::arma::control::{
+        fromarma::{self, ScriptError},
+        toarma,
+    };
+    use sealed_test::prelude::*;
+
+    use crate::{
+        context::Context,
+        controller::{Action, Outcome},
+    };
+
+    use super::{discover, runner::TestRunner};
+
+    const MATH: &str = "\\z\\tag\\addons\\main\\tests\\math.sqf";
+    const SLOW: &str = "\\z\\tag\\addons\\main\\tests\\nested\\slow.sqf";
+
+    fn dev() -> (hemtt_test::directory::TemporaryDirectory, Context) {
+        super::tests::dev()
+    }
+
+    fn test(msg: fromarma::Test) -> fromarma::Message {
+        fromarma::Message::Test(msg)
+    }
+
+    fn error(line: u32) -> fromarma::Message {
+        test(fromarma::Test::ScriptError(ScriptError {
+            message: String::from("Error Undefined variable in expression: _x"),
+            file: String::from("z\\tag\\addons\\main\\tests\\math.sqf"),
+            line,
+            snippet: String::from("_x"),
+        }))
+    }
+
+    fn loaded(file: &str, tests: &[&str]) -> fromarma::Message {
+        test(fromarma::Test::Loaded {
+            file: file.to_string(),
+            tests: tests.iter().map(ToString::to_string).collect(),
+        })
+    }
+
+    fn idents(codes: &[Arc<dyn hemtt_workspace::reporting::Code>]) -> Vec<&str> {
+        codes.iter().map(|c| c.ident()).collect()
+    }
+
+    fn runner(ctx: &Context) -> Arc<TestRunner> {
+        Arc::new(TestRunner::new(
+            discover(ctx).unwrap(),
+            Vec::new(),
+            Vec::new(),
+            30,
+        ))
+    }
+
+    #[sealed_test]
+    fn load_errors_stay_with_their_file() {
+        let (_directory, ctx) = dev();
+        let runner = runner(&ctx);
+        runner.incoming(&ctx, test(fromarma::Test::Ready));
+        // the same error many times, and another, while loading math.sqf
+        for _ in 0..50 {
+            assert!(runner.incoming(&ctx, error(3)).is_empty());
+        }
+        assert!(runner.incoming(&ctx, error(4)).is_empty());
+        // only once math.sqf has loaded does the next file load
+        let out = runner.incoming(&ctx, loaded(MATH, &["adds"]));
+        assert!(matches!(
+            out.as_slice(),
+            [toarma::Message::Test(toarma::Test::Load(f))] if f == SLOW
+        ));
+        runner.incoming(&ctx, loaded(SLOW, &[]));
+        runner.incoming(
+            &ctx,
+            test(fromarma::Test::Finished {
+                file: MATH.to_string(),
+                name: String::from("adds"),
+                timed_out: false,
+            }),
+        );
+        assert!(runner.finished());
+        let codes = runner.complete(Outcome::Finished);
+        assert_eq!(idents(&codes), vec!["BCTE4", "BCTE4"]);
+        assert!(
+            codes[0].message().contains("(50 times)"),
+            "{}",
+            codes[0].message()
+        );
+        assert!(codes[0].message().contains("main/tests/math.sqf"));
+        // the test that registered still ran
+        assert_eq!(runner.results().len(), 1);
+    }
+
+    #[sealed_test]
+    fn repeated_errors_are_reported_once() {
+        let (_directory, ctx) = dev();
+        let runner = runner(&ctx);
+        runner.incoming(&ctx, test(fromarma::Test::Ready));
+        runner.incoming(&ctx, loaded(MATH, &["adds"]));
+        runner.incoming(&ctx, loaded(SLOW, &[]));
+        for _ in 0..1000 {
+            runner.incoming(&ctx, error(12));
+        }
+        for line in 100..150 {
+            runner.incoming(&ctx, error(line));
+        }
+        runner.incoming(
+            &ctx,
+            test(fromarma::Test::Finished {
+                file: MATH.to_string(),
+                name: String::from("adds"),
+                timed_out: false,
+            }),
+        );
+        let codes = runner.complete(Outcome::Finished);
+        let errors = codes.iter().filter(|c| c.ident() == "BCTE2").count();
+        assert_eq!(errors, 10, "distinct errors are capped");
+        assert_eq!(codes[0].note().as_deref(), Some("occurred 1000 times"));
+    }
+
+    #[sealed_test]
+    fn frozen_arma_stops_the_run() {
+        let (_directory, ctx) = dev();
+        let runner = runner(&ctx);
+        runner.incoming(&ctx, test(fromarma::Test::Ready));
+        runner.incoming(&ctx, loaded(MATH, &["adds", "fails", "errors"]));
+        runner.incoming(&ctx, loaded(SLOW, &["waits"]));
+        runner.incoming(&ctx, test(fromarma::Test::Alive));
+        assert!(runner.outgoing(&ctx).is_empty());
+        assert!(!runner.finished());
+        runner.age(Duration::from_secs(61));
+        assert!(runner.outgoing(&ctx).is_empty(), "nothing more is sent");
+        assert!(runner.finished());
+        let codes = runner.complete(Outcome::Finished);
+        // `adds` was sent, but Arma never started it
+        assert_eq!(idents(&codes), vec!["BCTE8"]);
+        assert!(codes[0].message().contains("has not responded"));
+        assert_eq!(codes[0].note().as_deref(), Some("4 tests did not run"));
+    }
+
+    #[sealed_test]
+    fn overdue_test_with_no_heartbeat_stops_at_once() {
+        let (_directory, ctx) = dev();
+        let runner = runner(&ctx);
+        runner.incoming(&ctx, test(fromarma::Test::Ready));
+        runner.incoming(&ctx, loaded(MATH, &["adds", "fails", "errors"]));
+        runner.incoming(&ctx, loaded(SLOW, &["waits"]));
+        runner.incoming(
+            &ctx,
+            test(fromarma::Test::Started {
+                file: MATH.to_string(),
+                name: String::from("adds"),
+                timeout: 30.0,
+            }),
+        );
+        // past the timeout and grace, and no heartbeat for as long
+        runner.age(Duration::from_secs(41));
+        assert!(
+            runner.outgoing(&ctx).is_empty(),
+            "the next test is not sent"
+        );
+        assert!(runner.finished());
+        let codes = runner.complete(Outcome::Finished);
+        assert_eq!(idents(&codes), vec!["BCTE3", "BCTE8", "BCTE6"]);
+        assert!(codes[1].message().contains("while `adds` was running"));
+        assert_eq!(codes[1].note().as_deref(), Some("3 tests did not run"));
+    }
+
+    #[sealed_test]
+    fn tests_that_never_report_stop_the_run() {
+        let (_directory, ctx) = dev();
+        let runner = runner(&ctx);
+        runner.incoming(&ctx, test(fromarma::Test::Ready));
+        runner.incoming(&ctx, loaded(MATH, &["adds", "fails", "errors"]));
+        runner.incoming(&ctx, loaded(SLOW, &["waits"]));
+        // the first stall moves on to the next test
+        runner.age(Duration::from_secs(31));
+        // Arma is alive, it just did not report on the test
+        runner.incoming(&ctx, test(fromarma::Test::Alive));
+        let out = runner.outgoing(&ctx);
+        assert!(matches!(
+            out.as_slice(),
+            [toarma::Message::Test(toarma::Test::Run { name, .. })] if name == "fails"
+        ));
+        // the second in a row stops, while Arma is still alive
+        runner.age(Duration::from_secs(31));
+        runner.incoming(&ctx, test(fromarma::Test::Alive));
+        assert!(runner.outgoing(&ctx).is_empty());
+        assert!(runner.finished());
+        let codes = runner.complete(Outcome::Finished);
+        assert_eq!(idents(&codes), vec!["BCTE3", "BCTE3", "BCTE8", "BCTE6"]);
+        assert!(
+            codes[2]
+                .message()
+                .contains("did not report the end of 2 tests")
+        );
+        assert_eq!(codes[2].note().as_deref(), Some("2 tests did not run"));
+    }
+
+    #[sealed_test]
+    fn a_test_that_reports_resets_the_stalls() {
+        let (_directory, ctx) = dev();
+        let runner = runner(&ctx);
+        runner.incoming(&ctx, test(fromarma::Test::Ready));
+        runner.incoming(&ctx, loaded(MATH, &["adds", "fails", "errors"]));
+        runner.incoming(&ctx, loaded(SLOW, &[]));
+        runner.age(Duration::from_secs(31));
+        runner.incoming(&ctx, test(fromarma::Test::Alive));
+        runner.outgoing(&ctx);
+        runner.incoming(
+            &ctx,
+            test(fromarma::Test::Finished {
+                file: MATH.to_string(),
+                name: String::from("fails"),
+                timed_out: false,
+            }),
+        );
+        runner.age(Duration::from_secs(31));
+        // Arma is alive, it just did not report on the test
+        runner.incoming(&ctx, test(fromarma::Test::Alive));
+        let out = runner.outgoing(&ctx);
+        assert!(out.is_empty());
+        assert!(runner.finished(), "the last test stalled, nothing is left");
+        let codes = runner.complete(Outcome::Finished);
+        assert!(!idents(&codes).contains(&"BCTE8"), "{:?}", idents(&codes));
+    }
+
+    #[sealed_test]
+    fn mission_that_never_starts() {
+        let (_directory, ctx) = dev();
+        let runner = runner(&ctx);
+        // the first poll is when Arma connected
+        assert!(runner.outgoing(&ctx).is_empty());
+        runner.age(Duration::from_secs(5 * 60 + 1));
+        assert!(runner.outgoing(&ctx).is_empty());
+        assert!(runner.finished());
+        let codes = runner.complete(Outcome::Finished);
+        assert_eq!(idents(&codes), vec!["BCTE8"]);
+        assert!(codes[0].message().contains("did not start"));
+    }
+
+    #[sealed_test]
+    fn arma_never_connects() {
+        let (_directory, ctx) = dev();
+        let runner = runner(&ctx);
+        let codes = runner.complete(Outcome::NotConnected);
+        assert_eq!(idents(&codes), vec!["BCTE8"]);
+        assert!(codes[0].message().contains("did not connect"));
+    }
+
+    #[sealed_test]
+    fn arma_closing_while_loading_keeps_load_errors() {
+        let (_directory, ctx) = dev();
+        let runner = runner(&ctx);
+        runner.incoming(&ctx, test(fromarma::Test::Ready));
+        runner.incoming(&ctx, error(3));
+        let codes = runner.complete(Outcome::Disconnected);
+        assert_eq!(idents(&codes), vec!["BCTE4", "BCTE5"]);
     }
 }
 

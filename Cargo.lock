@@ -1636,6 +1636,7 @@ dependencies = [
  "regex",
  "rustversion",
  "serde",
+ "serde_json",
  "steamlocate",
  "strsim",
  "strum",

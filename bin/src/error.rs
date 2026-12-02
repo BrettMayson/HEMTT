@@ -44,6 +44,11 @@ pub enum Error {
     #[error("The command reported errors")]
     ReportFailed,
 
+    #[error(
+        "Port {0} is in use, is another `hemtt test` or `hemtt photoshoot` still running, or an Arma it launched still open?"
+    )]
+    ControllerPortInUse(u16),
+
     #[error("Output file `{0}` already exists")]
     OutputExists(String),
 

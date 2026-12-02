@@ -1,9 +1,10 @@
-use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::sync::mpsc::{Receiver, Sender};
+use std::time::{Duration, Instant};
 
 use arma_rs::{Context, ContextState, Extension, Value, arma};
 use hemtt_common::arma::control::{
+    self, PORT,
     fromarma::{self, Control, Message},
     toarma,
 };
@@ -11,8 +12,11 @@ use hemtt_common::arma::control::{
 mod photoshoot;
 mod test;
 
-/// TCP port for communication between HEMTT and Arma 3
-const HEMTT_TCP_PORT: u16 = 21337;
+/// How long to try connecting to HEMTT before giving up
+///
+/// HEMTT listens before it launches Arma, so failing to connect for this long means
+/// HEMTT is gone, it was stopped or gave up waiting, and nothing will ever drive this Arma
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[arma]
 fn init() -> Extension {
@@ -35,10 +39,15 @@ fn init() -> Extension {
 /// If the connection to HEMTT is lost, Arma is closed, there is no way to
 /// continue without it, and leaving Arma open would leave an orphaned process.
 fn connection(ctx: &Context, recv: Receiver<Message>) {
+    let start = Instant::now();
     let stream = loop {
-        match TcpStream::connect(format!("127.0.0.1:{HEMTT_TCP_PORT}")) {
+        match TcpStream::connect(("127.0.0.1", PORT)) {
             Ok(stream) => break stream,
-            Err(_) => std::thread::sleep(std::time::Duration::from_secs(1)),
+            Err(e) if start.elapsed() > CONNECT_TIMEOUT => {
+                println!("unable to connect to HEMTT, closing Arma: {e}");
+                std::process::exit(1);
+            }
+            Err(_) => std::thread::sleep(Duration::from_secs(1)),
         }
     };
     let _ = stream.set_nodelay(true);
@@ -74,18 +83,9 @@ fn connection(ctx: &Context, recv: Receiver<Message>) {
 ///
 /// Returns `Ok(None)` if the message could not be parsed, the stream is still usable
 fn read_message(socket: &mut TcpStream) -> std::io::Result<Option<toarma::Message>> {
-    let mut len_buf = [0u8; 4];
-    socket.read_exact(&mut len_buf)?;
-    let len = u32::from_le_bytes(len_buf);
-    let mut buf = vec![0u8; len as usize];
-    socket.read_exact(&mut buf)?;
-    let Ok(buf) = String::from_utf8(buf) else {
-        println!("received non utf-8 message from HEMTT");
-        return Ok(None);
-    };
-    match serde_json::from_str::<toarma::Message>(&buf) {
+    match control::read(socket)? {
         Ok(message) => Ok(Some(message)),
-        Err(e) => {
+        Err((e, _)) => {
             println!("failed to parse message from HEMTT: {e}");
             Ok(None)
         }
@@ -93,11 +93,7 @@ fn read_message(socket: &mut TcpStream) -> std::io::Result<Option<toarma::Messag
 }
 
 fn write_message(socket: &mut TcpStream, message: &fromarma::Message) -> std::io::Result<()> {
-    let message = serde_json::to_string(&message).map_err(std::io::Error::other)?;
-    let len = u32::try_from(message.len()).map_err(std::io::Error::other)?;
-    socket.write_all(&u32::to_le_bytes(len))?;
-    socket.write_all(message.as_bytes())?;
-    socket.flush()
+    control::write(socket, message)
 }
 
 fn dispatch(ctx: &Context, message: toarma::Message) {
@@ -178,6 +174,8 @@ mod tests {
     use std::net::{TcpListener, TcpStream};
     use std::time::Duration;
 
+    use super::PORT as HEMTT_TCP_PORT;
+
     use arma_rs::{Value, testing::Result};
     use hemtt_common::arma::control::{fromarma, toarma};
 
@@ -199,8 +197,8 @@ mod tests {
     #[test]
     fn relays_test_messages() {
         // HEMTT listens on a fixed port, skip if something else (like HEMTT) is using it
-        let Ok(listener) = TcpListener::bind(("127.0.0.1", super::HEMTT_TCP_PORT)) else {
-            eprintln!("port {} is in use, skipping", super::HEMTT_TCP_PORT);
+        let Ok(listener) = TcpListener::bind(("127.0.0.1", HEMTT_TCP_PORT)) else {
+            eprintln!("port {HEMTT_TCP_PORT} is in use, skipping");
             return;
         };
         let ext = super::init().testing();
