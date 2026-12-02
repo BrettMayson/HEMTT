@@ -203,13 +203,15 @@ fn removed_files_leave_the_next_build() {
     run(&["build"]).succeeds();
     assert!(
         names(&open(".hemttout/build/addons/tst_main.pbo"))
-            .iter().any(|i| i == "data\\notes.txt")
+            .iter()
+            .any(|i| i == "data\\notes.txt")
     );
     fs_err::remove_file("addons/main/data/notes.txt").unwrap();
     run(&["build"]).succeeds();
     assert!(
         !names(&open(".hemttout/build/addons/tst_main.pbo"))
-            .iter().any(|i| i == "data\\notes.txt")
+            .iter()
+            .any(|i| i == "data\\notes.txt")
     );
 }
 

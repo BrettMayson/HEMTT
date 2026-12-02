@@ -154,28 +154,18 @@ pub fn rapify(
                 map.original().start().0..map.original().end().0
             });
             if ctx.config().rapify().add_units_enabled() {
-                let prefixes = match ctx.config().rapify().auto_units() {
-                    AutoAdd::Bool(true) => Vec::from([ctx.config().prefix()]),
-                    AutoAdd::Prefixes(p) => p
-                        .iter()
-                        .map(std::string::String::as_str)
-                        .collect::<Vec<_>>(),
-                    AutoAdd::Bool(false) => Vec::new(),
-                };
+                let prefixes =
+                    auto_add_prefixes(ctx.config().rapify().auto_units(), ctx.config().prefix());
+                let prefixes = prefixes.iter().map(String::as_str).collect::<Vec<_>>();
                 auto_add_units.fetch_add(
                     config.auto_units(&prefixes),
                     std::sync::atomic::Ordering::SeqCst,
                 );
             }
             if ctx.config().rapify().add_weapons_enabled() {
-                let prefixes = match ctx.config().rapify().auto_weapons() {
-                    AutoAdd::Bool(true) => Vec::from([ctx.config().prefix()]),
-                    AutoAdd::Prefixes(p) => p
-                        .iter()
-                        .map(std::string::String::as_str)
-                        .collect::<Vec<_>>(),
-                    AutoAdd::Bool(false) => Vec::new(),
-                };
+                let prefixes =
+                    auto_add_prefixes(ctx.config().rapify().auto_weapons(), ctx.config().prefix());
+                let prefixes = prefixes.iter().map(String::as_str).collect::<Vec<_>>();
                 auto_add_weapons.fetch_add(
                     config.auto_weapons(&prefixes),
                     std::sync::atomic::Ordering::SeqCst,
@@ -215,4 +205,37 @@ pub fn rapify(
     }
     configreport.push_to_addon(addon);
     Ok(report)
+}
+
+/// The class name prefixes to automatically add to `CfgPatches`
+///
+/// `true` uses the project's prefix followed by `_`, the usual `TAG_` convention,
+/// so a project with prefix `abe` does not pick up its `abex_thing` classes
+fn auto_add_prefixes(setting: &AutoAdd, project_prefix: &str) -> Vec<String> {
+    match setting {
+        AutoAdd::Bool(true) => vec![format!("{project_prefix}_")],
+        AutoAdd::Prefixes(prefixes) => prefixes.clone(),
+        AutoAdd::Bool(false) => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod auto_add_tests {
+    use hemtt_common::config::AutoAdd;
+
+    use super::auto_add_prefixes;
+
+    #[test]
+    fn project_prefix_is_a_tag() {
+        assert_eq!(auto_add_prefixes(&AutoAdd::Bool(true), "abe"), vec!["abe_"]);
+        assert_eq!(
+            auto_add_prefixes(&AutoAdd::Bool(false), "abe"),
+            Vec::<String>::new()
+        );
+        // explicit prefixes are used as written
+        assert_eq!(
+            auto_add_prefixes(&AutoAdd::Prefixes(vec![String::from("abe")]), "abe"),
+            vec!["abe"]
+        );
+    }
 }
