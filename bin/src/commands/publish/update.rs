@@ -82,7 +82,7 @@ impl Prepared {
         Ok(report)
     }
 
-    /// Print what would be sent to Steam, for `--dry-run` and the confirmation
+    /// Print what would be sent to Steam
     pub(super) fn print(&self) {
         let create = self.id.is_none();
         match self.id {
