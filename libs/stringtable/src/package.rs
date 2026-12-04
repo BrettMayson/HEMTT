@@ -63,89 +63,92 @@ impl Package {
     pub fn totals(&self) -> Totals {
         let mut totals = Totals::default();
         for key in &self.keys {
+            // An empty tag is not a translation, unless the key allows it to be empty
+            let translated =
+                |value: Option<&str>| value.is_some_and(|v| !v.is_empty() || key.allow_empty());
             totals.inc();
-            if key.original().is_some() {
+            if translated(key.original()) {
                 totals.inc_original();
             }
-            if key.english().is_some() {
+            if translated(key.english()) {
                 totals.inc_english();
             }
-            if key.czech().is_some() {
+            if translated(key.czech()) {
                 totals.inc_czech();
             }
-            if key.french().is_some() {
+            if translated(key.french()) {
                 totals.inc_french();
             }
-            if key.spanish().is_some() {
+            if translated(key.spanish()) {
                 totals.inc_spanish();
             }
-            if key.italian().is_some() {
+            if translated(key.italian()) {
                 totals.inc_italian();
             }
-            if key.polish().is_some() {
+            if translated(key.polish()) {
                 totals.inc_polish();
             }
-            if key.portuguese().is_some() {
+            if translated(key.portuguese()) {
                 totals.inc_portuguese();
             }
-            if key.russian().is_some() {
+            if translated(key.russian()) {
                 totals.inc_russian();
             }
-            if key.german().is_some() {
+            if translated(key.german()) {
                 totals.inc_german();
             }
-            if key.korean().is_some() {
+            if translated(key.korean()) {
                 totals.inc_korean();
             }
-            if key.japanese().is_some() {
+            if translated(key.japanese()) {
                 totals.inc_japanese();
             }
-            if key.chinese().is_some() {
+            if translated(key.chinese()) {
                 totals.inc_chinese();
             }
-            if key.chinesesimp().is_some() {
+            if translated(key.chinesesimp()) {
                 totals.inc_chinesesimp();
             }
-            if key.turkish().is_some() {
+            if translated(key.turkish()) {
                 totals.inc_turkish();
             }
-            if key.swedish().is_some() {
+            if translated(key.swedish()) {
                 totals.inc_swedish();
             }
-            if key.slovak().is_some() {
+            if translated(key.slovak()) {
                 totals.inc_slovak();
             }
-            if key.serbocroatian().is_some() {
+            if translated(key.serbocroatian()) {
                 totals.inc_serbocroatian();
             }
-            if key.norwegian().is_some() {
+            if translated(key.norwegian()) {
                 totals.inc_norwegian();
             }
-            if key.icelandic().is_some() {
+            if translated(key.icelandic()) {
                 totals.inc_icelandic();
             }
-            if key.hungarian().is_some() {
+            if translated(key.hungarian()) {
                 totals.inc_hungarian();
             }
-            if key.greek().is_some() {
+            if translated(key.greek()) {
                 totals.inc_greek();
             }
-            if key.finnish().is_some() {
+            if translated(key.finnish()) {
                 totals.inc_finnish();
             }
-            if key.dutch().is_some() {
+            if translated(key.dutch()) {
                 totals.inc_dutch();
             }
-            if key.ukrainian().is_some() {
+            if translated(key.ukrainian()) {
                 totals.inc_ukrainian();
             }
-            if key.danish().is_some() {
+            if translated(key.danish()) {
                 totals.inc_danish();
             }
-            if key.bulgarian().is_some() {
+            if translated(key.bulgarian()) {
                 totals.inc_bulgarian();
             }
-            if key.latin().is_some() {
+            if translated(key.latin()) {
                 totals.inc_latin();
             }
         }
