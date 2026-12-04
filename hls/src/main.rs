@@ -29,6 +29,7 @@ mod diag_manager;
 mod files;
 mod folding;
 mod functions;
+mod globals;
 mod lexer;
 mod links;
 mod lint;
@@ -38,6 +39,7 @@ mod path;
 mod positions;
 mod preprocessor;
 mod rpt;
+mod selection;
 mod sources;
 mod sqf;
 mod symbols;
@@ -129,6 +131,7 @@ impl LanguageServer for Backend {
                     work_done_progress_options: WorkDoneProgressOptions::default(),
                 }),
                 folding_range_provider: Some(FoldingRangeProviderCapability::Simple(true)),
+                selection_range_provider: Some(SelectionRangeProviderCapability::Simple(true)),
                 code_action_provider: Some(CodeActionProviderCapability::Options(
                     CodeActionOptions {
                         code_action_kinds: Some(vec![CodeActionKind::QUICKFIX]),
@@ -303,21 +306,25 @@ impl LanguageServer for Backend {
     }
 
     async fn references(&self, params: ReferenceParams) -> Result<Option<Vec<Location>>> {
-        Ok(sqf::rename::references(
-            &params.text_document_position.text_document.uri,
-            params.text_document_position.position,
-            params.context.include_declaration,
-        ))
+        let url = &params.text_document_position.text_document.uri;
+        let position = params.text_document_position.position;
+        let include_declaration = params.context.include_declaration;
+        if let Some(locals) = sqf::rename::references(url, position, include_declaration) {
+            return Ok(Some(locals));
+        }
+        Ok(globals::references_at(url, position, include_declaration).await)
     }
 
     async fn document_highlight(
         &self,
         params: DocumentHighlightParams,
     ) -> Result<Option<Vec<DocumentHighlight>>> {
-        Ok(sqf::rename::document_highlight(
-            &params.text_document_position_params.text_document.uri,
-            params.text_document_position_params.position,
-        ))
+        let url = &params.text_document_position_params.text_document.uri;
+        let position = params.text_document_position_params.position;
+        if let Some(locals) = sqf::rename::document_highlight(url, position) {
+            return Ok(Some(locals));
+        }
+        Ok(globals::highlight_at(url, position).await)
     }
 
     async fn prepare_rename(
@@ -362,6 +369,16 @@ impl LanguageServer for Backend {
 
     async fn folding_range(&self, params: FoldingRangeParams) -> Result<Option<Vec<FoldingRange>>> {
         Ok(folding::folding_ranges(&params.text_document.uri))
+    }
+
+    async fn selection_range(
+        &self,
+        params: SelectionRangeParams,
+    ) -> Result<Option<Vec<SelectionRange>>> {
+        Ok(selection::selection_ranges(
+            &params.text_document.uri,
+            &params.positions,
+        ))
     }
 
     async fn document_color(&self, params: DocumentColorParams) -> Result<Vec<ColorInformation>> {

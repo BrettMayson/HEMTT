@@ -2,14 +2,14 @@
 //! `{prefix}_{addon}_fnc_{name}` lives in `addons/{addon}/functions/fnc_{name}.sqf`
 //! and is referenced in code as `FUNC(name)` or `EFUNC(addon,name)`.
 
-use std::{ops::Range, sync::LazyLock};
+use std::ops::Range;
 
 use hemtt_workspace::WorkspacePath;
-use regex::Regex;
 use tower_lsp::lsp_types::{Location, Range as LspRange, SymbolInformation, SymbolKind};
 
 use crate::{
     files::FileCache,
+    globals,
     lexer::{self, Kind, Language},
     lint,
     workspace::EditorWorkspace,
@@ -73,7 +73,8 @@ fn full_name(prefix: Option<&str>, addon: &str, name: &str) -> String {
 }
 
 /// The function file for `addon` and `name`, next to `from` (in `addons/`
-/// or `optionals/`, whichever `from` is in), if it exists.
+/// or `optionals/`, whichever `from` is in), if it exists. Names are matched
+/// ignoring case, as the game does.
 pub fn file(
     workspace: &EditorWorkspace,
     from: &WorkspacePath,
@@ -86,73 +87,42 @@ pub fn file(
     let folder = from.as_str().split('/').nth(1).unwrap_or("addons");
     let mut folders = vec![folder, "addons", "optionals"];
     folders.dedup();
+    let file_name = format!("fnc_{name}.sqf");
     folders.into_iter().find_map(|folder| {
-        let path = workspace
+        let root = workspace.root_disk().join(folder);
+        let addon_dir = child_ignoring_case(&root, addon)?;
+        let functions = child_ignoring_case(&root.join(&addon_dir), "functions")?;
+        let file = child_ignoring_case(&root.join(&addon_dir).join(&functions), &file_name)?;
+        workspace
             .root()
-            .join(format!("/{folder}/{addon}/functions/fnc_{name}.sqf"))
-            .ok()?;
-        path.exists().unwrap_or(false).then_some(path)
+            .join(format!("/{folder}/{addon_dir}/{functions}/{file}"))
+            .ok()
     })
 }
 
-/// The function referenced at byte `offset` of `text`, written as
-/// `FUNC(name)`, `EFUNC(addon,name)`, their `Q` variants, or the full
-/// `prefix_addon_fnc_name`, with the range of the reference.
+/// The name of the entry of `dir` called `name`, ignoring case.
+fn child_ignoring_case(dir: &std::path::Path, name: &str) -> Option<String> {
+    fs_err::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .find(|entry| entry.eq_ignore_ascii_case(name))
+}
+
+/// The function referenced at byte `offset` of `text`, in any of the ways
+/// [`globals`] knows, if its file exists, with the range of the reference.
 pub fn at(
     workspace: &EditorWorkspace,
     source: &WorkspacePath,
     text: &str,
     offset: usize,
 ) -> Option<(WorkspacePath, Range<usize>)> {
-    static CALL: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\b(Q?E?FUNC)\(\s*(\w+)\s*(?:,\s*(\w+)\s*)?\)").expect("valid regex")
-    });
-    static GLOBAL: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"\b(\w+?)_(\w+?)_fnc_(\w+)\b").expect("valid regex"));
-
-    let line_start = text[..offset.min(text.len())]
-        .rfind('\n')
-        .map_or(0, |i| i + 1);
-    let line_end = text[line_start..]
-        .find('\n')
-        .map_or(text.len(), |i| line_start + i);
-    let line = &text[line_start..line_end];
-    let column = offset - line_start;
-    let current_addon = lint::addon_name(source).unwrap_or_default();
-
-    for caps in CALL.captures_iter(line) {
-        let whole = caps.get(0).expect("group 0 always matches");
-        if !(whole.start() <= column && column <= whole.end()) {
-            continue;
-        }
-        let first = caps.get(2).map_or("", |m| m.as_str());
-        let second = caps.get(3).map(|m| m.as_str());
-        let (addon, name) = if caps[1].contains('E') {
-            (first, second?)
-        } else {
-            (current_addon, first)
-        };
-        let range = line_start + whole.start()..line_start + whole.end();
-        return file(workspace, source, addon, name).map(|path| (path, range));
+    let project = globals::Project::of(workspace);
+    let (target, range) = globals::at(text, offset, &project.context(lint::addon_name(source)))?;
+    if target.kind != globals::Kind::Function {
+        return None;
     }
-    let prefix = workspace.config().map(|c| c.prefix().to_string());
-    for caps in GLOBAL.captures_iter(line) {
-        let whole = caps.get(0).expect("group 0 always matches");
-        if !(whole.start() <= column && column <= whole.end()) {
-            continue;
-        }
-        // `prefix_addon` can't be split on `_` reliably when either part
-        // holds one, so the project prefix is matched first
-        let full = whole.as_str();
-        let (addon, name) = full.split_once("_fnc_")?;
-        let addon = match &prefix {
-            Some(prefix) => addon.strip_prefix(&format!("{prefix}_"))?,
-            None => addon.split_once('_')?.1,
-        };
-        let range = line_start + whole.start()..line_start + whole.end();
-        return file(workspace, source, addon, name).map(|path| (path, range));
-    }
-    None
+    file(workspace, source, &target.addon, &target.name).map(|path| (path, range))
 }
 
 /// The leading block comment of a function file, the header that describes
@@ -254,6 +224,8 @@ mod tests {
             assert!(text[range].contains("doThing"));
         }
         assert!(at(&workspace, &source, "FUNC(missing)", 6).is_none());
+        // the game ignores case, so a differently cased name still resolves
+        assert!(at(&workspace, &source, "FUNC(DOTHING)", 6).is_some());
         assert!(at(&workspace, &source, "hint 'a'", 2).is_none());
     }
 
