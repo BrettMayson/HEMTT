@@ -1,3 +1,6 @@
+// Arma only runs on x64 Windows and Linux, so the extension, and its tests, are empty anywhere else
+#![cfg(all(target_arch = "x86_64", not(target_os = "macos")))]
+
 use std::net::TcpStream;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
