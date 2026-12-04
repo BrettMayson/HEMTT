@@ -363,6 +363,49 @@ impl GameValue {
     }
 
     #[must_use]
+    /// Types that can't be compared with `==` or `!=`, `isEqualTo` must be used instead
+    pub const fn is_not_equatable(&self) -> bool {
+        matches!(self, Self::Array(..) | Self::Code(..) | Self::HashMap)
+    }
+
+    #[must_use]
+    /// Types that can be compared with `==` and `!=`
+    pub fn equatable() -> Vec<Self> {
+        vec![
+            Self::Number(None),
+            Self::Boolean(None),
+            Self::String(None),
+            Self::Namespace,
+            Self::Object,
+            Self::Side,
+            Self::Group,
+            Self::StructuredText,
+            Self::Config,
+            Self::Display,
+            Self::Control,
+            Self::TeamMember,
+            Self::Task,
+            Self::DiaryRecord,
+            Self::Location,
+        ]
+    }
+
+    #[must_use]
+    /// The value, if the set can only be one type that `==` and `!=` accept
+    pub fn single_equatable(set: &IndexSet<Self>) -> Option<&Self> {
+        let first = set.first()?;
+        if !Self::equatable()
+            .iter()
+            .any(|e| std::mem::discriminant(e) == std::mem::discriminant(first))
+        {
+            return None;
+        }
+        set.iter()
+            .all(|gv| std::mem::discriminant(gv) == std::mem::discriminant(first))
+            .then_some(first)
+    }
+
+    #[must_use]
     /// Checks if type is a "poisoned" nil type (should not be used as input or assigned)
     pub fn is_poison_nil(&self) -> bool {
         match self {

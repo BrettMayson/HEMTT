@@ -474,6 +474,53 @@ impl Inspector<'_> {
         return_value
     }
 
+    /// `==` and `!=` can't compare arrays, code or hashmaps, or values of different types,
+    /// the wiki can't express this so it is checked here
+    pub fn cmd_eqx_type_check(
+        &mut self,
+        command: &str,
+        source: &Range<usize>,
+        lhs: (&Expression, &IndexSet<GameValue>),
+        rhs: (&Expression, &IndexSet<GameValue>),
+    ) {
+        let mut reported = false;
+        for (expression, set) in [lhs, rhs] {
+            if !set.is_empty() && set.iter().all(GameValue::is_not_equatable) {
+                reported = true;
+                self.error_insert(Issue::InvalidArgs {
+                    command: command.to_string(),
+                    span: source.clone(),
+                    variant: InvalidArgs::TypeNotExpected {
+                        expected: GameValue::equatable(),
+                        found: set.iter().cloned().collect(),
+                        span: expression.span(),
+                    },
+                });
+            }
+        }
+        if reported {
+            return;
+        }
+        // Only when each side can be one type, a type mismatch is always an error
+        let (Some(lhs_value), Some(rhs_value)) = (
+            GameValue::single_equatable(lhs.1),
+            GameValue::single_equatable(rhs.1),
+        ) else {
+            return;
+        };
+        if std::mem::discriminant(lhs_value) != std::mem::discriminant(rhs_value) {
+            self.error_insert(Issue::InvalidArgs {
+                command: command.to_string(),
+                span: source.clone(),
+                variant: InvalidArgs::TypeNotExpected {
+                    expected: vec![lhs_value.make_generic()],
+                    found: vec![rhs_value.clone()],
+                    span: rhs.0.span(),
+                },
+            });
+        }
+    }
+
     pub fn cmd_eqx_count_lint(&mut self, lhs: &Expression, rhs: &Expression, equal_zero: bool) {
         let Expression::Number(float_ord::FloatOrd(0.0), _) = *rhs else {
             return;

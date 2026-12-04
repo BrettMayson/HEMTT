@@ -7,3 +7,20 @@ params [["_var2", "", ""]];
 params [["_var3", objNull, [false, 0]]];
 
 player setVariable 0;
+
+// == and != can't compare arrays, code or hashmaps
+if ((getPos player) != "") then {};
+if ([1, 2] == [1, 2]) then {};
+if ({true} == {true}) then {};
+if (createHashMap != createHashMap) then {};
+[[getPos player, "Player"], [getPos cameraOn, "Camera"]] findIf { _x == "" };
+// or values of different types
+if (1 == "1") then {};
+if (player != "player") then {};
+
+// fine
+if (primaryWeapon player != "") then {};
+if ((primaryWeaponItems player) isNotEqualTo []) then {};
+params ["_unknown"];
+if (_unknown == "") then {};
+if (side player != west) then {};

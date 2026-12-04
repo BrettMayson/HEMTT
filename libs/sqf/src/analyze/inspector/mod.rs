@@ -568,9 +568,25 @@ impl<'a> Inspector<'a> {
                     BinaryCommand::Else => Some(self.cmd_b_else(&lhs_set, &rhs_set)),
                     BinaryCommand::Eq => {
                         self.cmd_eqx_count_lint(lhs, rhs, true);
+                        self.cmd_eqx_type_check(
+                            &debug_type,
+                            source,
+                            (lhs, &lhs_set),
+                            (rhs, &rhs_set),
+                        );
                         None
                     }
-                    BinaryCommand::Greater | BinaryCommand::NotEq => {
+                    BinaryCommand::NotEq => {
+                        self.cmd_eqx_count_lint(lhs, rhs, false);
+                        self.cmd_eqx_type_check(
+                            &debug_type,
+                            source,
+                            (lhs, &lhs_set),
+                            (rhs, &rhs_set),
+                        );
+                        None
+                    }
+                    BinaryCommand::Greater => {
                         self.cmd_eqx_count_lint(lhs, rhs, false);
                         None
                     }
