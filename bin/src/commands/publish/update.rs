@@ -82,10 +82,9 @@ impl Prepared {
         Ok(report)
     }
 
-    /// Print what would be sent to Steam, for `--dry-run`
+    /// Print what would be sent to Steam, for `--dry-run` and the confirmation
     pub(super) fn print(&self) {
         let create = self.id.is_none();
-        info!("Dry run, nothing was submitted to Steam");
         match self.id {
             Some(id) => println!("Workshop Item: #{} (existing item will be updated)", id.0),
             None => println!("Workshop Item: none found, a new item would be created"),
