@@ -2,7 +2,7 @@
   "name": "hemtt",
   "description": "HEMTT Language Server & Utils",
   "license": "MIT",
-  "version": "1.23.2",
+  "version": "1.24.0",
   "publisher": "brettmayson",
   "icon": "icon.png",
   "categories": [],

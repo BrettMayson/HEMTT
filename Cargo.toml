@@ -27,7 +27,7 @@ resolver = "2"
 
 [workspace.package]
 repository = "https://github.com/BrettMayson/HEMTT"
-version = "1.23.2"
+version = "1.24.0"
 edition = "2024"
 
 [workspace.lints.clippy]
