@@ -85,3 +85,21 @@ fn sort_pascal_langs() {
 
     insta::assert_snapshot!(out);
 }
+
+#[test]
+fn sort_entities() {
+    let mut stringtable =
+        Project::read(WorkspacePath::slim_file("tests/sort/entities.xml").unwrap()).unwrap();
+    stringtable.sort();
+
+    let mut out = String::new();
+    stringtable.to_writer(&mut out, false).unwrap();
+
+    // Entities in text and attribute values are written back unchanged
+    let input = fs_err::read_to_string("tests/sort/entities.xml").unwrap();
+    for line in input.lines().filter(|l| l.contains('&')) {
+        assert!(out.contains(line), "not kept unchanged: {line}\n{out}");
+    }
+
+    insta::assert_snapshot!(out);
+}

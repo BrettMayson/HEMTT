@@ -10,12 +10,27 @@ where
     ser.serialize_str(&minimal_escape(s))
 }
 
+/// [`min_escape`] for each attribute value, so entities in them survive a round-trip like the text
+fn min_escape_attributes<S>(
+    attributes: &BTreeMap<String, String>,
+    ser: S,
+) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    ser.collect_map(
+        attributes
+            .iter()
+            .map(|(name, value)| (name, minimal_escape(value.as_str()))),
+    )
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 struct Language {
     // inner text element of the language tag, default allows the string to be empty
     #[serde(default, rename = "$text", serialize_with = "min_escape")]
     content: String,
-    #[serde(flatten)]
+    #[serde(flatten, serialize_with = "min_escape_attributes")]
     attributes: BTreeMap<String, String>,
 }
 
