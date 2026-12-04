@@ -8,6 +8,9 @@ const SNIPPET_MAX: usize = 300;
 
 pub fn group() -> Group {
     Group::new()
+        .command("alive", |ctx: Context| {
+            send(&ctx, Message::Test(Test::Alive));
+        })
         .command("ready", |ctx: Context| {
             send(&ctx, Message::Test(Test::Ready));
         })

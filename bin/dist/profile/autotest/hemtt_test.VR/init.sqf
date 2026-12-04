@@ -14,9 +14,10 @@ hemtt_test_fnc_log = {
     "hemtt_comm" callExtension ["log", [_level, _message]];
 };
 
+// Format a local variable of the caller by name, `[_value]` would error when it is nil
 hemtt_test_fnc_str = {
-    params ["_value"];
-    if (isNil "_value") then { "nil" } else { str _value }
+    params ["_name"];
+    if (isNil _name) then { "nil" } else { str (call compile _name) }
 };
 
 // Report a failed assertion, Arma attaches the call stack
@@ -60,7 +61,7 @@ hemtt_fnc_assert = {
     scopeName "hemtt_assert";
     params ["_condition", ["_message", "", [""]]];
     if (!isNil "_condition" && {_condition isEqualTo true}) exitWith {};
-    ["assert", _message, [_condition] call hemtt_test_fnc_str, ""] call hemtt_test_fnc_fail;
+    ["assert", _message, ["_condition"] call hemtt_test_fnc_str, ""] call hemtt_test_fnc_fail;
     if (!isNil "_hemtt_test_running") then { breakOut "hemtt_test" };
 };
 
@@ -77,7 +78,7 @@ hemtt_fnc_assertEq = {
     params ["_left", "_right", ["_message", "", [""]]];
     if (isNil "_left" && {isNil "_right"}) exitWith {};
     if (!isNil "_left" && {!isNil "_right"} && {_left isEqualTo _right}) exitWith {};
-    ["assertEq", _message, [_left] call hemtt_test_fnc_str, [_right] call hemtt_test_fnc_str] call hemtt_test_fnc_fail;
+    ["assertEq", _message, ["_left"] call hemtt_test_fnc_str, ["_right"] call hemtt_test_fnc_str] call hemtt_test_fnc_fail;
     if (!isNil "_hemtt_test_running") then { breakOut "hemtt_test" };
 };
 
@@ -95,7 +96,7 @@ hemtt_fnc_assertNotEq = {
     private _equal = (isNil "_left" && {isNil "_right"})
         || {!isNil "_left" && {!isNil "_right"} && {_left isEqualTo _right}};
     if (!_equal) exitWith {};
-    ["assertNotEq", _message, [_left] call hemtt_test_fnc_str, [_right] call hemtt_test_fnc_str] call hemtt_test_fnc_fail;
+    ["assertNotEq", _message, ["_left"] call hemtt_test_fnc_str, ["_right"] call hemtt_test_fnc_str] call hemtt_test_fnc_fail;
     if (!isNil "_hemtt_test_running") then { breakOut "hemtt_test" };
 };
 
@@ -118,7 +119,12 @@ hemtt_test_fnc_load = {
         "hemtt_comm" callExtension ["test:load_failed", [_file, "file not found"]];
     };
     hemtt_test_loading = [];
-    [] call compileScript [_file];
+    // In its own script, a script error ends the script it happens in, and the loader
+    // must still report the tests that registered before it
+    private _handle = [_file] spawn {
+        [] call compileScript [_this select 0];
+    };
+    waitUntil { scriptDone _handle };
     private _tests = createHashMap;
     private _names = [];
     {
@@ -175,6 +181,15 @@ addMissionEventHandler ["ExtensionCallback", {
             ["error", format ["unknown test function: %1", _function]] call hemtt_test_fnc_log;
         };
     };
+}];
+
+// Heartbeat, so HEMTT can tell a frozen Arma from a slow test.
+// Unscheduled, it keeps beating while a test's scheduled script is busy.
+hemtt_test_lastAlive = -1;
+addMissionEventHandler ["EachFrame", {
+    if (diag_tickTime - hemtt_test_lastAlive < 1) exitWith {};
+    hemtt_test_lastAlive = diag_tickTime;
+    "hemtt_comm" callExtension ["test:alive", []];
 }];
 
 "hemtt_comm" callExtension ["test:ready", []];

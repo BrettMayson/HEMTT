@@ -5,6 +5,7 @@ pub mod bcte4_load_failed;
 pub mod bcte5_arma_closed;
 pub mod bcte6_tests_failed;
 pub mod bcte7_no_tests;
+pub mod bcte8_arma_unresponsive;
 
 use hemtt_workspace::reporting::{Diagnostic, Label};
 

@@ -22,6 +22,7 @@ use super::{
         bcte1_assertion_failed::AssertionFailed, bcte2_script_error::TestScriptError,
         bcte3_timed_out::TimedOut, bcte4_load_failed::LoadFailed, bcte5_arma_closed::ArmaClosed,
         bcte6_tests_failed::TestsFailed, bcte7_no_tests::NoTests,
+        bcte8_arma_unresponsive::ArmaUnresponsive,
     },
     locate::{self, Location},
     output,
@@ -33,6 +34,17 @@ const LOAD_TIMEOUT: Duration = Duration::from_secs(60);
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long past its own timeout a test may take to report back, before HEMTT gives up on it
 const GRACE: Duration = Duration::from_secs(10);
+/// How long Arma has to start the test mission, once it has connected
+const READY_TIMEOUT: Duration = Duration::from_mins(5);
+/// How long Arma may go without a heartbeat before it is considered frozen
+const UNRESPONSIVE: Duration = Duration::from_secs(60);
+/// How long without a heartbeat means Arma is frozen, when a test is also overdue
+const HEARTBEAT_STALE: Duration = Duration::from_secs(5);
+/// How many times in a row Arma may fail to report on a test, before HEMTT stops sending more
+const MAX_STALLS: usize = 2;
+/// The most distinct failures or errors kept for one test or file, a test that errors
+/// every frame would otherwise report thousands
+const MAX_PROBLEMS: usize = 10;
 
 const MISSION: &str = "hemtt_test.VR";
 
@@ -66,18 +78,95 @@ struct Running {
     /// When Arma started the test, and the timeout it is using
     started: Option<(Instant, f64)>,
     failures: Vec<Failure>,
-    errors: Vec<ScriptError>,
+    /// Distinct script errors, with how many times each occurred
+    errors: Vec<(ScriptError, usize)>,
+    /// Failures and errors not kept, past [`MAX_PROBLEMS`]
+    dropped: usize,
+}
+
+impl Running {
+    fn failure(&mut self, failure: Failure) {
+        let key = failure_key(&failure);
+        if self.failures.iter().any(|f| failure_key(f) == key) {
+            return;
+        }
+        if self.failures.len() >= MAX_PROBLEMS {
+            self.dropped += 1;
+            return;
+        }
+        self.failures.push(failure);
+    }
+
+    fn error(&mut self, error: ScriptError) {
+        if let Some((_, count)) = self.errors.iter_mut().find(|(e, _)| same_error(e, &error)) {
+            *count += 1;
+            return;
+        }
+        if self.errors.len() >= MAX_PROBLEMS {
+            self.dropped += 1;
+            return;
+        }
+        self.errors.push((error, 1));
+    }
+}
+
+/// What makes two failures the same: kind, message, left, right, and the stack locations
+type FailureKey<'a> = (
+    &'a str,
+    &'a str,
+    Option<&'a str>,
+    Option<&'a str>,
+    Vec<(&'a str, u32)>,
+);
+
+/// What makes two failures the same, for de-duplication
+fn failure_key(failure: &Failure) -> FailureKey<'_> {
+    (
+        &failure.kind,
+        &failure.message,
+        failure.left.as_deref(),
+        failure.right.as_deref(),
+        failure
+            .stack
+            .iter()
+            .map(|f| (f.file.as_str(), f.line))
+            .collect(),
+    )
+}
+
+fn same_error(a: &ScriptError, b: &ScriptError) -> bool {
+    a.file.eq_ignore_ascii_case(&b.file) && a.line == b.line && a.message == b.message
+}
+
+/// A problem while loading a file, with how many times it occurred
+struct LoadProblem {
+    reason: String,
+    at: Option<Location>,
+    count: usize,
 }
 
 enum Phase {
-    WaitingForArma,
-    Loading { file: usize, since: Instant },
+    /// Connected, waiting for the test mission to start
+    WaitingForArma {
+        since: Option<Instant>,
+    },
+    Loading {
+        file: usize,
+        since: Instant,
+        problems: Vec<LoadProblem>,
+    },
     Running(Running),
     Done,
 }
 
 struct State {
     phase: Phase,
+    /// The last heartbeat from Arma, none until the first
+    alive: Option<Instant>,
+    /// Tests in a row that Arma did not report the end of
+    stalls: usize,
+    /// Why the run was stopped early, if it was
+    aborted: Option<String>,
     next_file: usize,
     queue: VecDeque<(usize, String)>,
     /// Number of tests that matched the filters
@@ -109,7 +198,10 @@ impl TestRunner {
             skip,
             timeout,
             state: Mutex::new(State {
-                phase: Phase::WaitingForArma,
+                phase: Phase::WaitingForArma { since: None },
+                alive: None,
+                stalls: 0,
+                aborted: None,
                 next_file: 0,
                 queue: VecDeque::new(),
                 matched: 0,
@@ -149,6 +241,7 @@ impl TestRunner {
             state.phase = Phase::Loading {
                 file,
                 since: Instant::now(),
+                problems: Vec::new(),
             };
             return vec![toarma::Message::Test(toarma::Test::Load(
                 self.files[file].game_path.clone(),
@@ -174,8 +267,69 @@ impl TestRunner {
             started: None,
             failures: Vec::new(),
             errors: Vec::new(),
+            dropped: 0,
         });
         vec![message]
+    }
+
+    /// Stop because Arma is frozen, the running test timed out if Arma started it,
+    /// otherwise it did not run
+    fn stop_frozen(&self, ctx: &Context, state: &mut State, reason: String) {
+        if let Phase::Running(running) = std::mem::replace(&mut state.phase, Phase::Done) {
+            if running.started.is_some() {
+                self.finish(ctx, state, running, true);
+            } else {
+                state.queue.push_front((running.file, running.name));
+            }
+        }
+        self.abort(state, reason);
+    }
+
+    /// Stop running tests, Arma can not be relied on to run any more
+    fn abort(&self, state: &mut State, reason: String) {
+        error!("{reason}, stopping");
+        if let Phase::Loading { file, problems, .. } =
+            std::mem::replace(&mut state.phase, Phase::Done)
+        {
+            self.report_load_problems(state, file, problems);
+            // files that were never loaded
+            state.next_file = self.files.len();
+        }
+        state.aborted = Some(reason);
+    }
+
+    /// Record a problem with the file being loaded
+    fn load_problem(state: &mut State, reason: String, at: Option<Location>) {
+        let Phase::Loading { problems, .. } = &mut state.phase else {
+            return;
+        };
+        if let Some(problem) = problems.iter_mut().find(|p| {
+            p.reason == reason
+                && match (&p.at, &at) {
+                    (Some(a), Some(b)) => a.path == b.path && a.span == b.span,
+                    (None, None) => true,
+                    _ => false,
+                }
+        }) {
+            problem.count += 1;
+        } else if problems.len() < MAX_PROBLEMS {
+            problems.push(LoadProblem {
+                reason,
+                at,
+                count: 1,
+            });
+        }
+    }
+
+    fn report_load_problems(&self, state: &mut State, file: usize, problems: Vec<LoadProblem>) {
+        for problem in problems {
+            let reason = if problem.count > 1 {
+                format!("{} ({} times)", problem.reason, problem.count)
+            } else {
+                problem.reason
+            };
+            self.load_failed(state, file, reason, problem.at);
+        }
     }
 
     fn loaded(&self, state: &mut State, file: usize, tests: Vec<String>) {
@@ -213,6 +367,12 @@ impl TestRunner {
             Status::Failed
         };
         output::result(status, duration, &full);
+        if running.dropped > 0 {
+            warn!(
+                "`{full}` had {} more failures or errors that are not shown",
+                running.dropped
+            );
+        }
         let test_location = || locate::locate_test(&self.files[running.file].path, &running.name);
         for failure in running.failures {
             let frames = locate::failure_frames(ctx, &failure.stack);
@@ -223,11 +383,12 @@ impl TestRunner {
                 test_location(),
             ));
         }
-        for error in running.errors {
+        for (error, count) in running.errors {
             let location = locate::locate(ctx, &error.file, error.line, &error.snippet);
             state.codes.push(TestScriptError::code(
                 full.clone(),
                 error,
+                count,
                 location,
                 test_location(),
             ));
@@ -250,7 +411,12 @@ impl TestRunner {
     /// Finish the run, returning the codes to report
     pub fn complete(&self, outcome: Outcome) -> Vec<Arc<dyn Code>> {
         let mut state = self.state();
-        if outcome != Outcome::NotLaunched && !matches!(state.phase, Phase::Done) {
+        if outcome == Outcome::NotConnected {
+            state.codes.push(ArmaUnresponsive::not_connected());
+        } else if let Some(reason) = state.aborted.take() {
+            let not_run = state.queue.len();
+            state.codes.push(ArmaUnresponsive::code(reason, not_run));
+        } else if outcome != Outcome::NotLaunched && !matches!(state.phase, Phase::Done) {
             let running = match &state.phase {
                 Phase::Running(running) => Some(self.full_name(running.file, &running.name)),
                 Phase::Loading { file, .. } => {
@@ -259,6 +425,11 @@ impl TestRunner {
                 _ => None,
             };
             let not_run = state.queue.len();
+            if let Phase::Loading { file, problems, .. } =
+                std::mem::replace(&mut state.phase, Phase::Done)
+            {
+                self.report_load_problems(&mut state, file, problems);
+            }
             state.codes.push(ArmaClosed::code(running, not_run));
         }
         let failed = state
@@ -269,7 +440,7 @@ impl TestRunner {
             .collect::<Vec<_>>();
         let passed = state.results.len() - failed.len();
         let elapsed = state.first_run.map_or_default(|s| s.elapsed());
-        if matches!(state.phase, Phase::Done) && state.matched == 0 {
+        if matches!(state.phase, Phase::Done) && state.matched == 0 && state.codes.is_empty() {
             state.codes.push(NoTests::code(
                 !self.filters.is_empty() || !self.skip.is_empty(),
             ));
@@ -286,6 +457,23 @@ impl TestRunner {
     pub fn results(&self) -> Vec<TestResult> {
         self.state().results.clone()
     }
+
+    /// Pretend time has passed, for the watchdog
+    #[cfg(test)]
+    pub fn age(&self, by: Duration) {
+        let past = |t: Instant| t.checked_sub(by).unwrap_or(t);
+        let mut state = self.state();
+        state.alive = state.alive.map(past);
+        match &mut state.phase {
+            Phase::WaitingForArma { since } => *since = since.map(past),
+            Phase::Loading { since, .. } => *since = past(*since),
+            Phase::Running(running) => {
+                running.sent = past(running.sent);
+                running.started = running.started.map(|(t, timeout)| (past(t), timeout));
+            }
+            Phase::Done => {}
+        }
+    }
 }
 
 impl Action for Arc<TestRunner> {
@@ -300,7 +488,12 @@ impl Action for Arc<TestRunner> {
         let fromarma::Message::Test(msg) = msg else {
             return Vec::new();
         };
-        self.handle(ctx, &mut self.state(), msg)
+        let mut state = self.state();
+        // any message shows Arma is running, the heartbeat covers the time between them
+        state.alive = Some(Instant::now());
+        let out = self.handle(ctx, &mut state, msg);
+        drop(state);
+        out
     }
 
     /// Give up on files and tests that Arma has stopped responding about
@@ -321,15 +514,20 @@ impl TestRunner {
         msg: fromarma::Test,
     ) -> Vec<toarma::Message> {
         match msg {
+            fromarma::Test::Alive => {}
             fromarma::Test::Ready => {
-                if matches!(state.phase, Phase::WaitingForArma) {
+                if matches!(state.phase, Phase::WaitingForArma { .. }) {
                     return self.advance(state);
                 }
             }
             fromarma::Test::Loaded { file, tests } => {
                 if let Phase::Loading { file: loading, .. } = state.phase
                     && self.file_index(&file) == Some(loading)
+                    && let Phase::Loading { problems, .. } =
+                        std::mem::replace(&mut state.phase, Phase::Done)
                 {
+                    // tests are still run if there were errors, they may have all registered
+                    self.report_load_problems(state, loading, problems);
                     self.loaded(state, loading, tests);
                     return self.advance(state);
                 }
@@ -338,7 +536,10 @@ impl TestRunner {
             fromarma::Test::LoadFailed { file, error } => {
                 if let Phase::Loading { file: loading, .. } = state.phase
                     && self.file_index(&file) == Some(loading)
+                    && let Phase::Loading { problems, .. } =
+                        std::mem::replace(&mut state.phase, Phase::Done)
                 {
+                    self.report_load_problems(state, loading, problems);
                     self.load_failed(state, loading, error, None);
                     return self.advance(state);
                 }
@@ -356,16 +557,16 @@ impl TestRunner {
                     running.started = Some((Instant::now(), timeout));
                 }
             }
+            // Problems while loading are collected until the file reports it is loaded,
+            // a file can error many times, and must not move on to the next file
             fromarma::Test::Failure(failure) => match &mut state.phase {
-                Phase::Running(running) => running.failures.push(failure),
-                Phase::Loading { file, .. } => {
-                    let file = *file;
+                Phase::Running(running) => running.failure(failure),
+                Phase::Loading { .. } => {
                     let at = locate::failure_frames(ctx, &failure.stack)
                         .into_iter()
                         .next();
-                    self.load_failed(
+                    Self::load_problem(
                         state,
-                        file,
                         String::from("assertion called outside of a test"),
                         at,
                     );
@@ -373,13 +574,11 @@ impl TestRunner {
                 _ => warn!("Assertion failed outside of a test: {failure:?}"),
             },
             fromarma::Test::ScriptError(error) => match &mut state.phase {
-                Phase::Running(running) => running.errors.push(error),
-                Phase::Loading { file, .. } => {
-                    let file = *file;
+                Phase::Running(running) => running.error(error),
+                Phase::Loading { .. } => {
                     let at = locate::locate(ctx, &error.file, error.line, &error.snippet);
-                    self.load_failed(
+                    Self::load_problem(
                         state,
-                        file,
                         format!("script error: {}", error.message.trim()),
                         at,
                     );
@@ -404,6 +603,7 @@ impl TestRunner {
                     && let Phase::Running(running) =
                         std::mem::replace(&mut state.phase, Phase::Done)
                 {
+                    state.stalls = 0;
                     self.finish(ctx, state, running, timed_out);
                     return self.advance(state);
                 }
@@ -414,10 +614,47 @@ impl TestRunner {
     }
 
     fn watchdog(&self, ctx: &Context, state: &mut State) -> Vec<toarma::Message> {
-        match &state.phase {
-            Phase::Loading { file, since } if since.elapsed() > LOAD_TIMEOUT => {
-                let file = *file;
-                self.load_failed(state, file, String::from("timed out while loading"), None);
+        if matches!(state.phase, Phase::Done) {
+            return Vec::new();
+        }
+        // A frozen Arma will never finish the test it is on, there is no point waiting
+        // for every remaining test to time out
+        if let Some(alive) = state.alive
+            && alive.elapsed() > UNRESPONSIVE
+        {
+            self.stop_frozen(
+                ctx,
+                state,
+                format!(
+                    "Arma has not responded for {} seconds",
+                    UNRESPONSIVE.as_secs()
+                ),
+            );
+            return Vec::new();
+        }
+        match &mut state.phase {
+            Phase::WaitingForArma { since } => {
+                // the controller only asks once Arma has connected
+                let since = *since.get_or_insert_with(Instant::now);
+                if since.elapsed() > READY_TIMEOUT {
+                    state.phase = Phase::Done;
+                    self.abort(
+                        state,
+                        format!(
+                            "the test mission did not start within {} seconds of Arma connecting",
+                            READY_TIMEOUT.as_secs()
+                        ),
+                    );
+                }
+                Vec::new()
+            }
+            Phase::Loading { since, .. } if since.elapsed() > LOAD_TIMEOUT => {
+                if let Phase::Loading { file, problems, .. } =
+                    std::mem::replace(&mut state.phase, Phase::Done)
+                {
+                    self.report_load_problems(state, file, problems);
+                    self.load_failed(state, file, String::from("timed out while loading"), None);
+                }
                 self.advance(state)
             }
             Phase::Running(running) => {
@@ -427,12 +664,37 @@ impl TestRunner {
                         started.elapsed() > Duration::from_secs_f64(timeout.max(0.0)) + GRACE
                     },
                 );
+                // Arma is frozen if the heartbeat stopped too, sending another test is pointless
+                if stalled
+                    && state
+                        .alive
+                        .is_some_and(|alive| alive.elapsed() > HEARTBEAT_STALE)
+                {
+                    let name = running.name.clone();
+                    self.stop_frozen(
+                        ctx,
+                        state,
+                        format!("Arma stopped responding while `{name}` was running"),
+                    );
+                    return Vec::new();
+                }
                 if stalled
                     && let Phase::Running(running) =
                         std::mem::replace(&mut state.phase, Phase::Done)
                 {
                     warn!("Arma did not report the end of `{}`", running.name);
                     self.finish(ctx, state, running, true);
+                    state.stalls += 1;
+                    if state.stalls >= MAX_STALLS {
+                        self.abort(
+                            state,
+                            format!(
+                                "Arma did not report the end of {} tests in a row",
+                                state.stalls
+                            ),
+                        );
+                        return Vec::new();
+                    }
                     return self.advance(state);
                 }
                 Vec::new()
