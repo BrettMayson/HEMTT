@@ -15,6 +15,7 @@ use tower_lsp::lsp_types::*;
 use tracing::{Level, debug, info, warn};
 
 use crate::diag_manager::DiagManager;
+use crate::lexer::Language;
 use crate::sources::SourceSync;
 use crate::workspace::EditorWorkspaces;
 
@@ -24,6 +25,11 @@ mod completion;
 mod config;
 mod diag_manager;
 mod files;
+mod folding;
+mod functions;
+mod lexer;
+mod links;
+mod lint;
 mod p3d;
 mod paa;
 mod path;
@@ -32,6 +38,8 @@ mod preprocessor;
 mod rpt;
 mod sources;
 mod sqf;
+mod symbols;
+mod text;
 mod workspace;
 
 #[derive(Clone, clap::Args)]
@@ -42,6 +50,10 @@ pub struct Command {
 #[derive(Debug)]
 struct Backend {
     client: Client,
+}
+
+fn strings(values: &[&str]) -> Vec<String> {
+    values.iter().map(ToString::to_string).collect()
 }
 
 #[tower_lsp::async_trait]
@@ -58,10 +70,20 @@ impl LanguageServer for Backend {
             }],
         };
         Ok(InitializeResult {
-            server_info: None,
+            server_info: Some(ServerInfo {
+                name: "HEMTT Language Server".to_string(),
+                version: Some(env!("CARGO_PKG_VERSION").to_string()),
+            }),
             capabilities: ServerCapabilities {
-                text_document_sync: Some(TextDocumentSyncCapability::Kind(
-                    TextDocumentSyncKind::INCREMENTAL,
+                text_document_sync: Some(TextDocumentSyncCapability::Options(
+                    TextDocumentSyncOptions {
+                        open_close: Some(true),
+                        change: Some(TextDocumentSyncKind::INCREMENTAL),
+                        save: Some(TextDocumentSyncSaveOptions::SaveOptions(SaveOptions {
+                            include_text: Some(true),
+                        })),
+                        ..TextDocumentSyncOptions::default()
+                    },
                 )),
                 hover_provider: Some(HoverProviderCapability::Simple(true)),
                 workspace: Some(WorkspaceServerCapabilities {
@@ -79,31 +101,28 @@ impl LanguageServer for Backend {
                 signature_help_provider: Some(SignatureHelpOptions {
                     // SQF commands are space-separated (`unit setDamage 1`), not
                     // parenthesized calls, so a space must also trigger help
-                    trigger_characters: Some(vec!["(".to_string(), " ".to_string()]),
-                    retrigger_characters: Some(vec![
-                        ",".to_string(),
-                        ")".to_string(),
-                        " ".to_string(),
-                    ]),
-                    work_done_progress_options: WorkDoneProgressOptions {
-                        work_done_progress: None,
-                    },
+                    trigger_characters: Some(strings(&["(", " "])),
+                    retrigger_characters: Some(strings(&[",", ")", " "])),
+                    work_done_progress_options: WorkDoneProgressOptions::default(),
                 }),
                 completion_provider: Some(CompletionOptions {
                     resolve_provider: Some(false),
-                    trigger_characters: Some(vec![
-                        "(".to_string(),
-                        ",".to_string(),
-                        "\\".to_string(),
-                    ]),
-                    all_commit_characters: None,
-                    work_done_progress_options: WorkDoneProgressOptions {
-                        work_done_progress: None,
-                    },
-                    completion_item: None,
+                    trigger_characters: Some(strings(&["(", ",", "\\", "_"])),
+                    ..CompletionOptions::default()
                 }),
                 definition_provider: Some(OneOf::Left(true)),
+                references_provider: Some(OneOf::Left(true)),
+                document_highlight_provider: Some(OneOf::Left(true)),
+                rename_provider: Some(OneOf::Right(RenameOptions {
+                    prepare_provider: Some(true),
+                    work_done_progress_options: WorkDoneProgressOptions::default(),
+                })),
                 document_symbol_provider: Some(OneOf::Left(true)),
+                workspace_symbol_provider: Some(OneOf::Left(true)),
+                document_link_provider: Some(DocumentLinkOptions {
+                    resolve_provider: Some(false),
+                    work_done_progress_options: WorkDoneProgressOptions::default(),
+                }),
                 folding_range_provider: Some(FoldingRangeProviderCapability::Simple(true)),
                 color_provider: Some(ColorProviderCapability::Options(
                     StaticTextDocumentColorProviderOptions {
@@ -122,13 +141,10 @@ impl LanguageServer for Backend {
                         id: None,
                     },
                 )),
-                execute_command_provider: Some(ExecuteCommandOptions {
-                    commands: vec!["hemtt/processed".to_string()],
-                    ..Default::default()
-                }),
                 ..ServerCapabilities::default()
             },
-            ..Default::default()
+            // positions are UTF-16 code units, the LSP default
+            offset_encoding: None,
         })
     }
 
@@ -136,10 +152,11 @@ impl LanguageServer for Backend {
         info!("initializing");
         DiagManager::init(self.client.clone());
         match self.client.workspace_folders().await {
-            Ok(Some(folders)) => EditorWorkspaces::get().initialize(folders, &self.client),
+            Ok(Some(folders)) => EditorWorkspaces::get().initialize(folders),
             Ok(None) => debug!("no workspace folders"),
             Err(e) => warn!("failed to get workspace folders: {e}"),
         }
+        EditorWorkspaces::get().mark_initialized();
         info!("initialized");
     }
 
@@ -149,11 +166,7 @@ impl LanguageServer for Backend {
 
     async fn did_change_workspace_folders(&self, params: DidChangeWorkspaceFoldersParams) {
         debug!("did_change_workspace_folders: {:?}", params);
-        EditorWorkspaces::get().changed(params, &self.client);
-    }
-
-    async fn did_change_configuration(&self, _: DidChangeConfigurationParams) {
-        debug!("did_change_configuration");
+        EditorWorkspaces::get().changed(params);
     }
 
     async fn did_create_files(&self, params: CreateFilesParams) {
@@ -164,38 +177,48 @@ impl LanguageServer for Backend {
 
     async fn did_delete_files(&self, params: DeleteFilesParams) {
         for file in params.files {
+            self.forget(&file.uri).await;
             self.resave(&file.uri).await;
         }
     }
 
     async fn did_rename_files(&self, params: RenameFilesParams) {
         for file in params.files {
+            self.forget(&file.old_uri).await;
             self.resave(&file.old_uri).await;
             self.resave(&file.new_uri).await;
         }
     }
 
+    /// Files changed outside the editor, such as by a `git checkout`. Open
+    /// files are left alone, the editor reports their content itself.
+    async fn did_change_watched_files(&self, params: DidChangeWatchedFilesParams) {
+        for change in params.changes {
+            if FileCache::get().is_open(&change.uri) {
+                continue;
+            }
+            if change.typ == FileChangeType::DELETED {
+                self.forget(change.uri.as_str()).await;
+            }
+            self.check(change.uri).await;
+        }
+    }
+
     async fn did_open(&self, params: DidOpenTextDocumentParams) {
-        let document = TextDocumentItem {
-            uri: params.text_document.uri.clone(),
-            text: TextInformation::Full(&params.text_document.text),
-            version: Some(params.text_document.version),
-        };
-        FileCache::get().on_change(&document);
+        let document = params.text_document;
+        FileCache::get().on_change(&TextDocumentItem {
+            uri: document.uri.clone(),
+            text: TextInformation::Full(&document.text),
+            version: Some(document.version),
+        });
         SourceSync::get()
-            .on_change(
-                &params.text_document.uri,
-                &params.text_document.text,
-                params.text_document.version,
-            )
+            .on_change(&document.uri, &document.text, document.version)
             .await;
-        ConfigAnalyzer::get()
-            .on_open(params.text_document.uri.clone(), self.client.clone())
-            .await;
-        SqfAnalyzer::get()
-            .on_open(params.text_document.uri, self.client.clone())
-            .await;
-        SqfAnalyzer::get().on_change(&document).await;
+        // checked straight away, so its preprocessed output is ready for
+        // hover and goto definition
+        if Language::from_url(&document.uri) == Some(Language::Sqf) {
+            SqfAnalyzer::get().on_save(document.uri).await;
+        }
     }
 
     async fn did_change(&self, params: DidChangeTextDocumentParams) {
@@ -210,44 +233,34 @@ impl LanguageServer for Backend {
                 .on_change(&document.uri, &text, params.text_document.version)
                 .await;
         }
-        SqfAnalyzer::get().on_change(&document).await;
     }
 
     async fn did_save(&self, params: DidSaveTextDocumentParams) {
-        ConfigAnalyzer::get()
-            .on_save(params.text_document.uri.clone(), self.client.clone())
-            .await;
-        SqfAnalyzer::get()
-            .on_save(params.text_document.uri.clone(), self.client.clone())
-            .await;
         if let Some(text) = params.text {
-            let document = TextDocumentItem {
-                uri: params.text_document.uri,
+            FileCache::get().on_change(&TextDocumentItem {
+                uri: params.text_document.uri.clone(),
                 text: TextInformation::Full(&text),
                 version: None,
-            };
-            FileCache::get().on_change(&document);
-            SourceSync::get().on_change(&document.uri, &text, 0).await;
-            SqfAnalyzer::get().on_change(&document).await;
+            });
         }
+        self.check(params.text_document.uri).await;
     }
 
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
         FileCache::get().on_close(&params.text_document.uri);
         SourceSync::get().on_close(&params.text_document.uri);
-        SqfAnalyzer::get().on_close(&params.text_document.uri);
-        PreprocessorAnalyzer::get()
-            .on_close(&params.text_document.uri)
-            .await;
+        PreprocessorAnalyzer::get().on_close(&params.text_document.uri);
     }
 
     async fn hover(&self, params: HoverParams) -> Result<Option<Hover>> {
-        Ok(SqfAnalyzer::get()
-            .hover(
-                params.text_document_position_params.text_document.uri,
-                params.text_document_position_params.position,
-            )
-            .await)
+        let url = &params.text_document_position_params.text_document.uri;
+        let position = params.text_document_position_params.position;
+        // a function's own documentation says more than the `FUNC` macro
+        // that names it
+        if let Some(hover) = SqfAnalyzer::get().hover(url, position).await {
+            return Ok(Some(hover));
+        }
+        Ok(PreprocessorAnalyzer::get().hover(url, position).await)
     }
 
     async fn signature_help(&self, params: SignatureHelpParams) -> Result<Option<SignatureHelp>> {
@@ -261,23 +274,74 @@ impl LanguageServer for Backend {
         &self,
         params: GotoDefinitionParams,
     ) -> Result<Option<GotoDefinitionResponse>> {
-        if let Some(def) = SqfAnalyzer::get().goto_definition(&params).await {
+        let url = &params.text_document_position_params.text_document.uri;
+        let position = params.text_document_position_params.position;
+        if let Some(def) = SqfAnalyzer::get().goto_definition(url, position).await {
             return Ok(Some(def));
         }
         Ok(PreprocessorAnalyzer::get().goto_definition(&params).await)
+    }
+
+    async fn references(&self, params: ReferenceParams) -> Result<Option<Vec<Location>>> {
+        Ok(sqf::rename::references(
+            &params.text_document_position.text_document.uri,
+            params.text_document_position.position,
+            params.context.include_declaration,
+        ))
+    }
+
+    async fn document_highlight(
+        &self,
+        params: DocumentHighlightParams,
+    ) -> Result<Option<Vec<DocumentHighlight>>> {
+        Ok(sqf::rename::document_highlight(
+            &params.text_document_position_params.text_document.uri,
+            params.text_document_position_params.position,
+        ))
+    }
+
+    async fn prepare_rename(
+        &self,
+        params: TextDocumentPositionParams,
+    ) -> Result<Option<PrepareRenameResponse>> {
+        sqf::rename::prepare_rename(&params.text_document.uri, params.position)
+    }
+
+    async fn rename(&self, params: RenameParams) -> Result<Option<WorkspaceEdit>> {
+        sqf::rename::rename(
+            &params.text_document_position.text_document.uri,
+            params.text_document_position.position,
+            &params.new_name,
+        )
     }
 
     async fn document_symbol(
         &self,
         params: DocumentSymbolParams,
     ) -> Result<Option<DocumentSymbolResponse>> {
-        Ok(SqfAnalyzer::get()
-            .document_symbols(&params.text_document.uri)
-            .map(DocumentSymbolResponse::Nested))
+        Ok(
+            symbols::document_symbols(&params.text_document.uri)
+                .map(DocumentSymbolResponse::Nested),
+        )
+    }
+
+    async fn symbol(
+        &self,
+        params: WorkspaceSymbolParams,
+    ) -> Result<Option<Vec<SymbolInformation>>> {
+        let workspaces = EditorWorkspaces::get().all();
+        Ok(Some(functions::workspace_symbols(
+            &workspaces,
+            &params.query,
+        )))
+    }
+
+    async fn document_link(&self, params: DocumentLinkParams) -> Result<Option<Vec<DocumentLink>>> {
+        Ok(links::document_links(&params.text_document.uri).await)
     }
 
     async fn folding_range(&self, params: FoldingRangeParams) -> Result<Option<Vec<FoldingRange>>> {
-        Ok(SqfAnalyzer::get().folding_ranges(&params.text_document.uri))
+        Ok(folding::folding_ranges(&params.text_document.uri))
     }
 
     async fn document_color(&self, params: DocumentColorParams) -> Result<Vec<ColorInformation>> {
@@ -292,30 +356,36 @@ impl LanguageServer for Backend {
     }
 
     async fn completion(&self, params: CompletionParams) -> Result<Option<CompletionResponse>> {
-        let uri = &params.text_document_position.text_document.uri;
-        let (_, ext) = uri
-            .path()
-            .rsplit_once('.')
-            .unwrap_or_else(|| (uri.path(), ""));
-        let ext = ext.to_lowercase();
-        if ["sqf", "ext", "cpp", "hpp", "inc"].contains(&ext.as_str()) {
-            return completion::completion(params.text_document_position, params.context).await;
-        }
-        Ok(None)
+        Ok(completion::completion(params.text_document_position).await)
     }
 }
 
 impl Backend {
-    /// Recheck a file the client told us was created, deleted, or renamed.
+    /// Recheck everything that depends on a file that was saved, created,
+    /// deleted, or changed on disk.
+    #[allow(clippy::unused_self)]
+    async fn check(&self, url: Url) {
+        ConfigAnalyzer::get().on_save(url.clone()).await;
+        SqfAnalyzer::get().on_save(url).await;
+    }
+
+    /// [`Self::check`] for a file the client reported by URI string.
     async fn resave(&self, uri: &str) {
         let Ok(url) = Url::from_str(uri) else {
             warn!("failed to parse url `{uri}`");
             return;
         };
-        ConfigAnalyzer::get()
-            .on_save(url.clone(), self.client.clone())
-            .await;
-        SqfAnalyzer::get().on_save(url, self.client.clone()).await;
+        self.check(url).await;
+    }
+
+    /// Drop what is known about a file that no longer exists.
+    #[allow(clippy::unused_self)]
+    async fn forget(&self, uri: &str) {
+        let Ok(url) = Url::from_str(uri) else {
+            return;
+        };
+        SqfAnalyzer::get().forget(&url).await;
+        DiagManager::sync_later();
     }
 
     async fn processed(&self, params: ProviderParams) -> Result<Option<Value>> {
@@ -337,10 +407,10 @@ pub struct ProviderParams {
     url: Url,
 }
 
-#[allow(dead_code)]
 pub struct TextDocumentItem<'a> {
     uri: Url,
     text: TextInformation<'a>,
+    #[allow(dead_code)]
     version: Option<i32>,
 }
 

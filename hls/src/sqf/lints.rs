@@ -3,31 +3,27 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
-use hemtt_preprocessor::Processor;
 use hemtt_sqf::parser::database::Database;
-use hemtt_workspace::{WorkspacePath, addons::Addon, reporting::WorkspaceFiles};
+use hemtt_workspace::{WorkspacePath, addons::Addon};
 use tokio::{sync::RwLock, task::JoinSet};
-use tower_lsp::Client;
 use tracing::{debug, warn};
 use url::Url;
 
 use crate::{
     diag_manager::DiagManager,
     files::FileCache,
+    lint::{self, FileDiagnostics},
     preprocessor::PreprocessorAnalyzer,
-    sources::SourceSync,
     workspace::{EditorWorkspace, EditorWorkspaces},
 };
 
 use super::SqfAnalyzer;
 
-struct CacheBundle {
-    pub sources: Vec<WorkspacePath>,
-}
-
+/// The files each checked `.sqf` included, so a change to any of them
+/// rechecks it.
 #[derive(Clone)]
 struct Cache {
-    files: Arc<RwLock<HashMap<WorkspacePath, CacheBundle>>>,
+    files: Arc<RwLock<HashMap<WorkspacePath, Vec<WorkspacePath>>>>,
 }
 
 impl Cache {
@@ -49,7 +45,7 @@ fn addon_for(workspace: &EditorWorkspace, path: &WorkspacePath) -> Option<Arc<Ad
         debug!("not linting `{path}`, not in `addons/` or `optionals/`");
         return None;
     };
-    let Some(name) = path.as_str().split('/').nth(2).filter(|n| !n.is_empty()) else {
+    let Some(name) = lint::addon_name(path) else {
         debug!("not linting `{path}`, no addon name in path");
         return None;
     };
@@ -62,7 +58,7 @@ fn addon_for(workspace: &EditorWorkspace, path: &WorkspacePath) -> Option<Arc<Ad
     }
 }
 
-fn check_addons(workspace: &EditorWorkspace, database: &Arc<Database>, client: Client) {
+fn check_addons(workspace: &EditorWorkspace, database: &Arc<Database>) {
     debug!("sqf: checking addons");
     let mut futures = JoinSet::new();
     for addon in workspace.root().addons() {
@@ -84,15 +80,14 @@ fn check_addons(workspace: &EditorWorkspace, database: &Arc<Database>, client: C
             }
         }
     }
+    sync_when_done(futures);
+}
+
+fn sync_when_done(futures: JoinSet<()>) {
     tokio::spawn(async move {
         futures.join_all().await;
-        let Some(dm) = DiagManager::get() else {
-            warn!("failed to get diag manager");
-            return;
-        };
-        dm.sync("sqf");
-        if let Err(e) = client.workspace_diagnostic_refresh().await {
-            warn!("Failed to refresh diagnostics: {:?}", e);
+        if let Some(manager) = DiagManager::get() {
+            manager.sync().await;
         }
     });
 }
@@ -103,60 +98,25 @@ async fn check_sqf(
     workspace: EditorWorkspace,
     database: Arc<Database>,
 ) {
-    let Some(manager) = DiagManager::get() else {
-        warn!("failed to get diag manager");
-        return;
-    };
-    manager.clear_current(&format!("sqf:{}", source.as_str()));
-
-    let mut lsp_diags = HashMap::new();
-    #[allow(clippy::or_fun_call)]
-    let sources = match Processor::run_with_sources(
-        &source,
-        workspace
-            .config()
-            .as_ref()
-            .map_or(&hemtt_common::config::PreprocessorOptions::default(), |f| {
-                f.preprocessor()
-            }),
-        &SourceSync::get().database(),
-    ) {
+    let config = workspace.config();
+    let mut diags = FileDiagnostics::new();
+    let sources = match lint::preprocess(&source, config.as_ref(), &mut diags) {
         Ok(processed) => {
-            {
-                let workspace_files = WorkspaceFiles::new();
-                let checked = hemtt_sqf::check::check(
-                    &processed,
-                    workspace.config().as_ref(),
-                    &addon,
-                    &source,
-                    database,
-                    None,
-                );
-                if let Some(report) = checked.report {
-                    let cache = SqfAnalyzer::get();
-                    let mut functions_defined = cache
-                        .functions_defined
-                        .entry(addon.name().to_string())
-                        .or_insert_with(HashMap::new);
-                    functions_defined.insert(
-                        source.as_str().to_string(),
-                        report.functions_defined().clone(),
-                    );
-                }
-                for code in checked.codes {
-                    let Some(diag) = code.diagnostic() else {
-                        continue;
-                    };
-                    // a diagnostic inside a vendored include is not actionable
-                    // from the project, so it is not shown
-                    if diag.labels.iter().all(|l| l.file().is_include()) {
-                        continue;
-                    }
-                    let lsp_diag = diag.to_lsp(&workspace_files);
-                    for (file, diag) in lsp_diag {
-                        lsp_diags.entry(file).or_insert_with(Vec::new).push(diag);
-                    }
-                }
+            let checked = hemtt_sqf::check::check(
+                &processed,
+                config.as_ref(),
+                &addon,
+                &source,
+                database,
+                None,
+            );
+            lint::push_all(&checked.codes, &mut diags);
+            if let Some(report) = checked.report {
+                SqfAnalyzer::get()
+                    .functions_defined
+                    .entry(addon.name().to_string())
+                    .or_default()
+                    .insert(source.clone(), report.functions_defined().clone());
             }
             let sources = processed.included_files().to_owned();
             if FileCache::get().is_open(&workspace.to_url(&source)) {
@@ -164,42 +124,19 @@ async fn check_sqf(
             }
             sources
         }
-        Err((err_sources, err)) => {
-            warn!("failed to parse sqf: {:?}", err);
-            debug!("failed sources: {:?}", err_sources);
-            if let hemtt_preprocessor::Error::Code(code) = err {
-                let workspace_files = WorkspaceFiles::new();
-                if let Some(diag) = code.diagnostic() {
-                    let lsp_diag = diag.to_lsp(&workspace_files);
-                    for (file, diag) in lsp_diag {
-                        lsp_diags.entry(file).or_insert_with(Vec::new).push(diag);
-                    }
-                }
-            }
-            err_sources
-        }
+        Err(sources) => sources,
     };
-    for (file, diags) in lsp_diags {
-        manager.set_current(
-            format!("sqf:{}", source.as_str()),
-            &workspace.to_url(&file),
-            diags,
-        );
-    }
+    lint::store(&format!("sqf:{}", source.as_str()), &workspace, diags);
     let cache = Cache::get();
     if sources.is_empty() {
         cache.files.write().await.remove(&source);
     } else {
-        cache
-            .files
-            .write()
-            .await
-            .insert(source.clone(), CacheBundle { sources });
+        cache.files.write().await.insert(source, sources);
     }
 }
 
 impl SqfAnalyzer {
-    pub fn check_lints(&self, workspace: &EditorWorkspace, client: Client) {
+    pub fn check_lints(&self, workspace: &EditorWorkspace) {
         let database = match self.get_database(workspace) {
             Ok(database) => database,
             Err(e) => {
@@ -207,14 +144,20 @@ impl SqfAnalyzer {
                 return;
             }
         };
-        check_addons(workspace, &database, client);
+        check_addons(workspace, &database);
     }
 
-    pub async fn partial_recheck_lints(&self, url: Url, client: Client) {
+    pub async fn partial_recheck_lints(&self, url: Url) {
         let Some(workspace) = EditorWorkspaces::get().guess_workspace_retry(&url).await else {
-            warn!("Failed to find workspace for {:?}", url);
             return;
         };
+        if lint::is_project_file(&url) {
+            // custom commands and lint settings live here, so the database
+            // is rebuilt and everything is checked again
+            self.forget_database(&workspace);
+            self.check_lints(&workspace);
+            return;
+        }
         let Ok(saved) = workspace.join_url(&url) else {
             warn!(
                 "Failed to join URL {:?} in workspace {:?}",
@@ -223,38 +166,20 @@ impl SqfAnalyzer {
             );
             return;
         };
-        let project_change = url.as_str().contains(".toml");
-        let recheck_files = {
-            let cache = Cache::get();
-            let files = cache.files.read().await;
-            let mut recheck = files
-                .iter()
-                .filter_map(|(path, bundle)| {
-                    if project_change {
-                        return Some(path.clone());
-                    }
-                    if path == &saved
-                        || bundle.sources.iter().any(|source| {
-                            workspace
-                                .join_url(&url)
-                                .is_ok_and(|joined| joined == *source)
-                        })
-                    {
-                        Some(path.clone())
-                    } else {
-                        None
-                    }
-                })
-                .collect::<Vec<_>>();
-            drop(files);
-            // `saved` is its own compilation unit, so it is always rechecked
-            // directly, even when it isn't yet a known cache key - a new file,
-            // the new path of a rename, or a first `didOpen`.
-            if !recheck.contains(&saved) && hemtt_sqf::is_compilation_unit(&saved) {
-                recheck.push(saved);
-            }
-            recheck
-        };
+        let mut recheck = Cache::get()
+            .files
+            .read()
+            .await
+            .iter()
+            .filter(|(path, sources)| **path == saved || sources.contains(&saved))
+            .map(|(path, _)| path.clone())
+            .collect::<Vec<_>>();
+        // `saved` is its own compilation unit, so it is always rechecked
+        // directly, even when it isn't yet a known cache key - a new file,
+        // the new path of a rename, or a first `didOpen`.
+        if !recheck.contains(&saved) && hemtt_sqf::is_compilation_unit(&saved) {
+            recheck.push(saved);
+        }
         let database = match self.get_database(&workspace) {
             Ok(database) => database,
             Err(e) => {
@@ -263,47 +188,42 @@ impl SqfAnalyzer {
             }
         };
         let mut futures = JoinSet::new();
-        for path in recheck_files {
+        for path in recheck {
             let Some(addon) = addon_for(&workspace, &path) else {
                 continue;
             };
             futures.spawn(check_sqf(path, addon, workspace.clone(), database.clone()));
         }
-        tokio::spawn(async move {
-            futures.join_all().await;
-            let Some(dm) = DiagManager::get() else {
-                warn!("failed to get diag manager");
-                return;
-            };
-            dm.sync("sqf");
-            if let Err(e) = client.workspace_diagnostic_refresh().await {
-                warn!("Failed to refresh diagnostics: {:?}", e);
-            }
-        });
+        sync_when_done(futures);
+    }
+
+    /// Forget everything recorded about a file that no longer exists.
+    pub async fn forget(&self, url: &Url) {
+        let Some(workspace) = EditorWorkspaces::get().guess_workspace(url) else {
+            return;
+        };
+        let Ok(path) = workspace.join_url(url) else {
+            return;
+        };
+        if Cache::get().files.write().await.remove(&path).is_some() {
+            lint::store(
+                &format!("sqf:{}", path.as_str()),
+                &workspace,
+                FileDiagnostics::new(),
+            );
+        }
+        if let Some(addon) = lint::addon_name(&path)
+            && let Some(mut functions) = self.functions_defined.get_mut(addon)
+        {
+            functions.remove(&path);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use tower_lsp::lsp_types::WorkspaceFolder;
-    use url::Url;
-
     use super::addon_for;
-    use crate::workspace::EditorWorkspace;
-
-    /// Open a fixture folder under `hls/tests/fixtures/` as an editor workspace.
-    fn fixture(name: &str) -> EditorWorkspace {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests")
-            .join("fixtures")
-            .join(name);
-        assert!(root.is_dir(), "missing fixture {}", root.display());
-        EditorWorkspace::new(&WorkspaceFolder {
-            uri: Url::from_directory_path(&root).expect("failed to build fixture url"),
-            name: name.to_string(),
-        })
-        .expect("failed to open fixture workspace")
-    }
+    use crate::workspace::tests::fixture;
 
     #[test]
     fn addon_in_addons() {

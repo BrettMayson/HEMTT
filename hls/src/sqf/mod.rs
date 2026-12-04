@@ -1,10 +1,12 @@
 mod compiled;
-mod folding;
 mod goto;
 mod hover;
 mod lints;
+mod locals;
+pub mod rename;
+
+pub use locals::is_private_name;
 mod signature;
-mod symbols;
 
 use std::{
     collections::HashMap,
@@ -13,77 +15,39 @@ use std::{
 
 use dashmap::DashMap;
 use hemtt_sqf::parser::database::Database;
-use hemtt_workspace::{addons::DefinedFunctions, reporting::Token};
-use tower_lsp::Client;
-use tracing::warn;
+use hemtt_workspace::{WorkspacePath, addons::DefinedFunctions};
 use url::Url;
 
-use crate::{
-    TextDocumentItem,
-    files::FileCache,
-    workspace::{EditorWorkspace, EditorWorkspaces},
-};
+use crate::workspace::EditorWorkspace;
 
 #[derive(Clone)]
 pub struct SqfAnalyzer {
-    tokens: Arc<DashMap<Url, Vec<Arc<Token>>>>,
     databases: Arc<DashMap<EditorWorkspace, Arc<Database>>>,
-    pub(crate) functions_defined: Arc<DashMap<String, HashMap<String, DefinedFunctions>>>,
+    /// `addon -> checked file -> functions it defines`
+    pub(crate) functions_defined: Arc<DashMap<String, HashMap<WorkspacePath, DefinedFunctions>>>,
 }
 
 impl SqfAnalyzer {
     pub fn get() -> Self {
         static SINGLETON: LazyLock<SqfAnalyzer> = LazyLock::new(|| SqfAnalyzer {
-            tokens: Arc::new(DashMap::new()),
             databases: Arc::new(DashMap::new()),
             functions_defined: Arc::new(DashMap::new()),
         });
         (*SINGLETON).clone()
     }
 
-    pub async fn on_change(&self, document: &TextDocumentItem<'_>) {
-        if !std::path::Path::new(document.uri.path())
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("sqf"))
-        {
-            return;
-        }
-        let Some(workspace) = EditorWorkspaces::get()
-            .guess_workspace_retry(&document.uri)
-            .await
-        else {
-            warn!("Failed to find workspace for {:?}", document.uri);
-            return;
-        };
-        let source = match workspace.join_url(&document.uri) {
-            Ok(source) => source,
-            Err(e) => {
-                warn!("Failed to join url {:?}: {}", document.uri, e);
-                return;
-            }
-        };
-        let text = FileCache::get().text(&document.uri).unwrap_or_default();
-        let Ok(tokens) = hemtt_preprocessor::parse::str(&text, &source) else {
-            warn!("Failed to parse file");
-            return;
-        };
-        self.tokens.insert(document.uri.clone(), tokens);
+    pub fn workspace_added(&self, workspace: &EditorWorkspace) {
+        self.check_lints(workspace);
     }
 
-    pub fn workspace_added(&self, workspace: &EditorWorkspace, client: Client) {
-        self.check_lints(workspace, client);
+    pub async fn on_save(&self, url: Url) {
+        self.partial_recheck_lints(url).await;
     }
 
-    pub async fn on_open(&self, url: Url, client: Client) {
-        self.partial_recheck_lints(url, client).await;
-    }
-
-    pub async fn on_save(&self, url: Url, client: Client) {
-        self.partial_recheck_lints(url, client).await;
-    }
-
-    pub fn on_close(&self, url: &Url) {
-        self.tokens.remove(url);
+    /// Drop the cached command database, so the next use rebuilds it with
+    /// the project's current custom commands.
+    pub fn forget_database(&self, workspace: &EditorWorkspace) {
+        self.databases.remove(workspace);
     }
 
     /// The command database for a workspace, including its custom commands.

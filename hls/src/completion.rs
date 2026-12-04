@@ -1,263 +1,166 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use hemtt_sqf::parser::database::Database;
-use tower_lsp::jsonrpc::Result;
+use hemtt_workspace::{WorkspacePath, reporting::Definition};
 use tower_lsp::lsp_types::{
-    CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse, Documentation,
-    MarkupContent, MarkupKind, TextDocumentPositionParams,
+    CompletionItem, CompletionItemKind, CompletionResponse, Documentation, MarkupContent,
+    MarkupKind, TextDocumentPositionParams,
 };
-use tracing::warn;
 
-use crate::config::ConfigAnalyzer;
-use crate::sqf::SqfAnalyzer;
-use crate::workspace::EditorWorkspace;
+use crate::{
+    config::ConfigAnalyzer,
+    files::FileCache,
+    functions,
+    lexer::{self, Kind, Language},
+    lint,
+    preprocessor::PreprocessorAnalyzer,
+    sqf::SqfAnalyzer,
+    text,
+    workspace::{EditorWorkspace, EditorWorkspaces},
+};
 
 const WIKI: &str = "https://community.bistudio.com/wiki/";
 
-pub async fn completion(
-    position: TextDocumentPositionParams,
-    _context: Option<CompletionContext>,
-) -> Result<Option<CompletionResponse>> {
-    let Some(workspace) = crate::workspace::EditorWorkspaces::get()
-        .guess_workspace_retry(&position.text_document.uri)
-        .await
-    else {
-        warn!(
-            "Failed to find workspace for {:?}",
-            position.text_document.uri
-        );
-        return Ok(None);
-    };
-    let Ok(source) = workspace.join_url(&position.text_document.uri) else {
-        warn!(
-            "Failed to join url {:?} to workspace",
-            position.text_document.uri
-        );
-        return Ok(None);
-    };
-    let text = crate::files::FileCache::get()
-        .text(&position.text_document.uri)
-        .unwrap_or_default();
-    let text_at_cursor = text
-        .lines()
-        .nth(position.position.line as usize)
-        .map_or_default(|line| {
-            let line = line.trim_end();
-            if position.position.character as usize > line.len() {
-                line.to_string()
-            } else {
-                line[..position.position.character as usize].to_string()
-            }
-        });
-    let split: Vec<&str> = text_at_cursor.rsplit(' ').collect();
-    let mut prefix = (*split.first().unwrap_or(&"")).to_string();
-    let mut params = Vec::new();
-    if prefix.contains(',') || prefix.contains('\\') {
-        let tmp_prefix = {
-            let (new_prefix, possible_params) = prefix.split_once('(').unwrap_or((&prefix, ""));
-            params = possible_params
-                .trim_end_matches(')')
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .collect();
-            if !params.is_empty() {
-                tracing::debug!("Found params: {:?}", params);
-            }
-            format!("{new_prefix}(")
-        };
-        prefix = tmp_prefix;
+pub async fn completion(position: TextDocumentPositionParams) -> Option<CompletionResponse> {
+    let url = &position.text_document.uri;
+    let language = Language::from_url(url)?;
+    let workspace = EditorWorkspaces::get().guess_workspace_retry(url).await?;
+    let source = workspace.join_url(url).ok()?;
+    let text = FileCache::get().text(url)?;
+    let offset = text::offset_at(&text, position.position);
+    let line = text::line_before(&text, offset);
+
+    // nothing to suggest while writing a string or a comment
+    let in_trivia = lexer::lex(&text, language)
+        .iter()
+        .any(|t| is_inside_trivia(t, &text, offset));
+
+    if let Some(items) = macro_argument(&workspace, &source, line) {
+        return Some(CompletionResponse::Array(items));
     }
-    let parts: Vec<&str> = source.as_str().split('/').collect();
-    if parts.len() < 3 {
-        warn!("Invalid as_str for FUNC completion: {}", source.as_str());
-        return Ok(None);
+    if in_trivia {
+        return None;
     }
-    let folder = parts[1];
-    let addon = parts[2];
-    match prefix.as_str() {
-        "FUNC(" | "QFUNC(" => {
-            let items = get_functions_defined(addon);
-            Ok(Some(CompletionResponse::Array(
-                items
-                    .into_iter()
-                    .map(|item| CompletionItem {
-                        label: item,
-                        kind: Some(CompletionItemKind::FUNCTION),
-                        ..Default::default()
-                    })
-                    .collect(),
-            )))
-        }
-        "EFUNC(" | "QEFUNC(" => params.first().map_or_else(
-            || {
-                let items = get_addons();
-                Ok(Some(CompletionResponse::Array(
-                    items
-                        .into_iter()
-                        .map(|item| CompletionItem {
-                            label: item,
-                            kind: Some(CompletionItemKind::MODULE),
-                            ..Default::default()
-                        })
-                        .collect(),
-                )))
-            },
-            |addon| {
-                let items = get_functions_defined(addon);
-                Ok(Some(CompletionResponse::Array(
-                    items
-                        .into_iter()
-                        .map(|item| CompletionItem {
-                            label: item,
-                            kind: Some(CompletionItemKind::FUNCTION),
-                            ..Default::default()
-                        })
-                        .collect(),
-                )))
-            },
-        ),
-        "PATHTOF(" | "QPATHTOF(" => {
-            tracing::debug!("PATHTOF completion for {folder}/{addon}");
-            let path = params
-                .first()
-                .map_or_else(String::new, std::string::ToString::to_string)
-                .replace('\\', "/");
-            let items = crate::completion::path(&workspace, folder, addon, &path);
-            if items.is_empty() {
-                warn!("No files found in path for PATHTOF completion: {folder}/{addon}");
-                return Ok(None);
+    let word = current_word(line);
+    if word.is_empty() {
+        return None;
+    }
+    let mut items = Vec::new();
+    if language == Language::Sqf {
+        if word.starts_with('_') {
+            let scope_text = &text[..offset];
+            items = private_variable_completions(scope_text, &word);
+        } else {
+            if let Ok(database) = SqfAnalyzer::get().get_database(&workspace) {
+                items.extend(command_completions(&database, &word));
             }
-            Ok(Some(CompletionResponse::Array(items)))
-        }
-        "PATHTOEF(" | "QPATHTOEF(" => {
-            if let Some(addon) = params.first() {
-                tracing::debug!("PATHTOEF completion for {folder}/{addon}");
-                let path = params
-                    .get(1)
-                    .map_or_else(String::new, std::string::ToString::to_string)
-                    .replace('\\', "/");
-                let items = crate::completion::path(&workspace, folder, addon, &path);
-                if items.is_empty() {
-                    warn!("No files found in path for PATHTOEF completion: {folder}/{addon}");
-                    return Ok(None);
-                }
-                Ok(Some(CompletionResponse::Array(items)))
-            } else {
-                let items = get_addons();
-                Ok(Some(CompletionResponse::Array(
-                    items
-                        .into_iter()
-                        .map(|item| CompletionItem {
-                            label: item,
-                            kind: Some(CompletionItemKind::MODULE),
-                            ..Default::default()
-                        })
-                        .collect(),
-                )))
-            }
-        }
-        _ => {
-            let ext = std::path::Path::new(position.text_document.uri.path())
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or_default()
-                .to_lowercase();
-            if ext != "sqf" {
-                return Ok(None);
-            }
-            let word = current_word(&text_at_cursor);
-            if word.is_empty() {
-                return Ok(None);
-            }
-            if word.starts_with('_') {
-                let scope_text = text_before_cursor(&text, position.position.line, &text_at_cursor);
-                let items = private_variable_completions(&scope_text, &word);
-                if items.is_empty() {
-                    return Ok(None);
-                }
-                return Ok(Some(CompletionResponse::Array(items)));
-            }
-            let Ok(database) = SqfAnalyzer::get().get_database(&workspace) else {
-                warn!("Failed to get database for {:?}", workspace.root());
-                return Ok(None);
-            };
-            let items = command_completions(&database, &word);
-            if items.is_empty() {
-                return Ok(None);
-            }
-            Ok(Some(CompletionResponse::Array(items)))
+            items.extend(function_completions(&workspace, &word));
         }
     }
+    if word.starts_with(|c: char| c.is_ascii_uppercase()) {
+        items.extend(macro_completions(&source, &word));
+    }
+    (!items.is_empty()).then_some(CompletionResponse::Array(items))
 }
 
-/// Everything before the cursor, used so completions never suggest a variable
-/// before it's been declared/used.
-fn text_before_cursor(text: &str, cursor_line: u32, text_at_cursor: &str) -> String {
-    let mut result = String::with_capacity(text.len());
-    for (i, line) in text.lines().enumerate() {
-        if i == cursor_line as usize {
-            break;
+/// `true` when `offset` is inside a string or comment, including at the end
+/// of a line comment or of a string whose closing quote isn't typed yet.
+fn is_inside_trivia(token: &lexer::Token, text: &str, offset: usize) -> bool {
+    let open_ended = match token.kind {
+        Kind::LineComment => true,
+        Kind::String => {
+            let raw = token.text(text);
+            raw.len() < 2 || !raw.ends_with(&raw[..1])
         }
-        result.push_str(line);
-        result.push('\n');
-    }
-    result.push_str(text_at_cursor);
-    result
+        Kind::BlockComment => !token.text(text).ends_with("*/"),
+        _ => return false,
+    };
+    token.span.start < offset
+        && (offset < token.span.end || (open_ended && offset == token.span.end))
 }
 
-/// Removes the contents of any `{...}` block that is already closed in `text`,
-/// so variables scoped to a prior, now-finished block aren't suggested. Blocks
-/// still open (ancestors of the cursor) are left visible since they're still in scope.
-fn strip_closed_blocks(text: &str) -> String {
-    let mut stack = Vec::new();
-    let mut excluded: Vec<(usize, usize)> = Vec::new();
-    for (i, b) in text.bytes().enumerate() {
-        match b {
-            b'{' => stack.push(i),
-            b'}' => {
-                if let Some(start) = stack.pop() {
-                    excluded.push((start + 1, i));
+/// Completions for an argument of a `FUNC`/`EFUNC`/`PATHTOF`/... macro call
+/// the cursor is inside.
+fn macro_argument(
+    workspace: &EditorWorkspace,
+    source: &WorkspacePath,
+    line: &str,
+) -> Option<Vec<CompletionItem>> {
+    let (name, name_end) = crate::preprocessor::find_name(line);
+    let args = line.get(name_end + 1..)?;
+    if args.contains(['(', ')']) {
+        return None;
+    }
+    let args = args.split(',').map(str::trim).collect::<Vec<_>>();
+    let current = args.len() - 1;
+    let folder = source.as_str().split('/').nth(1).unwrap_or("addons");
+    let addon = lint::addon_name(source);
+    let functions = |addon: &str| {
+        named(
+            get_functions_defined(workspace, addon),
+            CompletionItemKind::FUNCTION,
+        )
+    };
+    let addons = || named(get_addons(workspace), CompletionItemKind::MODULE);
+    Some(match (name, current) {
+        ("FUNC" | "QFUNC", 0) => functions(addon?),
+        ("EFUNC" | "QEFUNC" | "PATHTOEF" | "QPATHTOEF", 0) => addons(),
+        ("EFUNC" | "QEFUNC", 1) => functions(args[0]),
+        ("PATHTOF" | "QPATHTOF", 0) => path(workspace, folder, addon?, args[0]),
+        ("PATHTOEF" | "QPATHTOEF", 1) => path(workspace, folder, args[0], args[1]),
+        _ => return None,
+    })
+    .filter(|items| !items.is_empty())
+}
+
+fn named(names: Vec<String>, kind: CompletionItemKind) -> Vec<CompletionItem> {
+    names
+        .into_iter()
+        .map(|label| CompletionItem {
+            label,
+            kind: Some(kind),
+            ..Default::default()
+        })
+        .collect()
+}
+
+/// Private (`_var`) variables visible at the end of `text_before_cursor`:
+/// used earlier in the file and not inside an already-closed `{...}` block,
+/// matching `prefix`. Strings and comments don't count, but a variable
+/// declared by name in a string, as `params` does, does.
+fn private_variable_completions(text_before_cursor: &str, prefix: &str) -> Vec<CompletionItem> {
+    let prefix = prefix.to_lowercase();
+    let mut scopes: Vec<Vec<&str>> = vec![Vec::new()];
+    for token in lexer::lex(text_before_cursor, Language::Sqf) {
+        match token.kind {
+            Kind::Punct('{') => scopes.push(Vec::new()),
+            Kind::Punct('}') => {
+                if scopes.len() > 1 {
+                    scopes.pop();
+                }
+            }
+            // the word being typed is not a suggestion for itself
+            Kind::Word if token.span.end == text_before_cursor.len() => {}
+            Kind::Word => scopes
+                .last_mut()
+                .expect("never empty")
+                .push(token.text(text_before_cursor)),
+            Kind::String => {
+                let raw = token.text(text_before_cursor);
+                if let Some(inner) = raw.get(1..raw.len().saturating_sub(1)) {
+                    scopes.last_mut().expect("never empty").push(inner);
                 }
             }
             _ => {}
         }
     }
-    excluded.sort_unstable();
-    let mut merged: Vec<(usize, usize)> = Vec::new();
-    for (start, end) in excluded {
-        if let Some(last) = merged.last_mut()
-            && start <= last.1
-        {
-            last.1 = last.1.max(end);
-            continue;
-        }
-        merged.push((start, end));
-    }
-    let mut visible = String::with_capacity(text.len());
-    let mut idx = 0;
-    for (start, end) in merged {
-        visible.push_str(&text[idx..start]);
-        idx = end;
-    }
-    visible.push_str(&text[idx..]);
-    visible
-}
-
-/// Private (`_var`) variables visible at the cursor: used earlier in the file,
-/// not inside an already-closed `{...}` block, matching `prefix`.
-fn private_variable_completions(text_before_cursor: &str, prefix: &str) -> Vec<CompletionItem> {
-    let visible = strip_closed_blocks(text_before_cursor);
-    let re = regex::Regex::new(r"[A-Za-z_][A-Za-z0-9_]*").expect("valid regex");
-    let prefix = prefix.to_lowercase();
     let mut seen = HashSet::new();
-    let mut items: Vec<CompletionItem> = re
-        .find_iter(&visible)
-        .map(|m| m.as_str())
-        .filter(|name| name.starts_with('_'))
-        // a lone `_` (or `__`, etc) isn't a real variable, just what's being typed
-        .filter(|name| name.chars().any(|c| c.is_ascii_alphabetic()))
+    let mut items: Vec<CompletionItem> = scopes
+        .into_iter()
+        .flatten()
+        .filter(|name| crate::sqf::is_private_name(name))
         .filter(|name| name.to_lowercase().starts_with(&prefix))
-        .filter(|name| seen.insert((*name).to_string()))
+        .filter(|name| seen.insert(name.to_lowercase()))
         .map(|name| CompletionItem {
             label: name.to_string(),
             kind: Some(CompletionItemKind::VARIABLE),
@@ -273,7 +176,7 @@ fn current_word(text_at_cursor: &str) -> String {
     text_at_cursor
         .chars()
         .rev()
-        .take_while(|c| c.is_alphanumeric() || *c == '_')
+        .take_while(|c| text::is_word_char(*c))
         .collect::<Vec<_>>()
         .into_iter()
         .rev()
@@ -294,7 +197,8 @@ const SNIPPET_COMMANDS: &[&str] = &[
     "private",
 ];
 
-const NO_SUGGEST_COMMANDS: &[&str] = &["setDammage"];
+/// Commands never suggested, such as misspelt aliases, compared lowercase.
+const NO_SUGGEST_COMMANDS: &[&str] = &["setdammage"];
 
 /// Arma 3 commands (including any project-defined custom commands) matching `prefix`
 fn command_completions(database: &Database, prefix: &str) -> Vec<CompletionItem> {
@@ -333,95 +237,152 @@ fn command_completions(database: &Database, prefix: &str) -> Vec<CompletionItem>
     items
 }
 
-fn get_functions_defined(addon: &str) -> Vec<String> {
-    let config_analyzer = ConfigAnalyzer::get();
-    let Some(config_functions) = config_analyzer
-        .functions_defined
-        .iter()
-        .find(|item| addon == item.key())
-    else {
-        warn!("No addon found for {addon:?}",);
+/// The project's functions by their full name, once the word being typed
+/// could be one.
+fn function_completions(workspace: &EditorWorkspace, prefix: &str) -> Vec<CompletionItem> {
+    if prefix.len() < 3 {
         return Vec::new();
-    };
-    let sqf_analyzer = SqfAnalyzer::get();
-    let Some(sqf_functions) = sqf_analyzer
-        .functions_defined
-        .iter()
-        .find(|item| addon == item.key())
-    else {
-        warn!("No addon found for {addon:?}",);
-        return Vec::new();
-    };
-    let mut items = config_functions
-        .value()
-        .iter()
-        .map(|(_, func)| func.to_string())
-        .collect::<HashSet<_>>();
-    for funcs in sqf_functions.value().values() {
-        for (_, func) in funcs {
-            items.insert(func.to_string());
-        }
     }
-    let mut ret = items
+    let prefix = prefix.to_lowercase();
+    functions::all(workspace)
         .into_iter()
-        .map(|item| {
-            if item.contains("_fnc_") {
-                item.rsplit("_fnc_").next().unwrap_or(&item).to_string()
-            } else {
-                item
+        .filter(|f| f.full_name.to_lowercase().starts_with(&prefix))
+        .map(|f| {
+            let header = functions::header(workspace, &f.path);
+            CompletionItem {
+                label: f.full_name,
+                kind: Some(CompletionItemKind::FUNCTION),
+                detail: Some(f.path.as_str().to_string()),
+                documentation: header.map(|header| {
+                    Documentation::MarkupContent(MarkupContent {
+                        kind: MarkupKind::Markdown,
+                        value: format!("```text\n{header}\n```"),
+                    })
+                }),
+                ..Default::default()
             }
         })
-        .collect::<Vec<_>>();
-    ret.sort();
-    ret
+        .collect()
 }
 
-fn get_addons() -> Vec<String> {
-    let config_analyzer = ConfigAnalyzer::get();
-    let sqf_analyzer = SqfAnalyzer::get();
-    let mut addons: HashSet<String> = HashSet::new();
-    for item in config_analyzer.functions_defined.iter() {
-        addons.insert(item.key().clone());
+/// Macros in scope for `source`, from its last preprocessing.
+fn macro_completions(source: &WorkspacePath, prefix: &str) -> Vec<CompletionItem> {
+    let analyzer = PreprocessorAnalyzer::get();
+    let Some(entry) = analyzer.for_source(source) else {
+        return Vec::new();
+    };
+    let prefix = prefix.to_lowercase();
+    let mut items = entry
+        .cache
+        .macros
+        .iter()
+        .filter(|(name, _)| name.to_lowercase().starts_with(&prefix))
+        .filter_map(|(name, defs)| {
+            let (_, def) = defs.last()?;
+            let detail = match def {
+                Definition::Function(f) => format!(
+                    "{name}({})",
+                    f.args()
+                        .iter()
+                        .map(std::string::ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                _ => "macro".to_string(),
+            };
+            Some(CompletionItem {
+                label: name.clone(),
+                kind: Some(if def.is_function() {
+                    CompletionItemKind::FUNCTION
+                } else {
+                    CompletionItemKind::CONSTANT
+                }),
+                detail: Some(detail),
+                ..Default::default()
+            })
+        })
+        .collect::<Vec<_>>();
+    items.sort_by(|a, b| a.label.cmp(&b.label));
+    items
+}
+
+/// The short names (`name` in `fnc_name`) of the functions in `addon`, from
+/// its function files and from what the last checks found it defines.
+fn get_functions_defined(workspace: &EditorWorkspace, addon: &str) -> Vec<String> {
+    let mut items = BTreeSet::new();
+    for function in functions::all(workspace) {
+        if function.addon.eq_ignore_ascii_case(addon) {
+            items.insert(function.name);
+        }
     }
-    for item in sqf_analyzer.functions_defined.iter() {
-        addons.insert(item.key().clone());
+    let recorded = |name: &str| {
+        name.rsplit_once("_fnc_")
+            .map_or(name, |(_, short)| short)
+            .to_string()
+    };
+    if let Some(config) = ConfigAnalyzer::get().functions_defined.get(addon) {
+        for funcs in config.values() {
+            items.extend(funcs.iter().map(|(_, f)| recorded(f)));
+        }
+    }
+    if let Some(sqf) = SqfAnalyzer::get().functions_defined.get(addon) {
+        for funcs in sqf.values() {
+            items.extend(funcs.iter().map(|(_, f)| recorded(f)));
+        }
+    }
+    items.into_iter().collect()
+}
+
+/// Every addon in the workspace.
+fn get_addons(workspace: &EditorWorkspace) -> Vec<String> {
+    let mut addons = BTreeSet::new();
+    for folder in ["addons", "optionals"] {
+        if let Ok(entries) = fs_err::read_dir(workspace.root_disk().join(folder)) {
+            addons.extend(
+                entries
+                    .flatten()
+                    .filter(|e| e.path().is_dir())
+                    .map(|e| e.file_name().to_string_lossy().to_string()),
+            );
+        }
     }
     addons.into_iter().collect()
 }
 
-fn path(workspace: &EditorWorkspace, folder: &str, addon: &str, path: &str) -> Vec<CompletionItem> {
-    let list_path = format!("/{folder}/{addon}/{path}");
+/// The files and folders in the folder of the partial path `typed`, relative
+/// to an addon.
+fn path(
+    workspace: &EditorWorkspace,
+    folder: &str,
+    addon: &str,
+    typed: &str,
+) -> Vec<CompletionItem> {
+    let typed = typed.replace('\\', "/");
+    let dir = typed.rsplit_once('/').map_or("", |(dir, _)| dir);
+    let list_path = format!("/{folder}/{addon}/{dir}");
     let list_path = list_path.trim_end_matches('/');
     let Ok(path) = workspace.root().join(list_path) else {
-        tracing::warn!("Failed to join path: {list_path}");
+        return Vec::new();
+    };
+    let Ok(entries) = path.read_dir() else {
         return Vec::new();
     };
     let mut items = Vec::new();
-    let Ok(entries) = path.read_dir() else {
-        tracing::warn!("Failed to read directory: {list_path}");
-        return Vec::new();
-    };
     for item in entries {
-        if item.is_file().unwrap_or(false) {
-            let file_name = item.filename();
-            items.push(CompletionItem {
-                label: file_name,
-                kind: Some(CompletionItemKind::FILE),
-                ..Default::default()
-            });
+        let kind = if item.is_file().unwrap_or(false) {
+            CompletionItemKind::FILE
         } else if item.is_dir().unwrap_or(false) {
-            let dir_name = item.filename();
-            items.push(CompletionItem {
-                label: dir_name,
-                kind: Some(CompletionItemKind::FOLDER),
-                ..Default::default()
-            });
-        }
+            CompletionItemKind::FOLDER
+        } else {
+            continue;
+        };
+        items.push(CompletionItem {
+            label: item.filename(),
+            kind: Some(kind),
+            ..Default::default()
+        });
     }
-    if items.is_empty() {
-        tracing::warn!("No files found in path: {list_path}");
-        return Vec::new();
-    }
+    items.sort_by(|a, b| a.label.cmp(&b.label));
     items
 }
 
@@ -430,8 +391,8 @@ mod tests {
     use tower_lsp::lsp_types::CompletionItem;
 
     use super::{
-        command_completions, current_word, path, private_variable_completions, strip_closed_blocks,
-        text_before_cursor,
+        command_completions, current_word, get_addons, get_functions_defined, macro_argument, path,
+        private_variable_completions,
     };
     use crate::sqf::SqfAnalyzer;
     use crate::workspace::tests::fixture;
@@ -483,6 +444,9 @@ mod tests {
 
         let items = command_completions(&database, "wait");
         assert!(!items.iter().any(|i| i.label == "waitUntil"), "{items:?}");
+
+        let items = command_completions(&database, "setDam");
+        assert_eq!(labels(&items), vec!["setDamage"]);
     }
 
     #[test]
@@ -507,37 +471,111 @@ mod tests {
         assert!(items.is_empty(), "{items:?}");
     }
 
-    #[test]
-    fn text_before_cursor_excludes_current_and_later_lines() {
-        let text = "line0\nline1\nline2";
-        assert_eq!(text_before_cursor(text, 1, "li"), "line0\nli");
-        assert_eq!(text_before_cursor(text, 0, "li"), "li");
+    fn labels(items: &[CompletionItem]) -> Vec<&str> {
+        items.iter().map(|i| i.label.as_str()).collect()
     }
 
     #[test]
-    fn strip_closed_blocks_removes_finished_sibling_scopes() {
-        let text = "private _outer = 1;\nif (true) then {\n  private _inner = 2;\n};\n";
-        let visible = strip_closed_blocks(text);
-        assert!(visible.contains("_outer"));
-        assert!(!visible.contains("_inner"));
+    fn closed_sibling_scopes_are_not_visible() {
+        let text = "private _outer = 1;\nif (true) then {\n  private _inner = 2;\n};\n_";
+        assert_eq!(
+            labels(&private_variable_completions(text, "_")),
+            vec!["_outer"]
+        );
     }
 
     #[test]
-    fn strip_closed_blocks_keeps_open_ancestor_scope() {
+    fn open_ancestor_scopes_are_visible() {
         // the outer block never closes in this prefix, so it's still in scope
         let text =
-            "{\n  private _outer = 1;\n  if (true) then {\n    private _inner = 2;\n  };\n  hin";
-        let visible = strip_closed_blocks(text);
-        assert!(visible.contains("_outer"));
-        assert!(!visible.contains("_inner"));
+            "{\n  private _outer = 1;\n  if (true) then {\n    private _inner = 2;\n  };\n  _";
+        assert_eq!(
+            labels(&private_variable_completions(text, "_")),
+            vec!["_outer"]
+        );
+    }
+
+    /// Braces and names in strings and comments used to be read as code.
+    #[test]
+    fn strings_and_comments_are_not_code() {
+        let text = "params [\"_unit\"];\nhint \"{\";\n// _commented\nprivate _after = 1;\n_";
+        assert_eq!(
+            labels(&private_variable_completions(text, "_")),
+            vec!["_after", "_unit"]
+        );
+    }
+
+    #[test]
+    fn word_being_typed_is_not_suggested() {
+        let text = "private _unit = 1;\n_un";
+        assert_eq!(
+            labels(&private_variable_completions(text, "_un")),
+            vec!["_unit"]
+        );
+    }
+
+    #[test]
+    fn strings_and_comments_suppress_completion() {
+        use super::is_inside_trivia;
+        use crate::lexer::{Language, lex};
+        let inside = |text: &str| {
+            lex(text, Language::Sqf)
+                .iter()
+                .any(|t| is_inside_trivia(t, text, text.len()))
+        };
+        assert!(inside("hint \"abc"));
+        assert!(inside("x // abc"));
+        assert!(inside("/* abc"));
+        assert!(!inside("hint \"abc\""));
+        assert!(!inside("/* abc */"));
+        assert!(!inside("hint"));
+    }
+
+    #[test]
+    fn macro_arguments() {
+        let workspace = fixture("project");
+        let source = workspace
+            .root()
+            .join("addons/valid/script.sqf")
+            .expect("join");
+        let complete = |line: &str| {
+            macro_argument(&workspace, &source, line)
+                .map(|items| items.into_iter().map(|i| i.label).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            complete("[] call FUNC(do").as_deref(),
+            Some(&["doThing".to_string()][..])
+        );
+        assert_eq!(
+            complete("[] call EFUNC(").as_deref(),
+            Some(&["noprefix".to_string(), "valid".to_string()][..])
+        );
+        assert_eq!(
+            complete("[] call EFUNC(valid, d").as_deref(),
+            Some(&["doThing".to_string()][..])
+        );
+        assert_eq!(
+            complete("QPATHTOF(functions\\").as_deref(),
+            Some(&["fnc_doThing.sqf".to_string()][..])
+        );
+        assert_eq!(complete("hint (str 1"), None);
+        assert_eq!(complete("[] call FUNC(a) + (1"), None);
+    }
+
+    #[test]
+    fn addons_and_functions_from_files() {
+        let workspace = fixture("project");
+        assert_eq!(get_addons(&workspace), vec!["noprefix", "valid"]);
+        assert_eq!(get_functions_defined(&workspace, "valid"), vec!["doThing"]);
     }
 
     #[test]
     fn private_variable_completions_ignores_forward_references() {
-        let text = "_a = 1;\n_b = 2;\n_c = 3;";
-        let scope_text = text_before_cursor(text, 1, "_b = 2;");
-        let items = private_variable_completions(&scope_text, "_");
-        let labels: Vec<_> = items.iter().map(|i| i.label.as_str()).collect();
-        assert_eq!(labels, vec!["_a", "_b"]);
+        // only the text before the cursor is given
+        let text = "_a = 1;\n_b = 2;";
+        assert_eq!(
+            labels(&private_variable_completions(text, "_")),
+            vec!["_a", "_b"]
+        );
     }
 }

@@ -60,6 +60,14 @@ export async function activate(context: vscode.ExtensionContext) {
       { scheme: "file", language: "sqf" },
       { scheme: "file", language: "arma-config" },
     ],
+    synchronize: {
+      // changes made outside the editor (a `git checkout`, a project config
+      // edit) are rechecked too
+      fileEvents: [
+        vscode.workspace.createFileSystemWatcher("**/*.{sqf,hpp,cpp,h,inc,ext}"),
+        vscode.workspace.createFileSystemWatcher("**/.hemtt/**"),
+      ],
+    },
   };
 
   // Create the language client and start the client.

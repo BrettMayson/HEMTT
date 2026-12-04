@@ -1,17 +1,17 @@
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::{Arc, LazyLock, RwLock},
+    sync::{
+        Arc, LazyLock, RwLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
 use hemtt_common::config::{PDriveOption, ProjectConfig};
 use hemtt_workspace::{LayerType, Workspace, WorkspacePath};
 use tokio::sync::Notify;
-use tower_lsp::{
-    Client,
-    lsp_types::{DidChangeWorkspaceFoldersParams, WorkspaceFolder},
-};
+use tower_lsp::lsp_types::{DidChangeWorkspaceFoldersParams, WorkspaceFolder};
 use tracing::debug;
 use url::Url;
 
@@ -30,6 +30,7 @@ pub struct EditorWorkspaces {
     /// `Url` that arrived just before its owning workspace was registered
     /// can wake up immediately instead of polling.
     added: Arc<Notify>,
+    initialized: Arc<AtomicBool>,
 }
 
 impl EditorWorkspaces {
@@ -37,23 +38,24 @@ impl EditorWorkspaces {
         static SINGLETON: LazyLock<EditorWorkspaces> = LazyLock::new(|| EditorWorkspaces {
             workspaces: Arc::new(RwLock::new(HashMap::new())),
             added: Arc::new(Notify::new()),
+            initialized: Arc::new(AtomicBool::new(false)),
         });
         (*SINGLETON).clone()
     }
 
-    pub fn initialize(&self, folders: Vec<WorkspaceFolder>, client: &Client) {
+    pub fn initialize(&self, folders: Vec<WorkspaceFolder>) {
         let mut workspaces = self
             .workspaces
             .write()
             .expect("Failed to lock workspaces for writing");
         for folder in folders {
             debug!("adding workspace {}", folder.uri);
-            self.add(&folder, &mut workspaces, client.clone());
+            self.add(&folder, &mut workspaces);
         }
     }
 
     #[allow(clippy::significant_drop_tightening)]
-    pub fn changed(&self, changes: DidChangeWorkspaceFoldersParams, client: &Client) {
+    pub fn changed(&self, changes: DidChangeWorkspaceFoldersParams) {
         let mut workspaces = self
             .workspaces
             .write()
@@ -67,34 +69,27 @@ impl EditorWorkspaces {
             if workspaces.contains_key(&added.uri) {
                 workspaces.remove(&added.uri);
             }
-            self.add(&added, &mut workspaces, client.clone());
+            self.add(&added, &mut workspaces);
         }
     }
 
+    /// The workspace folder holding `uri`, the innermost one when folders
+    /// are nested.
     pub fn guess_workspace(&self, uri: &Url) -> Option<EditorWorkspace> {
-        let mut best = None;
-        let mut best_len = 0;
-        for (folder, workspace) in self
-            .workspaces
+        let path = decoded_path(uri)?;
+        self.workspaces
             .read()
             .expect("Failed to lock workspaces for reading")
-            .iter()
-        {
-            let path = folder.path();
-            let uri_path = uri.path();
-            let len = path
-                .chars()
-                .zip(uri_path.chars())
-                .take_while(|(a, b)| a == b)
-                .count();
-            if len > best_len {
-                best = Some(workspace.clone());
-                best_len = len;
-            }
-        }
-        best
+            .values()
+            .filter(|workspace| is_within(&path, &workspace.folder_path))
+            .max_by_key(|workspace| workspace.folder_path.len())
+            .cloned()
     }
 
+    /// Like [`Self::guess_workspace`], but while the client hasn't yet
+    /// reported its workspace folders, waits for them first. Once it has, a
+    /// file outside every folder is answered straight away, rather than
+    /// stalling the request it came with.
     pub async fn guess_workspace_retry(&self, uri: &Url) -> Option<EditorWorkspace> {
         loop {
             // Subscribe before checking so an `add()` that happens between
@@ -102,6 +97,9 @@ impl EditorWorkspaces {
             let added = self.added.notified();
             if let Some(workspace) = self.guess_workspace(uri) {
                 return Some(workspace);
+            }
+            if self.initialized.load(Ordering::SeqCst) {
+                return None;
             }
             if tokio::time::timeout(WORKSPACE_REGISTRATION_TIMEOUT, added)
                 .await
@@ -112,28 +110,38 @@ impl EditorWorkspaces {
         }
     }
 
-    #[allow(clippy::unused_self)]
-    fn add(
-        &self,
-        added: &WorkspaceFolder,
-        workspaces: &mut HashMap<Url, EditorWorkspace>,
-        client: Client,
-    ) {
+    /// Every open workspace folder.
+    pub fn all(&self) -> Vec<EditorWorkspace> {
+        self.workspaces
+            .read()
+            .expect("Failed to lock workspaces for reading")
+            .values()
+            .cloned()
+            .collect()
+    }
+
+    /// The client has reported its folders, so a file outside all of them
+    /// is outside for good.
+    pub fn mark_initialized(&self) {
+        self.initialized.store(true, Ordering::SeqCst);
+        self.added.notify_waiters();
+    }
+
+    fn add(&self, added: &WorkspaceFolder, workspaces: &mut HashMap<Url, EditorWorkspace>) {
         debug!("adding workspace {}", added.uri);
-        if let Some(workspace) = EditorWorkspace::new(added) {
-            workspaces.insert(added.uri.clone(), workspace.clone());
-            self.added.notify_waiters();
-            let config_workspace = workspace.clone();
-            let config_client = client.clone();
-            tokio::spawn(async move {
-                ConfigAnalyzer::get().workspace_added(&config_workspace, config_client);
-            });
-            tokio::spawn(async move {
-                SqfAnalyzer::get().workspace_added(&workspace, client);
-            });
-        } else {
+        let Some(workspace) = EditorWorkspace::new(added) else {
             debug!("failed to add workspace {}", added.uri);
-        }
+            return;
+        };
+        workspaces.insert(added.uri.clone(), workspace.clone());
+        self.added.notify_waiters();
+        let config_workspace = workspace.clone();
+        tokio::spawn(async move {
+            ConfigAnalyzer::get().workspace_added(&config_workspace);
+        });
+        tokio::spawn(async move {
+            SqfAnalyzer::get().workspace_added(&workspace);
+        });
     }
 }
 
@@ -141,46 +149,44 @@ impl EditorWorkspaces {
 pub struct EditorWorkspace {
     root: PathBuf,
     url: Url,
+    /// The percent-decoded path of `url`, for matching other URLs against
+    folder_path: String,
     workspace: WorkspacePath,
 }
 
 impl EditorWorkspace {
     pub fn new(folder: &WorkspaceFolder) -> Option<Self> {
-        if folder.uri.scheme() == "file" {
-            let raw = folder
-                .uri
-                .to_string()
-                .replace(if cfg!(windows) { "file:///" } else { "file://" }, "");
-            let Ok(decoded) = urlencoding::decode(&raw) else {
-                debug!("failed to decode workspace url {}", folder.uri);
-                return None;
-            };
-            let root = PathBuf::from(decoded.to_string());
-            let mut builder = Workspace::builder().physical(&root, LayerType::Source);
-            let include = root.join("include");
-            if include.is_dir() {
-                builder = builder.physical(&include, LayerType::Include);
-            }
-            let Ok(workspace) = builder.finish(None, true, &PDriveOption::Disallow) else {
-                return None;
-            };
-            Some(Self {
-                workspace,
-                url: folder.uri.clone(),
-                root,
-            })
-        } else {
-            None
+        if folder.uri.scheme() != "file" {
+            return None;
         }
+        let Ok(root) = folder.uri.to_file_path() else {
+            debug!("failed to decode workspace url {}", folder.uri);
+            return None;
+        };
+        let folder_path = decoded_path(&folder.uri)?;
+        let mut builder = Workspace::builder().physical(&root, LayerType::Source);
+        let include = root.join("include");
+        if include.is_dir() {
+            builder = builder.physical(&include, LayerType::Include);
+        }
+        let Ok(workspace) = builder.finish(None, true, &PDriveOption::Disallow) else {
+            return None;
+        };
+        Some(Self {
+            workspace,
+            url: folder.uri.clone(),
+            folder_path,
+            root,
+        })
     }
 
     pub fn join_url(&self, url: &Url) -> Result<WorkspacePath, String> {
-        let decoded_path = urlencoding::decode(url.path()).map_err(|e| format!("{e}"))?;
-        let workspace_path = urlencoding::decode(self.url.path()).map_err(|e| format!("{e}"))?;
-        let Some(path) = decoded_path.strip_prefix(workspace_path.as_ref()) else {
+        let path = decoded_path(url).ok_or("URL is not a valid path")?;
+        if !is_within(&path, &self.folder_path) {
             return Err("URL is not in workspace".to_string());
-        };
-        self.workspace.join(path).map_err(|e| format!("{e}"))
+        }
+        let relative = &path[self.folder_path.trim_end_matches('/').len()..];
+        self.workspace.join(relative).map_err(|e| format!("{e}"))
     }
 
     pub fn to_url(&self, path: &WorkspacePath) -> Url {
@@ -231,10 +237,33 @@ impl EditorWorkspace {
         }
     }
 
-    #[allow(dead_code)]
     pub const fn url(&self) -> &Url {
         &self.url
     }
+}
+
+/// The percent-decoded path of a URL, as compared between URLs. Windows
+/// drive letters are case-insensitive and clients disagree on their case and
+/// on whether the colon is encoded, so they are normalised.
+fn decoded_path(url: &Url) -> Option<String> {
+    let path = urlencoding::decode(url.path()).ok()?.into_owned();
+    let bytes = path.as_bytes();
+    if bytes.len() >= 3 && bytes[0] == b'/' && bytes[1].is_ascii_alphabetic() && bytes[2] == b':' {
+        return Some(format!(
+            "/{}{}",
+            path[1..2].to_ascii_lowercase(),
+            &path[2..]
+        ));
+    }
+    Some(path)
+}
+
+/// `true` when `path` is `folder` or inside it, by whole path segments, so
+/// `/mods/ace2` is not inside `/mods/ace`.
+fn is_within(path: &str, folder: &str) -> bool {
+    let folder = folder.trim_end_matches('/');
+    path.strip_prefix(folder)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 #[cfg(test)]
@@ -274,6 +303,29 @@ pub mod tests {
         let url = workspace.to_url(&path);
         assert!(url.path().ends_with("/addons/valid/script.sqf"), "{url}");
         assert_eq!(workspace.join_url(&url).expect("join_url"), path);
+    }
+
+    #[test]
+    fn within_matches_whole_segments() {
+        assert!(super::is_within("/mods/ace/addons/x.sqf", "/mods/ace"));
+        assert!(super::is_within("/mods/ace/addons/x.sqf", "/mods/ace/"));
+        assert!(super::is_within("/mods/ace", "/mods/ace"));
+        assert!(!super::is_within("/mods/ace2/addons/x.sqf", "/mods/ace"));
+    }
+
+    #[test]
+    fn join_url_rejects_sibling_folder() {
+        let workspace = fixture("project");
+        let mut sibling = workspace.url().clone();
+        let path = format!("{}2/addons/x.sqf", sibling.path().trim_end_matches('/'));
+        sibling.set_path(&path);
+        assert!(workspace.join_url(&sibling).is_err());
+    }
+
+    #[test]
+    fn drive_letters_are_normalised() {
+        let url = Url::parse("file:///C%3A/Mods/x.sqf").expect("url");
+        assert_eq!(super::decoded_path(&url).as_deref(), Some("/c:/Mods/x.sqf"));
     }
 
     /// Guards the `expect` in `to_url`, which is safe only while this is empty.
