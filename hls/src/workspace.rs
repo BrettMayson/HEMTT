@@ -2,7 +2,7 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::{
-        Arc, LazyLock, RwLock,
+        Arc, LazyLock, Mutex, RwLock,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
@@ -145,13 +145,37 @@ impl EditorWorkspaces {
     }
 }
 
-#[derive(Clone, Hash, Eq, PartialEq)]
+#[derive(Clone)]
 pub struct EditorWorkspace {
     root: PathBuf,
     url: Url,
     /// The percent-decoded path of `url`, for matching other URLs against
     folder_path: String,
     workspace: WorkspacePath,
+    /// `.hemtt/project.toml`, read on first use and kept until it changes.
+    /// Shared by every clone of this workspace.
+    config: Arc<Mutex<CachedConfig>>,
+}
+
+enum CachedConfig {
+    Unread,
+    /// `None` when there is no config, or it can't be read
+    Read(Option<Arc<ProjectConfig>>),
+}
+
+/// A workspace is its folder.
+impl PartialEq for EditorWorkspace {
+    fn eq(&self, other: &Self) -> bool {
+        self.url == other.url
+    }
+}
+
+impl Eq for EditorWorkspace {}
+
+impl std::hash::Hash for EditorWorkspace {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.url.hash(state);
+    }
 }
 
 impl EditorWorkspace {
@@ -177,6 +201,7 @@ impl EditorWorkspace {
             url: folder.uri.clone(),
             folder_path,
             root,
+            config: Arc::new(Mutex::new(CachedConfig::Unread)),
         })
     }
 
@@ -221,7 +246,23 @@ impl EditorWorkspace {
         &self.root
     }
 
-    pub fn config(&self) -> Option<ProjectConfig> {
+    /// The project's configuration, if it has one that can be read.
+    pub fn config(&self) -> Option<Arc<ProjectConfig>> {
+        let mut cached = self.config.lock().expect("config lock poisoned");
+        if let CachedConfig::Read(config) = &*cached {
+            return config.clone();
+        }
+        let config = self.read_config().map(Arc::new);
+        *cached = CachedConfig::Read(config.clone());
+        config
+    }
+
+    /// Read the configuration again on next use, after it changed.
+    pub fn reload_config(&self) {
+        *self.config.lock().expect("config lock poisoned") = CachedConfig::Unread;
+    }
+
+    fn read_config(&self) -> Option<ProjectConfig> {
         let path = self.root.join(".hemtt").join("project.toml");
         if path.is_file() {
             match ProjectConfig::from_file(&path) {
@@ -326,6 +367,22 @@ pub mod tests {
     fn drive_letters_are_normalised() {
         let url = Url::parse("file:///C%3A/Mods/x.sqf").expect("url");
         assert_eq!(super::decoded_path(&url).as_deref(), Some("/c:/Mods/x.sqf"));
+    }
+
+    /// The config is read once and shared by every clone, until reloaded.
+    #[test]
+    fn config_is_cached_until_reloaded() {
+        let workspace = fixture("project");
+        let clone = workspace.clone();
+        let first = workspace.config().expect("fixture has a project");
+        assert!(std::sync::Arc::ptr_eq(
+            &first,
+            &clone.config().expect("cached")
+        ));
+        clone.reload_config();
+        let second = workspace.config().expect("read again");
+        assert!(!std::sync::Arc::ptr_eq(&first, &second));
+        assert_eq!(second.prefix(), "fix");
     }
 
     /// Guards the `expect` in `to_url`, which is safe only while this is empty.

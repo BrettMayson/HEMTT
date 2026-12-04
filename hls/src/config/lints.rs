@@ -98,9 +98,9 @@ async fn check_addon(source: WorkspacePath, workspace: EditorWorkspace) {
     let ticket = Ticket::begin(format!("config:{}", source.as_str()));
     let config = workspace.config();
     let mut diags = FileDiagnostics::new();
-    let sources = match lint::preprocess(&source, config.as_ref(), &mut diags) {
+    let sources = match lint::preprocess(&source, config.as_deref(), &mut diags) {
         Ok(processed) => {
-            let checked = hemtt_config::check::check(&processed, config.as_ref());
+            let checked = hemtt_config::check::check(&processed, config.as_deref());
             lint::push_all(&checked.codes, &mut diags);
             if let Some(report) = checked.config
                 && let Some(addon) = lint::addon_name(&source)

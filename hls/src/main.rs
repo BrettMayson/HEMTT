@@ -406,6 +406,11 @@ impl Backend {
     /// deleted, or changed on disk.
     #[allow(clippy::unused_self)]
     async fn check(&self, url: Url) {
+        if lint::is_project_file(&url)
+            && let Some(workspace) = EditorWorkspaces::get().guess_workspace(&url)
+        {
+            workspace.reload_config();
+        }
         ConfigAnalyzer::get().on_save(url.clone()).await;
         SqfAnalyzer::get().on_save(url).await;
     }

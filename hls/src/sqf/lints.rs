@@ -101,11 +101,11 @@ async fn check_sqf(
     let ticket = Ticket::begin(format!("sqf:{}", source.as_str()));
     let config = workspace.config();
     let mut diags = FileDiagnostics::new();
-    let sources = match lint::preprocess(&source, config.as_ref(), &mut diags) {
+    let sources = match lint::preprocess(&source, config.as_deref(), &mut diags) {
         Ok(processed) => {
             let checked = hemtt_sqf::check::check(
                 &processed,
-                config.as_ref(),
+                config.as_deref(),
                 &addon,
                 &source,
                 database,
