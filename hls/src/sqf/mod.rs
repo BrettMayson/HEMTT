@@ -40,8 +40,16 @@ impl SqfAnalyzer {
         self.check_lints(workspace);
     }
 
+    /// Recheck `url` and every file that includes it.
     pub async fn on_save(&self, url: Url) {
-        self.partial_recheck_lints(url).await;
+        self.partial_recheck_lints(url, true).await;
+    }
+
+    /// Recheck `url` alone, while it is being edited. Files that include it
+    /// are left until it is saved, so typing in a shared header doesn't
+    /// recheck everything that uses it on every pause.
+    pub async fn on_edit(&self, url: Url) {
+        self.partial_recheck_lints(url, false).await;
     }
 
     /// Drop the cached command database, so the next use rebuilds it with

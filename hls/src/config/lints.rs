@@ -15,7 +15,7 @@ use url::Url;
 use crate::{
     config::ConfigAnalyzer,
     diag_manager::DiagManager,
-    lint::{self, FileDiagnostics},
+    lint::{self, FileDiagnostics, Ticket},
     preprocessor::PreprocessorAnalyzer,
     workspace::{EditorWorkspace, EditorWorkspaces},
 };
@@ -95,6 +95,7 @@ fn sync_when_done(futures: JoinSet<()>) {
 }
 
 async fn check_addon(source: WorkspacePath, workspace: EditorWorkspace) {
+    let ticket = Ticket::begin(format!("config:{}", source.as_str()));
     let config = workspace.config();
     let mut diags = FileDiagnostics::new();
     let sources = match lint::preprocess(&source, config.as_ref(), &mut diags) {
@@ -111,12 +112,14 @@ async fn check_addon(source: WorkspacePath, workspace: EditorWorkspace) {
                     .insert(source.clone(), report.functions_defined().clone());
             }
             let sources = processed.included_files().to_owned();
-            PreprocessorAnalyzer::get().save_processed(source.clone(), processed);
+            if ticket.is_current() {
+                PreprocessorAnalyzer::get().save_processed(source.clone(), processed);
+            }
             sources
         }
         Err(sources) => sources,
     };
-    lint::store(&format!("config:{}", source.as_str()), &workspace, diags);
+    ticket.store(&workspace, diags);
     let cache = Cache::get();
     if sources.is_empty() {
         cache.files.write().await.remove(&source);

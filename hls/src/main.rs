@@ -20,9 +20,11 @@ use crate::sources::SourceSync;
 use crate::workspace::EditorWorkspaces;
 
 mod audio;
+mod code_actions;
 mod color;
 mod completion;
 mod config;
+mod debounce;
 mod diag_manager;
 mod files;
 mod folding;
@@ -41,6 +43,9 @@ mod sqf;
 mod symbols;
 mod text;
 mod workspace;
+
+/// How long typing must pause before what was typed is checked.
+const CHECK_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
 
 #[derive(Clone, clap::Args)]
 pub struct Command {
@@ -124,6 +129,12 @@ impl LanguageServer for Backend {
                     work_done_progress_options: WorkDoneProgressOptions::default(),
                 }),
                 folding_range_provider: Some(FoldingRangeProviderCapability::Simple(true)),
+                code_action_provider: Some(CodeActionProviderCapability::Options(
+                    CodeActionOptions {
+                        code_action_kinds: Some(vec![CodeActionKind::QUICKFIX]),
+                        ..CodeActionOptions::default()
+                    },
+                )),
                 color_provider: Some(ColorProviderCapability::Options(
                     StaticTextDocumentColorProviderOptions {
                         document_selector: Some(vec![
@@ -233,6 +244,15 @@ impl LanguageServer for Backend {
                 .on_change(&document.uri, &text, params.text_document.version)
                 .await;
         }
+        // check what's being typed once the typing pauses
+        let url = document.uri;
+        debounce::after(url.clone(), CHECK_DELAY, move || async move {
+            match Language::from_url(&url) {
+                Some(Language::Sqf) => SqfAnalyzer::get().on_edit(url).await,
+                Some(Language::Config) => ConfigAnalyzer::get().on_save(url).await,
+                None => {}
+            }
+        });
     }
 
     async fn did_save(&self, params: DidSaveTextDocumentParams) {
@@ -353,6 +373,10 @@ impl LanguageServer for Backend {
         params: ColorPresentationParams,
     ) -> Result<Vec<ColorPresentation>> {
         Ok(color::presentation(&params))
+    }
+
+    async fn code_action(&self, params: CodeActionParams) -> Result<Option<CodeActionResponse>> {
+        Ok(Some(code_actions::code_actions(&params)))
     }
 
     async fn completion(&self, params: CompletionParams) -> Result<Option<CompletionResponse>> {

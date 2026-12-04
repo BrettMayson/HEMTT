@@ -403,30 +403,10 @@ impl Diagnostic {
                 let _ = write!(message, "\n{kind}: {line}");
             }
         }
-        strip_ansi(&message)
+        // help text colours code for the terminal, which an editor would
+        // show as garbage
+        String::from_utf8(strip_ansi_escapes::strip(message.as_bytes())).unwrap_or(message)
     }
-}
-
-/// Remove terminal colour codes, which help text uses to highlight code but
-/// an editor would show as garbage.
-#[cfg(feature = "lsp")]
-fn strip_ansi(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '\u{1b}' && chars.peek() == Some(&'[') {
-            chars.next();
-            // parameters and intermediates, then one final byte
-            for c in chars.by_ref() {
-                if ('@'..='~').contains(&c) {
-                    break;
-                }
-            }
-            continue;
-        }
-        out.push(c);
-    }
-    out
 }
 
 #[cfg(feature = "lsp")]
@@ -490,6 +470,20 @@ mod tests {
             lsp[0].1.message,
             "problem\nthis one\nhelp: do this\nnote: because"
         );
+    }
+
+    /// An unsaved buffer differs from the file on disk; positions must come
+    /// from the content that was checked.
+    #[test]
+    fn positions_come_from_the_checked_content() {
+        let path = file("one\n");
+        let database = crate::SourceDatabase::new();
+        let id = database.file_id(&path);
+        database.set_overlay(id, "added\nlines\none\n", 1);
+        let diag = Diagnostic::new("X", "problem").with_label(Label::primary(path, 12..15));
+        let lsp = diag.to_lsp(&WorkspaceFiles::with_database(database));
+        assert_eq!(lsp[0].1.range.start.line, 2);
+        assert_eq!(lsp[0].1.range.end.character, 3);
     }
 
     /// Help text colours code for the terminal; the editor gets plain text.

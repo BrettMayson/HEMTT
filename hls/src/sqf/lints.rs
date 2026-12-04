@@ -12,7 +12,7 @@ use url::Url;
 use crate::{
     diag_manager::DiagManager,
     files::FileCache,
-    lint::{self, FileDiagnostics},
+    lint::{self, FileDiagnostics, Ticket},
     preprocessor::PreprocessorAnalyzer,
     workspace::{EditorWorkspace, EditorWorkspaces},
 };
@@ -98,6 +98,7 @@ async fn check_sqf(
     workspace: EditorWorkspace,
     database: Arc<Database>,
 ) {
+    let ticket = Ticket::begin(format!("sqf:{}", source.as_str()));
     let config = workspace.config();
     let mut diags = FileDiagnostics::new();
     let sources = match lint::preprocess(&source, config.as_ref(), &mut diags) {
@@ -119,14 +120,14 @@ async fn check_sqf(
                     .insert(source.clone(), report.functions_defined().clone());
             }
             let sources = processed.included_files().to_owned();
-            if FileCache::get().is_open(&workspace.to_url(&source)) {
+            if ticket.is_current() && FileCache::get().is_open(&workspace.to_url(&source)) {
                 PreprocessorAnalyzer::get().save_processed(source.clone(), processed);
             }
             sources
         }
         Err(sources) => sources,
     };
-    lint::store(&format!("sqf:{}", source.as_str()), &workspace, diags);
+    ticket.store(&workspace, diags);
     let cache = Cache::get();
     if sources.is_empty() {
         cache.files.write().await.remove(&source);
@@ -147,7 +148,7 @@ impl SqfAnalyzer {
         check_addons(workspace, &database);
     }
 
-    pub async fn partial_recheck_lints(&self, url: Url) {
+    pub async fn partial_recheck_lints(&self, url: Url, dependents: bool) {
         let Some(workspace) = EditorWorkspaces::get().guess_workspace_retry(&url).await else {
             return;
         };
@@ -166,14 +167,18 @@ impl SqfAnalyzer {
             );
             return;
         };
-        let mut recheck = Cache::get()
-            .files
-            .read()
-            .await
-            .iter()
-            .filter(|(path, sources)| **path == saved || sources.contains(&saved))
-            .map(|(path, _)| path.clone())
-            .collect::<Vec<_>>();
+        let mut recheck = if dependents {
+            Cache::get()
+                .files
+                .read()
+                .await
+                .iter()
+                .filter(|(path, sources)| **path == saved || sources.contains(&saved))
+                .map(|(path, _)| path.clone())
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
         // `saved` is its own compilation unit, so it is always rechecked
         // directly, even when it isn't yet a known cache key - a new file,
         // the new path of a rename, or a first `didOpen`.
@@ -206,11 +211,8 @@ impl SqfAnalyzer {
             return;
         };
         if Cache::get().files.write().await.remove(&path).is_some() {
-            lint::store(
-                &format!("sqf:{}", path.as_str()),
-                &workspace,
-                FileDiagnostics::new(),
-            );
+            Ticket::begin(format!("sqf:{}", path.as_str()))
+                .store(&workspace, FileDiagnostics::new());
         }
         if let Some(addon) = lint::addon_name(&path)
             && let Some(mut functions) = self.functions_defined.get_mut(addon)

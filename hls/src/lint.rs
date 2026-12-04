@@ -1,7 +1,15 @@
 //! What the config and sqf checks share: running the preprocessor over the
 //! live buffers, and turning codes into per-file LSP diagnostics.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, LazyLock,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+
+use dashmap::DashMap;
 
 use hemtt_common::config::{PreprocessorOptions, ProjectConfig};
 use hemtt_preprocessor::Processor;
@@ -33,7 +41,7 @@ pub fn preprocess(
         |(sources, err)| {
             debug!("failed to preprocess {source}: {err:?}");
             if let hemtt_preprocessor::Error::Code(code) = err {
-                push(code.as_ref(), diags);
+                push(code.as_ref(), &files(), diags);
             }
             sources
         },
@@ -42,12 +50,19 @@ pub fn preprocess(
 
 /// Add the diagnostics of `codes` to `diags`, by file.
 pub fn push_all(codes: &[Arc<dyn Code>], diags: &mut FileDiagnostics) {
+    let files = files();
     for code in codes {
-        push(code.as_ref(), diags);
+        push(code.as_ref(), &files, diags);
     }
 }
 
-fn push(code: &dyn Code, diags: &mut FileDiagnostics) {
+/// Positions are computed against the content that was checked, the open
+/// buffers included, not against what is on disk.
+fn files() -> WorkspaceFiles {
+    WorkspaceFiles::with_database(SourceSync::get().database())
+}
+
+fn push(code: &dyn Code, files: &WorkspaceFiles, diags: &mut FileDiagnostics) {
     let Some(diag) = code.diagnostic() else {
         return;
     };
@@ -56,20 +71,93 @@ fn push(code: &dyn Code, diags: &mut FileDiagnostics) {
     if diag.labels.iter().all(|l| l.file().is_include()) {
         return;
     }
-    for (file, diag) in diag.to_lsp(&WorkspaceFiles::new()) {
+    let mut lsp = diag.to_lsp(files);
+    if let [(_, lsp_diag)] = lsp.as_mut_slice()
+        && let Some(fix) = Fix::of(&diag)
+    {
+        lsp_diag.data = serde_json::to_value(fix).ok();
+    }
+    for (file, diag) in lsp {
         diags.entry(file).or_default().push(diag);
     }
 }
 
-/// Replace everything stored under `key` with `diags`.
-pub fn store(key: &str, workspace: &EditorWorkspace, diags: FileDiagnostics) {
-    let Some(manager) = DiagManager::get() else {
-        warn!("failed to get diag manager");
-        return;
-    };
-    manager.clear_current(key);
-    for (file, diags) in diags {
-        manager.set_current(key.to_string(), &workspace.to_url(&file), diags);
+/// A lint's suggestion, which replaces the code it flags, carried in the LSP
+/// diagnostic's `data` so a code action can apply it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Fix {
+    pub replacement: String,
+    /// The flagged code when it was checked. The fix only applies while the
+    /// buffer still holds exactly this, so a fix for code that has since
+    /// been edited can't mangle the new code.
+    pub original: String,
+}
+
+impl Fix {
+    fn of(diag: &hemtt_workspace::reporting::Diagnostic) -> Option<Self> {
+        let [suggestion] = diag.suggestions.as_slice() else {
+            return None;
+        };
+        let [label] = diag.labels.as_slice() else {
+            return None;
+        };
+        let (_, snapshot) = SourceSync::get()
+            .database()
+            .source_for_path(label.file())
+            .ok()?;
+        let original = snapshot.content().get(label.range().clone())?.to_string();
+        if original.is_empty() || original == *suggestion {
+            return None;
+        }
+        Some(Self {
+            replacement: suggestion.clone(),
+            original,
+        })
+    }
+}
+
+/// One run of a check, so the results of an older run that finishes late
+/// don't replace those of a newer one. Checks overlap whenever a file is
+/// edited while it is being checked.
+pub struct Ticket {
+    key: String,
+    seq: u64,
+}
+
+static SEQ: AtomicU64 = AtomicU64::new(0);
+static LATEST: LazyLock<DashMap<String, u64>> = LazyLock::new(DashMap::new);
+
+impl Ticket {
+    /// Start a run of the check stored under `key`, such as
+    /// `sqf:/addons/main/fnc_a.sqf`.
+    pub fn begin(key: String) -> Self {
+        let seq = SEQ.fetch_add(1, Ordering::SeqCst);
+        LATEST.insert(key.clone(), seq);
+        Self { key, seq }
+    }
+
+    /// `false` once a newer run of the same check has started.
+    pub fn is_current(&self) -> bool {
+        LATEST
+            .get(&self.key)
+            .is_some_and(|latest| *latest == self.seq)
+    }
+
+    /// Replace everything stored for this check with `diags`, unless a newer
+    /// run has started, whose results win.
+    pub fn store(&self, workspace: &EditorWorkspace, diags: FileDiagnostics) {
+        if !self.is_current() {
+            debug!("discarding stale results for {}", self.key);
+            return;
+        }
+        let Some(manager) = DiagManager::get() else {
+            warn!("failed to get diag manager");
+            return;
+        };
+        manager.clear_current(&self.key);
+        for (file, diags) in diags {
+            manager.set_current(self.key.clone(), &workspace.to_url(&file), diags);
+        }
     }
 }
 
