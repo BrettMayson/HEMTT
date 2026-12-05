@@ -50,6 +50,13 @@ often guarding it:
 if (count _array > 0 && {_array select 0 isEqualTo "x"}) then { }; // not reported
 ```
 
+A short circuit after a type check of the same variable is also left alone when it uses the
+variable as a bool or in `==`, `!=`, `<`, `>`, `<=` or `>=`, because those error on a value of
+the wrong type:
+```sqf
+if (_x isEqualType "" && {_x != ""}) then { }; // not reported
+```
+
 False positives are possible if a variable could be undefined, e.g.:
 ```sqf
 someLogic = !isNil "z";
@@ -86,6 +93,41 @@ fn is_comparison(cmd: &BinaryCommand) -> bool {
         .iter()
         .any(|candidate| name.eq_ignore_ascii_case(candidate)),
         _ => false,
+    }
+}
+
+/// Commands that check the type of their left hand side
+fn is_type_check(cmd: &str) -> bool {
+    [
+        "isEqualType",
+        "isEqualTypeAny",
+        "isEqualTypeAll",
+        "isEqualTypeArray",
+        "isEqualTypeParams",
+    ]
+    .iter()
+    .any(|candidate| cmd.eq_ignore_ascii_case(candidate))
+}
+
+/// Comparisons that error when the two sides are different types, unlike `isEqualTo` and friends
+const fn errors_on_type_mismatch(cmd: &BinaryCommand) -> bool {
+    matches!(
+        cmd,
+        BinaryCommand::Eq
+            | BinaryCommand::NotEq
+            | BinaryCommand::Greater
+            | BinaryCommand::Less
+            | BinaryCommand::GreaterEq
+            | BinaryCommand::LessEq
+    )
+}
+
+/// The lowercase name of a variable expression
+fn variable_name(expr: &Expression) -> Option<String> {
+    if let Expression::Variable(name, _) = expr {
+        Some(name.to_lowercase())
+    } else {
+        None
     }
 }
 
@@ -138,8 +180,29 @@ impl LintRunner<LintData> for Runner {
                     }
             None
         });
+        // Variables the left side type checks, e.g. `_x isEqualType ""` or `typeName _x == "STRING"`.
+        // Using a value of the wrong type as a bool, or in `==` `<` etc., errors, so the short
+        // circuit is load bearing there
+        let type_vars = pattern_collect(left.as_ref(), &|expr: &Expression| -> Option<String> {
+            match expr {
+                Expression::UnaryCommand(UnaryCommand::Named(cmd), rhs, _)
+                    if cmd.as_str().eq_ignore_ascii_case("typeName") =>
+                {
+                    variable_name(rhs)
+                }
+                Expression::BinaryCommand(BinaryCommand::Named(cmd), lhs, _, _)
+                    if is_type_check(cmd) =>
+                {
+                    variable_name(lhs)
+                }
+                _ => None,
+            }
+        });
         let note = match inner {
-            Expression::Variable(bool_var_name, _) if !nil_vars.contains(&bool_var_name.to_lowercase()) => {
+            Expression::Variable(bool_var_name, _)
+                if !nil_vars.contains(&bool_var_name.to_lowercase())
+                    && !type_vars.contains(&bool_var_name.to_lowercase()) =>
+            {
                 // `!isNil "z" && {z}` is guarding against z being undefined, the { } is load bearing
                 "remove the { } and use the variable directly (if safe to do so)"
             }
@@ -147,7 +210,11 @@ impl LintRunner<LintData> for Runner {
             Expression::BinaryCommand(inner_cmd, inner_left, inner_right, _)
                 if is_comparison(inner_cmd)
                     && is_simple_operand(inner_left, &nil_vars)
-                    && is_simple_operand(inner_right, &nil_vars) =>
+                    && is_simple_operand(inner_right, &nil_vars)
+                    && !(errors_on_type_mismatch(inner_cmd)
+                        && [inner_left, inner_right].iter().any(|operand| {
+                            variable_name(operand).is_some_and(|name| type_vars.contains(&name))
+                        })) =>
             {
                 "remove the { } and use the comparison directly, it is cheaper than the short circuit"
             }

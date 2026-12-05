@@ -42,3 +42,12 @@ if (a && b && c && d && isNil "_depth4" || {_depth4 != 1}) exitWith {};
 
 if ((isNil "_aaa" || {isNil "_bbb"}) && {_bbb}) then { }; // skipped
 if ((isNil "_aaa" || {isNil "_bbb"}) && {_ccc}) then { }; // linted because vars are different
+
+// type guards: using a value of the wrong type as a bool or in == < etc. errors, so the short circuit is load bearing, ignore
+if (_x isEqualType "" && {_x != ""}) then { };
+if (!(_x isEqualType 0) || {_x > 5}) then { };
+if (typeName _x == "STRING" && {_x != ""}) then { };
+if (_x isEqualType true && {_x}) then { };
+if (_y isEqualType "" && {_x != ""}) then { }; // linted, the guard is on a different variable
+if (_x isEqualTypeAny [0, ""] && {_x isNotEqualTo 0}) then { }; // linted, isNotEqualTo never errors
+if (_x isEqualType 0 && {_x isEqualTo 5}) then { }; // linted, isEqualTo never errors
