@@ -78,6 +78,7 @@ async fn check_addon(source: WorkspacePath, workspace: EditorWorkspace) {
         return;
     };
     manager.clear_current(&format!("config:{}", source.as_str()));
+    let source_db = SourceSync::get().database();
     let mut lsp_diags = HashMap::new();
     #[allow(clippy::or_fun_call)]
     let sources = match Processor::run_with_sources(
@@ -88,11 +89,11 @@ async fn check_addon(source: WorkspacePath, workspace: EditorWorkspace) {
             .map_or(&hemtt_common::config::PreprocessorOptions::default(), |f| {
                 f.preprocessor()
             }),
-        &SourceSync::get().database(),
+        &source_db,
     ) {
         Ok(processed) => {
             {
-                let workspace_files = WorkspaceFiles::new();
+                let workspace_files = WorkspaceFiles::with_sources(source_db);
                 let checked = hemtt_config::check::check(&processed, workspace.config().as_ref());
                 for code in &checked.codes {
                     let Some(diag) = code.diagnostic() else {
@@ -137,7 +138,7 @@ async fn check_addon(source: WorkspacePath, workspace: EditorWorkspace) {
             warn!("failed to parse config: {:?}", err);
             debug!("failed sources: {:?}", err_sources);
             if let hemtt_preprocessor::Error::Code(code) = err {
-                let workspace_files = WorkspaceFiles::new();
+                let workspace_files = WorkspaceFiles::with_sources(source_db);
                 if let Some(diag) = code.diagnostic() {
                     let lsp_diag = diag.to_lsp(&workspace_files);
                     for (file, diag) in lsp_diag {

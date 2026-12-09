@@ -183,11 +183,7 @@ impl LanguageServer for Backend {
         };
         FileCache::get().on_change(&document);
         SourceSync::get()
-            .on_change(
-                &params.text_document.uri,
-                &params.text_document.text,
-                params.text_document.version,
-            )
+            .on_change(&params.text_document.uri, &params.text_document.text)
             .await;
         ConfigAnalyzer::get()
             .on_open(params.text_document.uri.clone(), self.client.clone())
@@ -206,30 +202,28 @@ impl LanguageServer for Backend {
         };
         FileCache::get().on_change(&document);
         if let Some(text) = FileCache::get().text(&document.uri) {
-            SourceSync::get()
-                .on_change(&document.uri, &text, params.text_document.version)
-                .await;
+            SourceSync::get().on_change(&document.uri, &text).await;
         }
         SqfAnalyzer::get().on_change(&document).await;
     }
 
     async fn did_save(&self, params: DidSaveTextDocumentParams) {
-        ConfigAnalyzer::get()
-            .on_save(params.text_document.uri.clone(), self.client.clone())
-            .await;
-        SqfAnalyzer::get()
-            .on_save(params.text_document.uri.clone(), self.client.clone())
-            .await;
         if let Some(text) = params.text {
             let document = TextDocumentItem {
-                uri: params.text_document.uri,
+                uri: params.text_document.uri.clone(),
                 text: TextInformation::Full(&text),
                 version: None,
             };
             FileCache::get().on_change(&document);
-            SourceSync::get().on_change(&document.uri, &text, 0).await;
+            SourceSync::get().on_change(&document.uri, &text).await;
             SqfAnalyzer::get().on_change(&document).await;
         }
+        ConfigAnalyzer::get()
+            .on_save(params.text_document.uri.clone(), self.client.clone())
+            .await;
+        SqfAnalyzer::get()
+            .on_save(params.text_document.uri, self.client.clone())
+            .await;
     }
 
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
