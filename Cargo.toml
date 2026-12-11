@@ -84,7 +84,7 @@ tower-lsp = "0.20.0"
 tracing = { version = "0.1.44", features = ["attributes"] }
 tracing-test = "0.2.6"
 vfs = "0.13.0"
-walkdir = "2.5.1"
+walkdir = "3.0.0"
 zip = "9.9.0"
 
 [profile.perf]
