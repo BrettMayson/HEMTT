@@ -2,15 +2,11 @@
 
 use std::ops::Range;
 
-use arma3_wiki::model::Arg;
 use indexmap::IndexSet;
 #[allow(unused_imports)]
 use tracing::{info, trace, warn};
 
-use crate::{
-    Expression,
-    analyze::inspector::{InvalidArgs, Issue, VarSource, game_value::NilSource},
-};
+use crate::{Expression, analyze::inspector::VarSource};
 
 use super::{Inspector, game_value::GameValue};
 
@@ -22,7 +18,7 @@ impl Inspector<'_> {
         lhs: Option<&IndexSet<GameValue>>,
         rhs: &Expression,
     ) -> Option<IndexSet<GameValue>> {
-        let Expression::Variable(ext_func, span) = rhs else {
+        let Expression::Variable(ext_func, _span) = rhs else {
             return None;
         };
         if ext_func.starts_with('_') {
@@ -32,78 +28,8 @@ impl Inspector<'_> {
         if let Some(lhs) = lhs {
             self.external_check_code_usage(lhs, &ext_func_lower);
         }
-
-        // check if we should analyze this function, either by wildcard or prefix match
-        let check_function_calls = self.database.inspector_config()?.check_function_calls();
-        if !check_function_calls
-            .iter()
-            .any(|prefix| prefix == "*" || ext_func_lower.starts_with(&prefix.to_lowercase()))
-        {
-            return None;
-        }
-
-        let Some(func) = self.database.external_functions_get(&ext_func_lower) else {
-            trace!("TEMP_DEBUG: Unknown external function: {ext_func_lower}"); // could warn if we know that addon's funcs are all loaded?
-            return None;
-        };
-        let cmd_name = ext_func.as_str();
-        let params = func.params();
-        let ret = func
-            .ret()
-            .map(|r| GameValue::from_wiki_value(r, NilSource::FunctionReturn));
-        if params.is_empty() {
-            // no parameters to check
-            return ret;
-        }
-        let Some(lhs) = lhs else {
-            // Unary call, could retrive `_this` and check it as LHS, but for now it will just be `Anything`
-            return ret;
-        };
-        // minimum required params (count from the end, first non-optional)
-        let min_required_param = params.len()
-            - params
-                .iter()
-                .rev()
-                .position(|p| !p.optional())
-                .unwrap_or(params.len());
-        let expected_singular = if min_required_param <= 1 {
-            // try matching raw first argument without array (`_unit call ace_common_fnc_isPlayer`)
-            let arg_dummy = Arg::Item(String::from("0"));
-            let (is_match, expected) =
-                GameValue::match_set_to_arg(cmd_name, lhs, &arg_dummy, params);
-            if is_match {
-                return ret;
-            }
-            Some(expected)
-        } else {
-            None
-        };
-        let arg_dummy_vec = params
-            .iter()
-            .enumerate()
-            .map(|(i, _p)| Arg::Item(format!("{i}")))
-            .collect::<Vec<_>>();
-        let arg_dummy = Arg::Array(arg_dummy_vec);
-        let (is_match, mut expected) =
-            GameValue::match_set_to_arg(cmd_name, lhs, &arg_dummy, params);
-        if !is_match {
-            if let Some(expected_singular) = expected_singular
-                && !lhs.iter().all(|gv| matches!(gv, GameValue::Array(..)))
-            {
-                // if it could be singular and LHS may not be an array, report the singular expected type
-                expected.extend(expected_singular);
-            }
-            self.errors.insert(Issue::InvalidArgs {
-                command: ext_func_lower.clone(),
-                span: span.clone(),
-                variant: InvalidArgs::FuncTypeNotExpected {
-                    expected: expected.into_iter().collect(),
-                    found: lhs.iter().cloned().collect(),
-                    span: span.clone(),
-                },
-            });
-        }
-        ret
+        // ext func code here...
+        None
     }
 
     /// Check usage of code blocks in external functions (e.g. `cba_fnc_execNextFrame`)

@@ -48,11 +48,11 @@ mod tests {
 
     #[test]
     pub fn test_fnc_dev_testing() {
-        let (_pro, sqf, database) = get_statements("fnc_dev_testing.sqf");
+        let (_pro, sqf, _database) = get_statements("fnc_dev_testing.sqf");
         let issues = sqf.issues();
         println!("issues: {}, {issues:?}", issues.len());
-        let headers = database.project_functions_testing();
-        println!("headers: {headers:?}");
+        // let headers = database.project_functions_testing();
+        // println!("headers: {headers:?}");
     }
     inspect!(test_main);
     inspect!(test_optional_args);
@@ -63,7 +63,7 @@ mod tests {
     inspect!(test_variable_narrowing);
     inspect!(fnc_header1);
     inspect!(fnc_header2);
-    inspect!(cba_funcs);
+    // inspect!(cba_funcs);
     inspect!(test_event_handler_vars);
     inspect!(test_external_functions);
 

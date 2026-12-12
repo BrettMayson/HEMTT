@@ -9,13 +9,16 @@ use std::{
 
 use crate::{
     BinaryCommand, Expression, Statement, Statements, UnaryCommand,
-    analyze::inspector::game_value::{
-        FlagType::{self},
-        NilSource,
+    analyze::inspector::{
+        function::Function,
+        game_value::{
+            FlagType::{self},
+            NilSource,
+        },
     },
     parser::database::Database,
 };
-use arma3_wiki::model::Function;
+
 use game_value::GameValue;
 use hemtt_workspace::reporting::Processed;
 use indexmap::{IndexMap, IndexSet};
@@ -26,6 +29,7 @@ use tracing::warn;
 
 mod commands;
 mod external_functions;
+mod function; // use arma3_wiki::model::Function;
 mod game_value;
 pub mod headers;
 mod issue;
@@ -876,9 +880,6 @@ pub fn run_processed(
 
     let inspector_config = database.inspector_config();
     let function_info = headers::extract_from_header(processed, inspector_config);
-    if let Some(function_info) = &function_info {
-        database.project_functions_push(function_info.clone());
-    }
 
     let mut ignored_vars = IndexSet::new();
     ignored_vars.insert("_this".to_ascii_lowercase());

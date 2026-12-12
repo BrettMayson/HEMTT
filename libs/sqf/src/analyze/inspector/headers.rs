@@ -1,9 +1,11 @@
-use arma3_wiki::model::{Function, Param, Value};
+use arma3_wiki::model::{Param, Value};
 use hemtt_common::config::InspectorOptions;
 use hemtt_workspace::reporting::Processed;
 use regex::{Match, Regex};
 use std::sync::{Arc, OnceLock};
 use tracing::trace;
+
+use crate::analyze::inspector::function::Function;
 
 const MAX_ARG_INDEX: usize = 100;
 /// Tags to ignore inside <brackets> as they are just html
