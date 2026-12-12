@@ -20,6 +20,7 @@ pub use project::{
         paa::Argb8Option,
         publish::{AdditionalPreview, PublishOptions, Visibility},
     },
+    inspector::InspectorOptions,
     lint::{LintConfig, LintConfigOverride, LintEnabled},
     preprocessor::PreprocessorOptions,
     rapify::AutoAdd,

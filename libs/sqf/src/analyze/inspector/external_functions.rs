@@ -3,29 +3,46 @@
 use std::ops::Range;
 
 use indexmap::IndexSet;
+#[allow(unused_imports)]
+use tracing::{info, trace, warn};
 
 use crate::{Expression, analyze::inspector::VarSource};
 
 use super::{Inspector, game_value::GameValue};
 
 impl Inspector<'_> {
-    pub fn external_function(&mut self, lhs: &IndexSet<GameValue>, rhs: &Expression) {
-        let Expression::Variable(ext_func, _) = rhs else {
-            return;
+    /// Analyze external function calls in database, checking parameters and getting return type
+    #[must_use]
+    pub fn external_function_call(
+        &mut self,
+        lhs: Option<&IndexSet<GameValue>>,
+        rhs: &Expression,
+    ) -> Option<IndexSet<GameValue>> {
+        let Expression::Variable(ext_func, _span) = rhs else {
+            return None;
         };
+        if ext_func.starts_with('_') {
+            return None;
+        }
         let ext_func_lower = ext_func.to_ascii_lowercase();
+        if let Some(lhs) = lhs {
+            self.external_check_code_usage(lhs, &ext_func_lower);
+        }
+        // ext func code here...
+        None
+    }
+
+    /// Check usage of code blocks in external functions (e.g. `cba_fnc_execNextFrame`)
+    fn external_check_code_usage(&mut self, lhs: &IndexSet<GameValue>, ext_func_lower: &str) {
         for possible in lhs {
             match possible {
-                GameValue::Code(Some(statements))
-                    if ext_func_lower.as_str() == "cba_fnc_directcall" =>
-                {
-                    // handle `{} call cba_fnc_directcall`
+                GameValue::Code(Some(statements)) if ext_func_lower == "cba_fnc_directcall" => {
                     self.external_current_scope(
                         &vec![(GameValue::Code(Some(statements.clone())), statements.span())],
                         &vec![],
                     );
                 }
-                GameValue::Array(Some(gv_array), _) => match ext_func_lower.as_str() {
+                GameValue::Array(Some(gv_array), _) => match ext_func_lower {
                     // Functions that will run in existing scope
                     "cba_fnc_hasheachpair" | "cba_fnc_hashfilter" if gv_array.len() > 1 => {
                         self.external_current_scope(
@@ -178,7 +195,7 @@ impl Inspector<'_> {
             let Expression::Code(statements) = expression else {
                 continue;
             };
-            self.scope_push(false);
+            self.scope_push(false, None);
             let stack_index = self.stack_push(Some(expression), false);
             if stack_index.is_some() {
                 // prevent infinite recursion
@@ -221,7 +238,7 @@ impl Inspector<'_> {
                 );
             }
             self.eval_statements(statements, true);
-            self.stack_pop(stack_index);
+            let _ = self.stack_pop(stack_index);
         }
     }
 }
