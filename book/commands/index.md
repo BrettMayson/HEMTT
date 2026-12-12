@@ -9,6 +9,7 @@
 - [hemtt check](/commands/check.md) - Check the project for errors
 - [hemtt dev](/commands/dev.md) - Build the project for local development
 - [hemtt launch](/commands/launch.md) - Launch Arma 3 with your mod and dependencies
+- [hemtt test](/commands/test.md) - Run the project's tests in Arma 3
 - [hemtt build](/commands/build.md) - Build the project for local testing
 - [hemtt clean](/commands/clean.md) - Remove `.hemttout` and temporary build files
 
@@ -21,7 +22,7 @@
 
 ### --just
 
-The [`build`](/commands/build.md) and [`dev`](/commands/dev.md) commands can be used to build a single addon. It can be used multiple times to build multiple addons.
+The [`build`](/commands/build.md), [`dev`](/commands/dev.md) and [`test`](/commands/test.md) commands can be used to build a single addon. It can be used multiple times to build multiple addons.
 
 ```bash
 hemtt build --just myAddon

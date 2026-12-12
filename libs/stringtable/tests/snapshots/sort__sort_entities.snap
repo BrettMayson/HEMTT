@@ -1,0 +1,16 @@
+---
+source: libs/stringtable/tests/sort.rs
+expression: out
+---
+<?xml version="1.0" encoding="utf-8"?>
+<Project name="HEMTT">
+    <Package name="Test">
+        <Key ID="test1">
+            <English>first</English>
+        </Key>
+        <Key ID="test2">
+            <English>Tom &amp; Jerry &lt;3 &quot;quoted&quot; &apos;single&apos; &gt;</English>
+            <German needs-review="A &amp; B" note="&lt;tag&gt; &quot;q&quot; &apos;a&apos; &#38; &#x26;">Tom &amp; Jerry</German>
+        </Key>
+    </Package>
+</Project>

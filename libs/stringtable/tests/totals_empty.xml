@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project name="HEMTT">
+    <Package name="Test">
+        <Key ID="translated">
+            <English>Hello</English>
+            <Portuguese>Olá</Portuguese>
+            <German>Hallo</German>
+        </Key>
+        <Key ID="empty">
+            <English>Bye</English>
+            <Portuguese></Portuguese>
+            <German>Tschüss</German>
+        </Key>
+        <Key ID="allowed" allow-empty="true">
+            <English>Space</English>
+            <Portuguese></Portuguese>
+        </Key>
+        <Container name="Nested">
+            <Key ID="nested_empty">
+                <English>Yes</English>
+                <German></German>
+            </Key>
+        </Container>
+    </Package>
+</Project>

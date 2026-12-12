@@ -11,8 +11,11 @@ crate-type = ["cdylib"]
 [dependencies]
 hemtt-common = { path = "../libs/common" }
 
-arma-rs = "1.12.1"
 serde_json = { workspace = true }
+
+# arma-rs refuses to compile on anything but x64, and Arma doesn't run on macOS
+[target.'cfg(all(target_arch = "x86_64", not(target_os = "macos")))'.dependencies]
+arma-rs = { git = "https://github.com/BrettMayson/arma-rs", branch = "main" }
 
 [lints]
 workspace = true
