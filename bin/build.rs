@@ -9,5 +9,9 @@ pub fn main() {
         base.push_str("-debug");
     }
     println!("cargo:rustc-env=HEMTT_VERSION={base}");
-    println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN");
+
+    let target_env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
+    if target_env != "msvc" {
+        println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN");
+    }
 }
