@@ -160,28 +160,30 @@ fn utils_verify_missing_signature_is_an_error() {
 }
 
 /// Run the real binary, as the password is read from the stdin of the process
-fn release_with_stdin(input: &str) -> std::process::Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_hemtt"))
+fn release_with_stdin(input: &str, ci: bool) -> std::process::Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_hemtt"));
+    // The tests themselves may be running in CI
+    if ci {
+        command.env("CI", "true");
+    } else {
+        command.env_remove("CI");
+    }
+    let mut child = command
         .args(["release", "--no-archive"])
-        // Private keys are refused in CI, which the tests themselves may be running in
-        .env_remove("CI")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(input.as_bytes())
-        .unwrap();
+    // HEMTT may refuse the key and exit before reading the password, closing the pipe
+    let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
     child.wait_with_output().unwrap()
 }
 
-#[sealed_test]
-fn private_key_password_is_read_from_stdin() {
-    let _directory = fixture("workspace_simple");
+/// Set up `workspace_simple` to sign with a private key, with the password `correct-password`
+#[must_use]
+fn private_key_project() -> (TemporaryDirectory, HEMTTPrivateKey) {
+    let directory = fixture("workspace_simple");
     let repo = git2::Repository::init(".").unwrap();
     let tree = repo.index().unwrap().write_tree().unwrap();
     let author = git2::Signature::now("Test", "test@example.com").unwrap();
@@ -217,15 +219,21 @@ fn private_key_password_is_read_from_stdin() {
             private.validation_hash().unwrap()
         ),
     );
+    (directory, private)
+}
 
-    let output = release_with_stdin("wrong-password\n");
+#[sealed_test]
+fn private_key_password_is_read_from_stdin() {
+    let (_directory, private) = private_key_project();
+
+    let output = release_with_stdin("wrong-password\n", false);
     assert!(!output.status.success(), "{output:?}");
     assert_eq!(
         files_with_extension(RELEASE, "bisign"),
         Vec::<PathBuf>::new()
     );
 
-    let output = release_with_stdin("correct-password\n");
+    let output = release_with_stdin("correct-password\n", false);
     assert!(output.status.success(), "{output:?}");
     let public = private.bi.to_public_key();
     let pbos = files_with_extension(format!("{RELEASE}/addons"), "pbo");
@@ -237,5 +245,58 @@ fn private_key_password_is_read_from_stdin() {
         public
             .verify(&mut pbo, &signature)
             .unwrap_or_else(|e| panic!("{}: {e}", pbo_path.display()));
+    }
+}
+
+#[sealed_test]
+fn private_key_in_ci_needs_to_be_allowed() {
+    let (_directory, _private) = private_key_project();
+
+    let output = release_with_stdin("correct-password\n", true);
+    assert!(!output.status.success(), "{output:?}");
+    let printed = [output.stdout, output.stderr].concat();
+    let printed = String::from_utf8_lossy(&printed);
+    assert!(printed.contains("allow_private_key_in_ci"), "{printed}");
+    assert_eq!(
+        files_with_extension(RELEASE, "bisign"),
+        Vec::<PathBuf>::new()
+    );
+
+    let config = read(".hemtt/project.toml");
+    write(
+        ".hemtt/project.toml",
+        format!("{config}allow_private_key_in_ci = true\n"),
+    );
+    let output = release_with_stdin("correct-password\n", true);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(files_with_extension(RELEASE, "bisign").len(), 2);
+}
+
+#[sealed_test]
+fn private_key_tracked_by_git_is_refused() {
+    let (_directory, _private) = private_key_project();
+    let config = read(".hemtt/project.toml");
+    write(
+        ".hemtt/project.toml",
+        format!("{config}allow_private_key_in_ci = true\n"),
+    );
+    let repo = git2::Repository::open(".").unwrap();
+    let mut index = repo.index().unwrap();
+    index.add_path(Path::new("test.hemttprivatekey")).unwrap();
+    index.write().unwrap();
+
+    for ci in [false, true] {
+        let output = release_with_stdin("correct-password\n", ci);
+        assert!(!output.status.success(), "ci: {ci}, {output:?}");
+        let printed = [output.stdout, output.stderr].concat();
+        let printed = String::from_utf8_lossy(&printed);
+        assert!(
+            printed.contains("tracking a private key in git"),
+            "{printed}"
+        );
+        assert_eq!(
+            files_with_extension(RELEASE, "bisign"),
+            Vec::<PathBuf>::new()
+        );
     }
 }

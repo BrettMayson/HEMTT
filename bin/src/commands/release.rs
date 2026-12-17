@@ -44,9 +44,7 @@ use super::build;
 /// Projects that use a private key, with `private_key_hash` in `[signing]`, need its password to sign a release.
 /// HEMTT asks for it, or reads it from the first line of stdin when stdin is piped or redirected.
 ///
-/// ```bash
-/// hemtt release < password.txt
-/// ```
+/// Read [Private Keys](../configuration/private-keys.md) before using one, most projects should not.
 ///
 /// ### archive
 ///

@@ -17,6 +17,8 @@ use crate::{context::Context, error::Error, report::Report};
 
 use super::Module;
 
+const DOCS_URL: &str = "https://hemtt.dev/configuration/private-keys.html";
+
 #[derive(Debug, Default)]
 pub struct Sign {
     reused_key: RwLock<Option<BIPrivateKey>>,
@@ -48,12 +50,15 @@ impl Module for Sign {
                 error!("Private key file `{}` does not exist", key_path.display());
                 std::process::exit(1);
             }
-            if crate::is_ci() {
-                error!(
-                    "Private key file `{}` should not be present in CI environments",
+            if crate::is_ci() && !ctx.config().signing().allow_private_key_in_ci() {
+                return Err(Error::PrivateKey(format!(
+                    "`{}` can not be used in CI by default.
+Anyone who can read the secrets of the CI job could take the key, and sign any PBO as this project. Servers would accept those PBOs until they remove the key.
+Most projects should remove `private_key_hash`, HEMTT then signs each release with a new key and nothing has to be stored.
+If you understand the risk and the job is protected, set `allow_private_key_in_ci = true` in `[signing]` in `.hemtt/project.toml`.
+Read more at {DOCS_URL}",
                     key_path.display()
-                );
-                std::process::exit(1);
+                )));
             }
             let password = get_password()?;
             let key =
