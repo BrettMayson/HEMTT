@@ -1,24 +1,37 @@
 # Private Keys
 
+**You almost certainly do not need this page.** HEMTT signs your mod for you, without any setup.
+
 Servers use signatures to decide which PBOs players may join with. A mod is signed with a private key, and server admins install the matching public key, the `.bikey`.
 
-By default, HEMTT creates a new private key for every release, signs the PBOs, and never writes the private key to disk. **This is the right choice for nearly all projects.** There is nothing to store, and nothing that can leak.
+By default, HEMTT creates a new private key for every release, signs the PBOs, and never writes the private key to disk. There is nothing to store, and nothing that can leak. Each `.bikey` allows one release of one mod, so server admins decide exactly what they allow.
 
-HEMTT can also sign every release with one reusable private key. This page explains the risks of doing so, and how to limit them.
+HEMTT can also sign every release with one reusable private key. **We recommend against it.** It is less secure, and takes control away from server admins.
 
-## Should I use one?
+## You think you need one, but you don't
 
-The benefit of a reusable key is that server admins only install your `.bikey` once, instead of with each release. Use one only if that is worth these risks:
+- **"I want to release from CI."** The default keys work in CI, with no secrets to set up.
+- **"Several people make our releases."** Anyone on the team can run `hemtt release`. There is no key to share.
+- **"I want one key for all of my mods."** Then servers can't allow one of your mods without allowing all of them. Admins have dropped every mod from an author because of this. HEMTT only lets a key be used in one project.
+- **"My mod has optional addons, they belong together."** Optional for players is not optional for servers: if the key of the main mod also covers an optional, the admin can't refuse it. By default, HEMTT builds each addon in `optionals` as its own mod with its own key, so admins can choose. With a reusable key, they all share that key.
+- **"Admins shouldn't have to install a new key for each update."** They have to update the mod on the server anyway, and the new `.bikey` comes with it, in the `keys` folder. Replacing the key is what stops players from joining with the old version.
+- **"Players should be able to join with the old version while they update."** Admins can allow that by keeping the old `.bikey` for a while. That should be their choice, not yours.
+- **"I only changed one PBO."** Release a new version of the whole mod. HEMTT signs everything again for you.
+- **"It proves that the mod is really from me."** It doesn't. Anyone can create a key with any name. Players and admins trust where they downloaded the mod from, such as your Workshop page.
+- **"Other guides say to create a key with DSCreateKey and keep it."** Those guides are for signing by hand. HEMTT does all of it for you.
+
+## The risks
+
+What is left is convenience: server admins install your `.bikey` once, and never have to replace it. In return:
 
 - **A leaked key can sign anything as your mod.** Whoever has it and its password can sign any PBO, including cheats, and every server with your `.bikey` will accept it.
 - **A leaked key can not be revoked.** It keeps working until every server admin has removed your old `.bikey`. You can't do that for them, and you may not know who they are.
-- **Old releases stay valid.** Servers accept PBOs from every release signed with the key, so players can join with an outdated version, or a mix of versions. With the default keys, removing the old `.bikey` blocks the old release.
+- **Old releases stay valid.** Servers accept PBOs from every release signed with the key, so players can join with an outdated version, or a mix of versions. Admins can't block a broken release without blocking all of them.
+- **Admins can't refuse your optionals.** Every addon in `optionals` is signed with the same key as the main mod.
 - **You have to look after it.** If the key or its password is lost, you need a new key, and every server has to install the new `.bikey`.
 
-You do not need a reusable key to release from CI. The default keys work there without any setup.
-
 > [!CAUTION]
-> Do not use a reusable key only because creating one seems more official or more secure. It is less secure than the default.
+> If you are not sure whether you need a reusable key, you don't. The rest of this page is for projects that have weighed these risks, and still have a reason to use one.
 
 ## What HEMTT does to protect the key
 

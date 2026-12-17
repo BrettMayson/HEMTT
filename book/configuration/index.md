@@ -142,7 +142,7 @@ version = 3
 
 By default, HEMTT signs every release with a new key, and never stores it. Set `private_key_hash` to sign with a reusable private key instead.
 
-Reusable keys are a security risk and most projects should not use them, read [Private Keys](private-keys.md) first.
+We recommend against this. Reusable keys are a security risk, and take control away from server admins. Read [why you probably don't need one](private-keys.md#you-think-you-need-one-but-you-dont) first.
 
 ```toml,fp=.hemtt/project.toml
 [signing]
