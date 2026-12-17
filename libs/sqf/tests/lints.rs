@@ -26,6 +26,8 @@ macro_rules! lint {
 }
 
 lint!(s02_event_handler_case, true);
+lint!(s02_event_params, true);
+lint!(s02_event_this, false);
 lint!(s03_static_typename, true);
 lint!(s04_command_case, true);
 lint!(s04_macro, false);
@@ -141,7 +143,7 @@ fn lint(file: &str, ignore_inspector: bool) -> (String, SqfReport) {
     );
     let workspace_files = WorkspaceFiles::new();
     let addon = Addon::test_addon();
-    if file.starts_with("s63") {
+    if file.starts_with("s63") || file == "s02_event_params" {
         let config = workspace.join("s63_config.hpp").unwrap();
         let start = config.read_to_string().unwrap().find("MyAddon").unwrap();
         addon.build_data().set_required_version(

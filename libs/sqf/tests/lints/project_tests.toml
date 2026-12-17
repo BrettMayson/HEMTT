@@ -64,3 +64,8 @@ enabled = true
 options.ignore = [
     "my_brush",
 ]
+
+[lints.sqf.event_unknown]
+options.ignore = [
+    "MyModEvent",
+]
