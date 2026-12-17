@@ -6,11 +6,15 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
 
-use common::{files_with_extension, fixture, run};
+use common::{files_with_extension, fixture, read, run, write};
 use hemtt_pbo::ReadablePbo;
-use hemtt_signing::{BIPublicKey, BISign};
+use hemtt_signing::{BIPrivateKey, BIPublicKey, BISign, HEMTTPrivateKey, KDFParams};
 use hemtt_test::directory::TemporaryDirectory;
 use sealed_test::prelude::*;
 
@@ -153,4 +157,85 @@ fn utils_verify_missing_signature_is_an_error() {
         key.to_str().unwrap(),
     ])
     .fails();
+}
+
+/// Run the real binary, as the password is read from the stdin of the process
+fn release_with_stdin(input: &str) -> std::process::Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_hemtt"))
+        .args(["release", "--no-archive"])
+        // Private keys are refused in CI, which the tests themselves may be running in
+        .env_remove("CI")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[sealed_test]
+fn private_key_password_is_read_from_stdin() {
+    let _directory = fixture("workspace_simple");
+    let repo = git2::Repository::init(".").unwrap();
+    let tree = repo.index().unwrap().write_tree().unwrap();
+    let author = git2::Signature::now("Test", "test@example.com").unwrap();
+    let commit = repo
+        .commit(
+            Some("HEAD"),
+            &author,
+            &author,
+            "Initial commit",
+            &repo.find_tree(tree).unwrap(),
+            &[],
+        )
+        .unwrap();
+
+    let private = HEMTTPrivateKey {
+        bi: BIPrivateKey::generate(1024, "test").unwrap(),
+        prefix: "test".to_string(),
+        project: "My Mod".to_string(),
+        git_hash: commit.to_string(),
+    };
+    private
+        .write_encrypted(
+            &mut fs_err::File::create("test.hemttprivatekey").unwrap(),
+            "correct-password",
+            KDFParams::default(),
+        )
+        .unwrap();
+    let config = read(".hemtt/project.toml");
+    write(
+        ".hemtt/project.toml",
+        format!(
+            "{config}\n[signing]\nprivate_key_hash = \"{}\"\n",
+            private.validation_hash().unwrap()
+        ),
+    );
+
+    let output = release_with_stdin("wrong-password\n");
+    assert!(!output.status.success(), "{output:?}");
+    assert_eq!(
+        files_with_extension(RELEASE, "bisign"),
+        Vec::<PathBuf>::new()
+    );
+
+    let output = release_with_stdin("correct-password\n");
+    assert!(output.status.success(), "{output:?}");
+    let public = private.bi.to_public_key();
+    let pbos = files_with_extension(format!("{RELEASE}/addons"), "pbo");
+    assert_eq!(pbos.len(), 2, "both addons are built: {pbos:?}");
+    for pbo_path in pbos {
+        let mut pbo = ReadablePbo::from(fs_err::File::open(&pbo_path).unwrap()).unwrap();
+        let signature_path = signature_for(&pbo_path, "test");
+        let signature = BISign::read(&mut fs_err::File::open(&signature_path).unwrap()).unwrap();
+        public
+            .verify(&mut pbo, &signature)
+            .unwrap_or_else(|e| panic!("{}: {e}", pbo_path.display()));
+    }
 }

@@ -1,4 +1,7 @@
-use std::sync::{Arc, RwLock};
+use std::{
+    io::{BufRead, IsTerminal},
+    sync::{Arc, RwLock},
+};
 
 use fs_err::File;
 use hemtt_common::prefix::FILES;
@@ -52,9 +55,7 @@ impl Module for Sign {
                 );
                 std::process::exit(1);
             }
-            let password = dialoguer::Password::new()
-                .with_prompt("Enter password to decrypt private key")
-                .interact()?;
+            let password = get_password()?;
             let key =
                 HEMTTPrivateKey::read_encrypted(&mut fs_err::File::open(&key_path)?, &password)?;
             if key.prefix != ctx.config().prefix() {
@@ -194,6 +195,32 @@ impl Module for Sign {
     }
 }
 
+/// Get the password for the private key
+///
+/// Read from stdin when it is piped or redirected, otherwise ask for it.
+fn get_password() -> Result<String, Error> {
+    let stdin = std::io::stdin();
+    if !stdin.is_terminal()
+        && let Some(password) = read_password(&mut stdin.lock())?
+    {
+        return Ok(password);
+    }
+    Ok(dialoguer::Password::new()
+        .with_prompt("Enter password to decrypt private key")
+        .interact()?)
+}
+
+/// Read the password from the first line of `input`, `None` if it is blank
+///
+/// Surrounding whitespace is removed, as `echo password | hemtt release` includes
+/// the space before the pipe in cmd. Generated passwords never contain whitespace.
+fn read_password(input: &mut impl BufRead) -> Result<Option<String>, Error> {
+    let mut line = String::new();
+    input.read_line(&mut line)?;
+    let password = line.trim();
+    Ok((!password.is_empty()).then(|| password.to_string()))
+}
+
 pub fn get_authority(ctx: &Context, suffix: Option<&str>) -> Result<String, Error> {
     let config_authority = ctx.config().signing().authority().map_or_else(
         || ctx.config().prefix().to_string(),
@@ -254,5 +281,40 @@ impl EmptyAddon {
     #[must_use]
     pub fn code(file: String) -> Arc<dyn Code> {
         Arc::new(Self { file })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read_password;
+
+    #[test]
+    fn password_is_the_first_line_without_surrounding_whitespace() {
+        for input in [
+            "abc-123",
+            "abc-123\n",
+            "abc-123\r\n",
+            "abc-123 \r\n",
+            "abc-123\nsecond line\n",
+        ] {
+            assert_eq!(
+                read_password(&mut input.as_bytes())
+                    .expect("readable")
+                    .as_deref(),
+                Some("abc-123"),
+                "input: {input:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn blank_input_has_no_password() {
+        for input in ["", "\n", " \r\n"] {
+            assert_eq!(
+                read_password(&mut input.as_bytes()).expect("readable"),
+                None,
+                "input: {input:?}"
+            );
+        }
     }
 }
