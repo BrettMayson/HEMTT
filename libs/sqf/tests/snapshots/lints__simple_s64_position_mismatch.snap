@@ -1,0 +1,57 @@
+---
+source: libs/sqf/tests/lints.rs
+expression: "lint(stringify! (s64_position_mismatch), false).0"
+---
+[0m[1m[38;5;14mhelp[L-S64][0m[1m: `lineIntersectsSurfaces` expects PositionASL, not PositionATL[0m
+   [0m[36m┌─[0m s64_position_mismatch.sqf:13:25
+   [0m[36m│[0m
+[0m[36m13[0m [0m[36m│[0m lineIntersectsSurfaces [[0m[36mgetPosATL player[0m, eyePos player, player];
+   [0m[36m│[0m                         [0m[36m^^^^^^^^^^^^^^^^[0m [0m[36mthis is PositionATL[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: PositionATL: height above the terrain
+           PositionASL: height above sea level
+   [0m[36m=[0m [33mhelp[0m: convert it with `ATLToASL`
+
+
+[0m[1m[38;5;14mhelp[L-S64][0m[1m: `setPosASL` expects PositionASL, not PositionATL[0m
+  [0m[36m┌─[0m s64_position_mismatch.sqf:5:19
+  [0m[36m│[0m
+[0m[36m5[0m [0m[36m│[0m _crate setPosASL ([0m[36mgetPosATL player[0m);
+  [0m[36m│[0m                   [0m[36m^^^^^^^^^^^^^^^^[0m [0m[36mthis is PositionATL[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: PositionATL: height above the terrain
+          PositionASL: height above sea level
+  [0m[36m=[0m [33mhelp[0m: convert it with `ATLToASL`
+
+
+[0m[1m[38;5;14mhelp[L-S64][0m[1m: `setPosATL` expects PositionATL, not PositionASL[0m
+  [0m[36m┌─[0m s64_position_mismatch.sqf:4:19
+  [0m[36m│[0m
+[0m[36m4[0m [0m[36m│[0m _crate setPosATL ([0m[36mgetPosASL player[0m);
+  [0m[36m│[0m                   [0m[36m^^^^^^^^^^^^^^^^[0m [0m[36mthis is PositionASL[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: PositionASL: height above sea level
+          PositionATL: height above the terrain
+  [0m[36m=[0m [33mhelp[0m: convert it with `ASLToATL`
+
+
+[0m[1m[38;5;14mhelp[L-S64][0m[1m: `setPosATL` expects PositionATL, not PositionASL[0m
+  [0m[36m┌─[0m s64_position_mismatch.sqf:6:19
+  [0m[36m│[0m
+[0m[36m6[0m [0m[36m│[0m _crate setPosATL ([0m[36mPOSITION[0m);
+  [0m[36m│[0m                   [0m[36m^^^^^^^^[0m [0m[36mthis is PositionASL[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: PositionASL: height above sea level
+          PositionATL: height above the terrain
+  [0m[36m=[0m [33mhelp[0m: convert it with `ASLToATL`
+
+
+[0m[1m[38;5;14mhelp[L-S64][0m[1m: `setPosATL` expects PositionATL, not PositionASL[0m
+   [0m[36m┌─[0m s64_position_mismatch.sqf:10:18
+   [0m[36m│[0m
+[0m[36m10[0m [0m[36m│[0m _crate setPosATL [0m[36m_position[0m;
+   [0m[36m│[0m                  [0m[36m^^^^^^^^^[0m [0m[36mthis is PositionASL[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: PositionASL: height above sea level
+           PositionATL: height above the terrain
+   [0m[36m=[0m [33mhelp[0m: convert it with `ASLToATL`

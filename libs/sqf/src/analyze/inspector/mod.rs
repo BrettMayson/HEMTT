@@ -17,7 +17,7 @@ use crate::{
 };
 
 use arma3_wiki::model::Function;
-use game_value::GameValue;
+use game_value::{CommandMatch, GameValue};
 use hemtt_workspace::reporting::Processed;
 use indexmap::{IndexMap, IndexSet};
 use project_functions::FunctionCall;
@@ -25,6 +25,7 @@ use regex::Regex;
 #[allow(unused_imports)]
 use tracing::trace;
 use tracing::warn;
+use values::Argument;
 
 mod commands;
 mod external_functions;
@@ -32,6 +33,7 @@ mod game_value;
 pub mod headers;
 mod issue;
 pub mod project_functions;
+pub mod values;
 pub use issue::{InvalidArgs, Issue};
 
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]
@@ -531,7 +533,8 @@ impl<'a> Inspector<'a> {
             }
             Expression::NularCommand(cmd, source) => {
                 debug_type = format!("[N:{}]", cmd.as_str());
-                let mut cmd_set = GameValue::from_cmd(expression, None, None, self.database).0;
+                let mut cmd_set =
+                    GameValue::from_cmd(expression, None, None, self.database).returns;
                 if cmd_set.is_empty() {
                     warn!("cmd_set is empty on nular command `{}`", cmd.as_str()); // should not be possible
                     cmd_set.insert(GameValue::Anything); // don't cause confusing errors for code downstream
@@ -551,8 +554,13 @@ impl<'a> Inspector<'a> {
                     .into_iter()
                     .map(|(gv, _)| gv)
                     .collect();
-                let (mut cmd_set, _, expected_rhs) =
-                    GameValue::from_cmd(expression, None, Some(&rhs_set), self.database);
+                let CommandMatch {
+                    returns: mut cmd_set,
+                    expected_rhs,
+                    syntaxes,
+                    since,
+                    ..
+                } = GameValue::from_cmd(expression, None, Some(&rhs_set), self.database);
                 if cmd_set.is_empty() {
                     self.error_insert(Issue::InvalidArgs {
                         command: debug_type.clone(),
@@ -565,6 +573,17 @@ impl<'a> Inspector<'a> {
                     });
                     cmd_set.insert(GameValue::Anything); // don't cause confusing errors for code downstream
                 } else {
+                    self.check_values(
+                        cmd.as_str(),
+                        since,
+                        &syntaxes,
+                        None,
+                        Some(Argument {
+                            expression: rhs,
+                            set: &rhs_set,
+                        }),
+                        source,
+                    );
                     rhs_set = self.eval_check_bad_args(&debug_type, source, rhs, rhs_set);
                 }
                 let return_set = match cmd {
@@ -631,8 +650,13 @@ impl<'a> Inspector<'a> {
                     .into_iter()
                     .map(|(gv, _)| gv)
                     .collect();
-                let (mut cmd_set, expected_lhs, expected_rhs) =
-                    GameValue::from_cmd(expression, Some(&lhs_set), Some(&rhs_set), self.database);
+                let CommandMatch {
+                    returns: mut cmd_set,
+                    expected_lhs,
+                    expected_rhs,
+                    syntaxes,
+                    since,
+                } = GameValue::from_cmd(expression, Some(&lhs_set), Some(&rhs_set), self.database);
                 if cmd_set.is_empty() {
                     // we must have invalid args
                     if !expected_lhs.is_empty() {
@@ -659,6 +683,20 @@ impl<'a> Inspector<'a> {
                     }
                     cmd_set.insert(GameValue::Anything); // don't cause confusing errors for code downstream
                 } else {
+                    self.check_values(
+                        cmd.as_str(),
+                        since,
+                        &syntaxes,
+                        Some(Argument {
+                            expression: lhs,
+                            set: &lhs_set,
+                        }),
+                        Some(Argument {
+                            expression: rhs,
+                            set: &rhs_set,
+                        }),
+                        source,
+                    );
                     lhs_set = self.eval_check_bad_args(&debug_type, source, lhs, lhs_set);
                     rhs_set = self.eval_check_bad_args(&debug_type, source, rhs, rhs_set);
                 }
@@ -699,7 +737,8 @@ impl<'a> Inspector<'a> {
                         None
                     }
                     BinaryCommand::Named(named) => match named.to_ascii_lowercase().as_str() {
-                        "set" | "pushback" | "pushbackunique" | "append" | "resize" => {
+                        "set" | "pushback" | "pushbackunique" | "append" | "resize" | "insert"
+                        | "deleteat" | "deleterange" => {
                             // these commands modify the LHS by lvalue, assume it is now a generic array
                             self.cmd_generic_modify_lvalue(lhs);
                             None
@@ -708,11 +747,23 @@ impl<'a> Inspector<'a> {
                             Some(self.cmd_generic_params(&rhs_set, &debug_type, source, false))
                         }
                         "call" => Some(
-                            self.external_function_call(Some(&lhs_set), rhs)
-                                .unwrap_or_else(|| self.cmd_generic_call(&rhs_set, None, false)),
+                            self.external_function_call(
+                                Some(Argument {
+                                    expression: lhs,
+                                    set: &lhs_set,
+                                }),
+                                rhs,
+                            )
+                            .unwrap_or_else(|| self.cmd_generic_call(&rhs_set, None, false)),
                         ),
                         "spawn" => {
-                            let _ = self.external_function_call(Some(&lhs_set), rhs);
+                            let _ = self.external_function_call(
+                                Some(Argument {
+                                    expression: lhs,
+                                    set: &lhs_set,
+                                }),
+                                rhs,
+                            );
                             self.external_new_scope(
                                 &rhs_set.into_iter().map(|gv| (gv, source.clone())).collect(),
                                 &vec![],

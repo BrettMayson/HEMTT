@@ -2,7 +2,10 @@
 
 use std::sync::Arc;
 
-use hemtt_common::config::{InspectorOptions, ProjectConfig};
+use hemtt_common::{
+    config::{InspectorOptions, ProjectConfig},
+    version::Version,
+};
 use hemtt_sqf::{
     analyze::{SqfReport, analyze},
     parser::database::Database,
@@ -96,6 +99,11 @@ lint!(s54_branch_types_mismatch, false);
 lint!(s57_params_in_loop, true);
 lint!(s58_string_local_variable, true);
 lint!(s59_exitwith_in_capture, true);
+lint!(s60_unknown_value, false);
+lint!(s61_number_out_of_range, false);
+lint!(s62_impossible_comparison, true);
+lint!(s63_argument_required_version, false);
+lint!(s64_position_mismatch, false);
 
 #[test]
 fn test_s29_function_undefined() {
@@ -124,10 +132,24 @@ fn lint(file: &str, ignore_inspector: bool) -> (String, SqfReport) {
         &hemtt_common::config::PreprocessorOptions::default(),
     )
     .unwrap();
-    let database = Arc::new(Database::a3(false).with_inspector_config(Some(
-        InspectorOptions::default().with_header_regex("ace".to_string()),
-    )));
+    let database = Arc::new(
+        Database::a3(false).with_inspector_config(Some(
+            InspectorOptions::default()
+                .with_header_regex("ace".to_string())
+                .with_check_function_calls(vec!["bis_fnc_".to_string()]),
+        )),
+    );
     let workspace_files = WorkspaceFiles::new();
+    let addon = Addon::test_addon();
+    if file.starts_with("s63") {
+        let config = workspace.join("s63_config.hpp").unwrap();
+        let start = config.read_to_string().unwrap().find("MyAddon").unwrap();
+        addon.build_data().set_required_version(
+            Version::new(2, 0, 0, None),
+            config,
+            start..start + 7,
+        );
+    }
 
     let config_path_full = std::path::PathBuf::from(ROOT).join("project_tests.toml");
     let config = ProjectConfig::from_file(&config_path_full).unwrap();
@@ -141,7 +163,7 @@ fn lint(file: &str, ignore_inspector: bool) -> (String, SqfReport) {
                 &sqf,
                 Some(&config),
                 &processed,
-                Arc::new(Addon::test_addon()),
+                Arc::new(addon),
                 database.clone(),
                 None,
             );

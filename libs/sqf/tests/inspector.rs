@@ -128,12 +128,19 @@ mod tests {
                 "try",                // examples calls empty func (nil)
                 "throw",
                 "catch",
-                "createunit",         // example "wrong"
-                "tojson",             // example of an unsupported type
-                "setpipviewdistance", // example passes the wrong type
-                "ctrlsetproperty",    // `#{}` hashmaps are not supported yet
-                "webrequest",         // `#{}` hashmaps are not supported yet
-                "settargetsize",      // need to add alt syntax for emtpy array input
+                "createunit",              // example "wrong"
+                "tojson",                  // example of an unsupported type
+                "setpipviewdistance",      // example passes the wrong type
+                "ctrlsetproperty",         // `#{}` hashmaps are not supported yet
+                "webrequest",              // `#{}` hashmaps are not supported yet
+                "settargetsize",           // need to add alt syntax for emtpy array input
+                "add3denconnection",       // example gets "Objects" instead of "Object"
+                "attackenabled",           // example uses a behaviour as combat mode
+                "campreload",              // example uses a relative position
+                "createsimpleobject",      // example fixes the position afterwards
+                "getobjectmaterials",      // example of unsupported types
+                "getobjecttextures",       // example of unsupported types
+                "steamgamerecordingevent", // example has other arguments than the syntax
             ]
             .contains(&cmd.name().to_ascii_lowercase().as_str())
             {
@@ -184,7 +191,14 @@ mod tests {
         Ok(statements
             .issues()
             .iter()
-            .filter(|i| matches!(i, Issue::InvalidArgs { .. }))
+            .filter(|i| {
+                matches!(
+                    i,
+                    Issue::InvalidArgs { .. }
+                        | Issue::UnexpectedValue(_)
+                        | Issue::PositionMismatch(_)
+                )
+            })
             .cloned()
             .collect())
     }

@@ -10,19 +10,20 @@ use crate::{
     analyze::inspector::{InvalidArgs, Issue, VarSource},
 };
 
-use super::{Inspector, game_value::GameValue, project_functions::FunctionCall};
+use super::{Inspector, game_value::GameValue, project_functions::FunctionCall, values::Argument};
 
 impl Inspector<'_> {
     /// Analyze external function calls in database, checking parameters
     #[must_use]
     pub fn external_function_call(
         &mut self,
-        lhs: Option<&IndexSet<GameValue>>,
+        argument: Option<Argument>,
         rhs: &Expression,
     ) -> Option<IndexSet<GameValue>> {
         let Expression::Variable(ext_func, span) = rhs else {
             return None;
         };
+        let lhs = argument.map(|argument| argument.set);
         if ext_func.starts_with('_') {
             return None;
         }
@@ -36,7 +37,14 @@ impl Inspector<'_> {
             && !function.syntax().is_empty()
         {
             let (is_match, expected) = match_arguments(function, lhs);
-            if !is_match {
+            if is_match {
+                let syntaxes: Vec<_> = function
+                    .syntax()
+                    .iter()
+                    .filter(|syntax| GameValue::match_set_to_param(lhs, syntax.right()).0)
+                    .collect();
+                self.check_values(ext_func, function.since(), &syntaxes, None, argument, span);
+            } else {
                 self.error_insert(Issue::InvalidArgs {
                     command: ext_func.clone(),
                     span: span.clone(),

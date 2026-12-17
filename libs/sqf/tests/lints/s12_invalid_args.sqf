@@ -24,3 +24,15 @@ if ((primaryWeaponItems player) isNotEqualTo []) then {};
 params ["_unknown"];
 if (_unknown == "") then {};
 if (side player != west) then {};
+
+// contents of arrays
+player setPos [0, "1", 0];
+player setPos [0];
+player setVectorDirAndUp [[0, 1, 0], [0, 0, "1"]];
+"marker" setMarkerPosLocal ["1", 2];
+
+// fine
+player setPos [];
+player setVectorDirAndUp [[0, 1, 0], [0, 0, 1]];
+params ["_x1", "_y1"];
+"marker" setMarkerPosLocal [_x1, _y1];

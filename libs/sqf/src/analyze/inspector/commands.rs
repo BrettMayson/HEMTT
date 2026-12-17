@@ -653,11 +653,16 @@ impl Inspector<'_> {
         let Expression::Variable(var_name, _) = lhs else {
             return;
         };
-        // if var currently contains a specialized array
+        // if var currently contains a specialized array, or a position whose height may now be another kind
         if !self
             .var_retrieve(var_name, &lhs.full_span(), true)
             .iter()
-            .any(|(v, _)| matches!(v, GameValue::Array(Some(_), _)))
+            .any(|(v, _)| {
+                matches!(
+                    v,
+                    GameValue::Array(Some(_), _) | GameValue::Array(_, Some(_))
+                )
+            })
         {
             return;
         }
