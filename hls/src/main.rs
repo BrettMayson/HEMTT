@@ -226,7 +226,7 @@ impl LanguageServer for Backend {
             version: Some(document.version),
         });
         SourceSync::get()
-            .on_change(&document.uri, &document.text, document.version)
+            .on_change(&document.uri, &document.text)
             .await;
         // checked straight away, so its preprocessed output is ready for
         // hover and goto definition
@@ -243,9 +243,7 @@ impl LanguageServer for Backend {
         };
         FileCache::get().on_change(&document);
         if let Some(text) = FileCache::get().text(&document.uri) {
-            SourceSync::get()
-                .on_change(&document.uri, &text, params.text_document.version)
-                .await;
+            SourceSync::get().on_change(&document.uri, &text).await;
         }
         // check what's being typed once the typing pauses
         let url = document.uri;
