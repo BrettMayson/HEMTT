@@ -30,6 +30,7 @@ impl Processor {
     ///
     /// The stream is left after the closing parenthesis
     #[allow(
+        unknown_lints, // the clippy lint is not in stable yet
         clippy::new_instead_of_clear,
         reason = "`arg = Vec::new()` is correct (lint is trying to clear() a moved var) see https://github.com/rust-lang/rust-clippy/issues/17966"
     )]
