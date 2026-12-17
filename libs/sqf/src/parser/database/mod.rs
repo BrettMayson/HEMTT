@@ -12,8 +12,6 @@ use tracing::{error, trace, warn};
 
 use crate::Error;
 
-mod corrections;
-
 /// The list of commands that are valid nular command constants for the compiler.
 pub const NULAR_COMMANDS_CONSTANTS: &[&str] = &[
     // NOTE: `netobjnull` is not included because it's broken
@@ -55,8 +53,6 @@ pub struct Database {
     unary_commands: HashSet<String>,
     binary_commands: HashSet<String>,
     wiki: Wiki,
-    /// Lowercase names of the commands added by the project
-    custom_commands: HashSet<String>,
     /// Configuration for the inspector.
     inspector_config: Option<InspectorOptions>,
     /// Lowercase prefix of the project, with a trailing underscore
@@ -72,7 +68,6 @@ impl Database {
             unary_commands: HashSet::new(),
             binary_commands: HashSet::new(),
             wiki: load_wiki(force_pull),
-            custom_commands: HashSet::new(),
             inspector_config: None,
             project_prefix: None,
         }
@@ -114,7 +109,6 @@ impl Database {
             unary_commands,
             binary_commands,
             wiki,
-            custom_commands: HashSet::new(),
             inspector_config: None,
             project_prefix: None,
         }
@@ -151,9 +145,6 @@ impl Database {
                         "{entry} describes its arguments with `params`, which is no longer used. Use `left` and `right` instead, see https://hemtt.dev/configuration/custom-commands.html"
                     );
                 }
-                database
-                    .custom_commands
-                    .insert(command.name().to_lowercase());
                 for syntax in command.syntax() {
                     match syntax.call() {
                         Call::Nular => {
@@ -244,14 +235,6 @@ impl Database {
     }
 
     #[must_use]
-    /// Whether the command was added by the project
-    ///
-    /// [`Wiki::is_custom_command`] is also true for commands HEMTT corrected.
-    pub fn is_custom_command(&self, command: &str) -> bool {
-        self.custom_commands.contains(&command.to_lowercase())
-    }
-
-    #[must_use]
     pub fn command_version(&self, command: &str) -> Option<&Version> {
         self.wiki
             .commands()
@@ -336,10 +319,8 @@ fn is_in(list: &[&str], item: &str) -> bool {
     list.iter().any(|i| i.eq_ignore_ascii_case(item))
 }
 
-#[must_use]
-/// Loads the Arma 3 wiki, with HEMTT's corrections to its data
-pub fn load_wiki(force_pull: bool) -> Wiki {
-    let mut wiki = Wiki::load_git(force_pull).unwrap_or_else(|e| {
+fn load_wiki(force_pull: bool) -> Wiki {
+    Wiki::load_git(force_pull).unwrap_or_else(|e| {
         trace!(?e, "failed to load arma 3 wiki from git: {}", e);
         if force_pull {
             error!("Failed to update Arma 3 wiki from remote");
@@ -347,22 +328,7 @@ pub fn load_wiki(force_pull: bool) -> Wiki {
             warn!("Failed to load Arma 3 wiki from git, falling back to bundled version");
         }
         Wiki::load_dist()
-    });
-    let corrected = corrections::corrected_commands(&wiki);
-    let misnamed: Vec<String> = wiki
-        .commands()
-        .raw()
-        .keys()
-        .filter(|name| name.contains(' '))
-        .cloned()
-        .collect();
-    for name in misnamed {
-        wiki.remove_command(&name);
-    }
-    for command in corrected {
-        wiki.add_custom_command(command);
-    }
-    wiki
+    })
 }
 
 #[cfg(test)]
@@ -436,7 +402,7 @@ mod tests {
             .0;
         let database = with_custom_command(yaml).expect("valid");
         assert!(database.has_unary_command("bananize"));
-        assert!(database.is_custom_command("Bananize"));
+        assert!(database.wiki().is_custom_command("Bananize"));
         let command = database.wiki().commands().get("bananize").expect("exists");
         assert!(command.syntax()[0].right().is_some());
     }

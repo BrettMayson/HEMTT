@@ -72,7 +72,7 @@ pub fn command_markdown(command: &Command, database: &Database) -> String {
         format!(
             "## {}\n{}\n\n{}{}{}",
             command.name(),
-            if database.is_custom_command(command.name()) {
+            if database.wiki().is_custom_command(command.name()) {
                 "Custom Command".to_string()
             } else {
                 format!("[BI Wiki]({WIKI}{})", command.name().replace(' ', "_"))
@@ -548,7 +548,6 @@ mod tests {
             types.contains("[Number](https://community.bistudio.com/wiki/Number)"),
             "{types}"
         );
-        // renamed by the corrections, which doesn't make it a custom command
         let diag_log = hover("diag_log");
         assert!(diag_log.contains("wiki/diag_log"), "{diag_log}");
         assert!(!diag_log.contains("Custom Command"), "{diag_log}");

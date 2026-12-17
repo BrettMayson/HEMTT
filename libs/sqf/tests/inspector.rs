@@ -96,7 +96,7 @@ mod tests {
             "(group player) addWaypoint [player, 0];",
             "(group player) addWaypoint [getPosASL player, -1];",
             "player setVehiclePosition [player, [], 0, \"FLY\"];",
-            "player setVehiclePosition [getPosASL player, [], 0];",
+            "player setVehiclePosition [getPosATL player, [], 0];",
         ] {
             let found = issues(code);
             assert!(found.is_empty(), "{code}: {found:?}");
