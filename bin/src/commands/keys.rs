@@ -1,4 +1,4 @@
-use std::io::{Read, Write};
+use std::path::Path;
 
 use hemtt_signing::{BIPrivateKey, HEMTTPrivateKey, KDFParams};
 use rand::{Rng as _, distr::Alphanumeric};
@@ -59,17 +59,20 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
             );
 
             let output = format!("{authority}.hemttprivatekey");
-            if std::path::Path::new(&output).exists() {
+            if Path::new(&output).exists() {
                 error!("Output file {output} already exists. Aborting to prevent overwrite.");
                 std::process::exit(1);
             }
 
             warn!("Generating HEMTT private keys is for specific use cases only.");
             warn!("In nearly all cases, you should not use this command.");
-            dialoguer::Confirm::new()
+            if !dialoguer::Confirm::new()
                 .with_prompt("I fully understand the risks of using private keys")
-                .default(true)
-                .interact()?;
+                .default(false)
+                .interact()?
+            {
+                return Ok(Report::new());
+            }
 
             let git_hash = get_git_first_hash()?;
             println!("Project:   {}", ctx.config().name());
@@ -102,23 +105,8 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
             let mut output = fs_err::File::create(output)?;
             hemtt_private_key.write_encrypted(&mut output, &password, kdf_params)?;
 
-            // Add to .gitignore if not already present
-            let gitignore_path = std::path::Path::new(".gitignore");
-            let mut gitignore_contents = String::new();
-            if gitignore_path.exists() {
-                fs_err::File::open(gitignore_path)?.read_to_string(&mut gitignore_contents)?;
-            }
-            let gitignore_entry = "*.hemttprivatekey";
-            if !gitignore_contents
-                .lines()
-                .any(|line| line.trim() == gitignore_entry)
-            {
-                let mut gitignore_file = fs_err::OpenOptions::new()
-                    .append(true)
-                    .create(true)
-                    .open(gitignore_path)?;
-                gitignore_file.write_all(format!("\n{gitignore_entry}\n").as_bytes())?;
-                println!(".gitignore updated to exclude HEMTT private keys");
+            if ignore_private_keys(Path::new(".gitignore"))? {
+                println!(".gitignore updated to exclude private keys");
             }
 
             println!();
@@ -133,6 +121,35 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
     }
 
     Ok(Report::new())
+}
+
+/// Add any missing private key patterns to a `.gitignore`, creating it if needed
+///
+/// HEMTT refuses to build with a private key in the project unless all of them are ignored.
+///
+/// Returns whether the file was changed.
+fn ignore_private_keys(gitignore: &Path) -> Result<bool, Error> {
+    let mut contents = if gitignore.exists() {
+        fs_err::read_to_string(gitignore)?
+    } else {
+        String::new()
+    };
+    let missing: Vec<_> = ["*.hemttprivatekey", "*.biprivatekey"]
+        .into_iter()
+        .filter(|pattern| !contents.lines().any(|line| line.trim() == *pattern))
+        .collect();
+    if missing.is_empty() {
+        return Ok(false);
+    }
+    if !contents.is_empty() && !contents.ends_with('\n') {
+        contents.push('\n');
+    }
+    for pattern in missing {
+        contents.push_str(pattern);
+        contents.push('\n');
+    }
+    fs_err::write(gitignore, contents)?;
+    Ok(true)
 }
 
 fn generate_password() -> String {
@@ -182,4 +199,43 @@ fn generate_password() -> String {
         println!("Passwords do not match. Please try again.");
     }
     password
+}
+
+#[cfg(test)]
+mod tests {
+    use hemtt_test::directory::TemporaryDirectory;
+
+    use super::ignore_private_keys;
+
+    #[test]
+    fn missing_private_key_patterns_are_ignored() {
+        let directory = TemporaryDirectory::new();
+        let gitignore = directory.join(".gitignore");
+        for (before, after) in [
+            (None, "*.hemttprivatekey\n*.biprivatekey\n"),
+            (Some("*.pbo"), "*.pbo\n*.hemttprivatekey\n*.biprivatekey\n"),
+            (
+                Some("*.hemttprivatekey\n"),
+                "*.hemttprivatekey\n*.biprivatekey\n",
+            ),
+            (
+                Some("*.biprivatekey\n*.pbo\n"),
+                "*.biprivatekey\n*.pbo\n*.hemttprivatekey\n",
+            ),
+        ] {
+            if let Some(before) = before {
+                fs_err::write(&gitignore, before).expect("existing .gitignore");
+            }
+            assert!(ignore_private_keys(&gitignore).expect("updated"));
+            assert_eq!(
+                fs_err::read_to_string(&gitignore).expect("readable"),
+                after,
+                "before: {before:?}"
+            );
+            assert!(
+                !ignore_private_keys(&gitignore).expect("unchanged"),
+                "nothing is added twice"
+            );
+        }
+    }
 }
