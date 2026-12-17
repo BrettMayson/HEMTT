@@ -21,6 +21,15 @@ type Event<'a> = (EventHandlerNamespace, &'a ParsedEventHandler);
 /// The kinds of events the string at `index` can name, when it is where a
 /// command such as `addEventHandler` takes the event.
 fn namespaces(source: &str, tokens: &[Token], index: usize) -> Option<Vec<EventHandlerNamespace>> {
+    command(source, tokens, index).map(|(namespaces, _)| namespaces)
+}
+
+/// [`namespaces`], with the command.
+fn command<'a>(
+    source: &'a str,
+    tokens: &[Token],
+    index: usize,
+) -> Option<(Vec<EventHandlerNamespace>, &'a str)> {
     let before = |n: usize| index.checked_sub(n).and_then(|i| tokens.get(i));
     let command = |token: &Token| (token.kind == Kind::Word).then(|| token.text(source));
     let is_user_action = |name: &&str| name.to_lowercase().ends_with("useractioneventhandler");
@@ -34,7 +43,13 @@ fn namespaces(source: &str, tokens: &[Token], index: usize) -> Option<Vec<EventH
         )
     };
     let namespaces = EventHandlerNamespace::by_command(name);
-    (bracket.is_punct('[') && !namespaces.is_empty()).then_some(namespaces)
+    (bracket.is_punct('[') && !namespaces.is_empty()).then_some((namespaces, name))
+}
+
+/// If a command adds the code given after the event. `removeEventHandler`
+/// takes an index there, and `setMusicEventHandler` a string.
+fn adds_code(command: &str) -> bool {
+    command.to_lowercase().contains("add")
 }
 
 /// A string without its quotes, also when it isn't closed yet.
@@ -82,7 +97,9 @@ pub fn hover(database: &Database, source: &str, tokens: &[Token], index: usize) 
     })
 }
 
-/// The events that can be named in the string at `index`, which the cursor is in.
+/// The events that can be named in the string at `index`, which the cursor
+/// is in. Picking one in a call that isn't written yet writes the rest of it:
+/// the code, with `params` for what the event passes.
 pub fn name_completions(
     database: &Database,
     source: &str,
@@ -90,30 +107,69 @@ pub fn name_completions(
     index: usize,
 ) -> Option<Vec<CompletionItem>> {
     let token = tokens.get(index).filter(|t| t.kind == Kind::String)?;
-    let namespaces = namespaces(source, tokens, index)?;
+    let (namespaces, command) = command(source, tokens, index)?;
     // a string that isn't closed yet runs on into the code after it
     let name = unquoted(token.text(source))
         .split(|c| !text::is_word_char(c))
         .next()
         .unwrap_or_default();
     let start = token.span.start + 1;
-    let range = text::range_at(source, &(start..start + name.len()));
+    let quote = token.text(source).chars().next().unwrap_or('"');
+    let call = adds_code(command)
+        .then(|| unwritten_end(source, start + name.len(), quote))
+        .flatten();
+    let end = call.unwrap_or(start + name.len());
+    let range = text::range_at(source, &(start..end));
     let mut items: Vec<CompletionItem> = all(database, &namespaces)
         .into_iter()
-        .map(|(ns, event)| CompletionItem {
-            label: event.id().to_string(),
-            kind: Some(CompletionItemKind::EVENT),
-            detail: Some(format!("{} event", namespace_label(ns))),
-            documentation: Some(documentation(event_markdown((ns, event)))),
-            text_edit: Some(CompletionTextEdit::Edit(TextEdit {
-                range,
-                new_text: event.id().to_string(),
-            })),
-            ..Default::default()
+        .map(|(ns, event)| {
+            let (new_text, format) = call.map_or_else(
+                || (event.id().to_string(), InsertTextFormat::PLAIN_TEXT),
+                |_| (handler(event, quote), InsertTextFormat::SNIPPET),
+            );
+            CompletionItem {
+                label: event.id().to_string(),
+                kind: Some(CompletionItemKind::EVENT),
+                detail: Some(format!("{} event", namespace_label(ns))),
+                documentation: Some(documentation(event_markdown((ns, event)))),
+                text_edit: Some(CompletionTextEdit::Edit(TextEdit { range, new_text })),
+                insert_text_format: Some(format),
+                ..Default::default()
+            }
         })
         .collect();
     items.sort_by(|a, b| a.label.cmp(&b.label));
     Some(items)
+}
+
+/// Where the call ends when nothing of it is written after the event's name,
+/// which ends at `name_end`: the rest of the line is at most what an editor
+/// closes by itself, `"]`, and a `;`. `None` if there is more.
+fn unwritten_end(source: &str, name_end: usize, quote: char) -> Option<usize> {
+    let rest = source.get(name_end..)?;
+    let line = rest.split('\n').next().unwrap_or_default();
+    let written = line.trim_end();
+    let closing = written.strip_prefix(quote).unwrap_or(written).trim_start();
+    let closing = closing.strip_prefix(']').unwrap_or(closing).trim_start();
+    let closing = closing.strip_prefix(';').unwrap_or(closing);
+    closing.is_empty().then_some(name_end + written.len())
+}
+
+/// The rest of a call that adds a handler for `event`, as a snippet that
+/// starts with the event's name.
+fn handler(event: &ParsedEventHandler, quote: char) -> String {
+    let params = variables(event).map_or_default(|names| format!("\tparams [{names}];\n"));
+    format!(
+        "{}{quote}, {{\n{params}\t$0\n}}];",
+        snippet_text(event.id())
+    )
+}
+
+/// Text that a snippet inserts as it is.
+fn snippet_text(text: &str) -> String {
+    text.replace('\\', "\\\\")
+        .replace('$', "\\$")
+        .replace('}', "\\}")
 }
 
 /// `params` with everything the event passes, when the end of `tokens` is
@@ -254,6 +310,8 @@ fn event_markdown((namespace, event): Event) -> String {
 mod tests {
     use hemtt_sqf::parser::database::Database;
 
+    use tower_lsp::lsp_types::{CompletionItem, CompletionTextEdit};
+
     use super::{hover, name_completions, params_completions};
     use crate::lexer::{Language, Token, lex};
 
@@ -261,10 +319,38 @@ mod tests {
         lex(source, Language::Sqf)
     }
 
-    fn names(source: &str) -> Option<Vec<String>> {
+    fn completions(source: &str, cursor: usize) -> Option<Vec<CompletionItem>> {
         let tokens = tokens(source);
-        name_completions(&Database::a3(false), source, &tokens, tokens.len() - 1)
-            .map(|items| items.into_iter().map(|i| i.label).collect())
+        let index = tokens
+            .iter()
+            .position(|t| t.span.start < cursor && cursor <= t.span.end)
+            .expect("in a token");
+        name_completions(&Database::a3(false), source, &tokens, index)
+    }
+
+    fn names(source: &str) -> Option<Vec<String>> {
+        completions(source, source.len()).map(|items| items.into_iter().map(|i| i.label).collect())
+    }
+
+    /// The text of the completion of `event` with the cursor at `|`, and
+    /// what the line is then.
+    fn picked(line: &str, event: &str) -> String {
+        let cursor = line.find('|').expect("a cursor");
+        let source = line.replace('|', "");
+        let item = completions(&source, cursor)
+            .expect("in an event")
+            .into_iter()
+            .find(|item| item.label == event)
+            .expect("the event");
+        let Some(CompletionTextEdit::Edit(edit)) = item.text_edit else {
+            panic!("an edit");
+        };
+        assert_eq!(edit.range.start.line, edit.range.end.line);
+        let (start, end) = (
+            edit.range.start.character as usize,
+            edit.range.end.character as usize,
+        );
+        format!("{}{}{}", &source[..start], edit.new_text, &source[end..])
     }
 
     #[test]
@@ -282,6 +368,44 @@ mod tests {
         assert_eq!(names("addUserActionEventHandler [\""), None);
         assert_eq!(names("player addEventHandler [\"Killed\", \""), None);
         assert_eq!(names("player setVariable [\""), None);
+    }
+
+    #[test]
+    fn writes_the_rest_of_the_call() {
+        let engine = "player addEventHandler [\"Engine\", {\n\tparams [\"_vehicle\", \"_engineState\"];\n\t$0\n}];";
+        assert_eq!(picked("player addEventHandler [\"En|", "Engine"), engine);
+        // what editors close by themselves
+        assert_eq!(picked("player addEventHandler [\"En|\"]", "Engine"), engine);
+        assert_eq!(
+            picked("player addEventHandler [\"|\"];  ", "Engine"),
+            format!("{engine}  ")
+        );
+        assert_eq!(
+            picked("player addEventHandler ['|']", "Engine"),
+            engine.replace("[\"Engine\"", "['Engine'")
+        );
+        // events that pass nothing, or an array of hits
+        assert_eq!(
+            picked("addMissionEventHandler [\"Loaded|", "Loaded"),
+            "addMissionEventHandler [\"Loaded\", {\n\tparams [\"_saveType\"];\n\t$0\n}];"
+        );
+        assert_eq!(
+            picked("player addEventHandler [\"HitPa|", "HitPart"),
+            "player addEventHandler [\"HitPart\", {\n\t$0\n}];"
+        );
+        // only the name, once there is more of the call or it takes no code
+        assert_eq!(
+            picked("player addEventHandler [\"Kil|\", { hint 'x' }];", "Killed"),
+            "player addEventHandler [\"Killed\", { hint 'x' }];"
+        );
+        assert_eq!(
+            picked("player addEventHandler [\"Kil|\", FUNC(killed)];", "Killed"),
+            "player addEventHandler [\"Killed\", FUNC(killed)];"
+        );
+        assert_eq!(
+            picked("player removeEventHandler [\"Kil|", "Killed"),
+            "player removeEventHandler [\"Killed"
+        );
     }
 
     #[test]
