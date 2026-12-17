@@ -3,7 +3,7 @@ use tower_lsp::lsp_types::{
     ParameterInformation, ParameterLabel, SignatureHelp, SignatureHelpParams, SignatureInformation,
 };
 
-use crate::{files::FileCache, workspace::EditorWorkspaces};
+use crate::{files::FileCache, text, workspace::EditorWorkspaces};
 
 use super::SqfAnalyzer;
 
@@ -23,10 +23,8 @@ impl SqfAnalyzer {
         let workspace = EditorWorkspaces::get().guess_workspace_retry(url).await?;
         let database = self.get_database(&workspace).ok()?;
         let text = FileCache::get().text(url)?;
-        let position = params.text_document_position_params.position;
-        let line = text.lines().nth(position.line as usize)?;
-        let line: String = line.chars().take(position.character as usize).collect();
-        let word = nearest_command_word(&line)?;
+        let offset = text::offset_at(&text, params.text_document_position_params.position);
+        let word = nearest_command_word(text::line_before(&text, offset))?;
         let command = database.wiki().commands().get(word)?;
         if command.syntax().is_empty() {
             return None;

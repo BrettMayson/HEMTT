@@ -1,8 +1,10 @@
-use std::sync::{Arc, LazyLock};
+use std::{
+    collections::HashMap,
+    sync::{Arc, LazyLock},
+};
 
 use dashmap::DashMap;
-use hemtt_workspace::addons::DefinedFunctions;
-use tower_lsp::Client;
+use hemtt_workspace::{WorkspacePath, addons::DefinedFunctions};
 use url::Url;
 
 use crate::workspace::EditorWorkspace;
@@ -11,7 +13,10 @@ mod lints;
 
 #[derive(Clone)]
 pub struct ConfigAnalyzer {
-    pub(crate) functions_defined: Arc<DashMap<String, DefinedFunctions>>,
+    /// `addon -> checked root -> functions it defines`. An addon can have
+    /// several rapified files, each recorded separately so one doesn't
+    /// replace another's.
+    pub(crate) functions_defined: Arc<DashMap<String, HashMap<WorkspacePath, DefinedFunctions>>>,
 }
 
 impl ConfigAnalyzer {
@@ -23,15 +28,12 @@ impl ConfigAnalyzer {
     }
 
     #[allow(clippy::unused_self)]
-    pub fn workspace_added(&self, workspace: &EditorWorkspace, client: Client) {
-        lints::workspace_added(workspace, client);
+    pub fn workspace_added(&self, workspace: &EditorWorkspace) {
+        lints::workspace_added(workspace);
     }
 
-    pub async fn on_open(&self, url: Url, client: Client) {
-        lints::process(url, client).await;
-    }
-
-    pub async fn on_save(&self, url: Url, client: Client) {
-        lints::process(url, client).await;
+    #[allow(clippy::unused_self)]
+    pub async fn on_save(&self, url: Url) {
+        lints::process(url).await;
     }
 }

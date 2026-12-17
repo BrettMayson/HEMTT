@@ -2,98 +2,90 @@ use std::fmt::Write;
 
 use arma3_wiki::model::{Command, Locality, Since, Syntax};
 use hemtt_sqf::parser::database::Database;
-use hemtt_workspace::reporting::Symbol;
 use regex::Regex;
-use tower_lsp::lsp_types::{Hover, HoverContents, MarkedString, Position};
-use tracing::warn;
+use tower_lsp::lsp_types::{Hover, HoverContents, MarkupContent, MarkupKind, Position};
 use url::Url;
 
-use crate::workspace::EditorWorkspaces;
+use crate::{
+    files::FileCache,
+    functions,
+    lexer::{self, Kind, Language},
+    text,
+    workspace::EditorWorkspaces,
+};
 
 use super::SqfAnalyzer;
 
 pub const WIKI: &str = "https://community.bistudio.com/wiki/";
 
 impl SqfAnalyzer {
-    pub async fn hover(&self, url: Url, position: Position) -> Option<Hover> {
-        if !std::path::Path::new(url.path())
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("sqf"))
-        {
+    /// Documentation for the command or function under the cursor.
+    pub async fn hover(&self, url: &Url, position: Position) -> Option<Hover> {
+        if Language::from_url(url)? != Language::Sqf {
             return None;
         }
-        let Some(workspace) = EditorWorkspaces::get().guess_workspace_retry(&url).await else {
-            warn!("Failed to find workspace for {:?}", url);
-            return None;
-        };
+        let text = FileCache::get().text(url)?;
+        let offset = text::offset_at(&text, position);
+        let token = lexer::lex(&text, Language::Sqf)
+            .into_iter()
+            .find(|t| t.span.start <= offset && offset <= t.span.end && t.kind == Kind::Word)?;
+        let workspace = EditorWorkspaces::get().guess_workspace_retry(url).await?;
+        if let Ok(source) = workspace.join_url(url)
+            && let Some((path, range)) = functions::at(&workspace, &source, &text, offset)
+        {
+            let mut value = format!("**{}**", path.filename().trim_end_matches(".sqf"));
+            if let Some(header) = functions::header(&workspace, &path) {
+                write!(value, "\n\n```text\n{header}\n```").expect("writing to a string");
+            }
+            return Some(markdown_hover(value, Some(text::range_at(&text, &range))));
+        }
         let database = self.get_database(&workspace).ok()?;
-        let Some(tokens) = self.tokens.get(&url) else {
-            warn!("No tokens found for {:?}", url);
-            return None;
-        };
-        #[allow(clippy::int_plus_one)]
-        let token = tokens.iter().find(|token| {
-            let start = token.position().start();
-            let end = token.position().end();
-            (u32::try_from(start.line()).expect("Failed to convert start line")
-                == position.line + 1)
-                && (u32::try_from(end.line()).expect("Failed to convert end line")
-                    == position.line + 1)
-                && (u32::try_from(start.column()).expect("Failed to convert start column")
-                    <= position.character)
-                && (u32::try_from(end.column()).expect("Failed to convert end column")
-                    >= position.character)
-        })?;
-        let Symbol::Word(word) = token.symbol() else {
-            return None;
-        };
-        database.wiki().commands().get(word)?;
-        Some(hover(word, &database))
+        let word = token.text(&text);
+        let command = database.wiki().commands().get(word)?;
+        Some(markdown_hover(
+            command_markdown(command, &database),
+            Some(text::range_at(&text, &token.span)),
+        ))
     }
 }
 
-fn hover(command: &str, database: &Database) -> Hover {
-    database.wiki().commands().get(command).map_or_else(
-        || Hover {
-            contents: HoverContents::Scalar(MarkedString::String("No documentation found".into())),
-            range: None,
-        },
-        |command| Hover {
-            contents: HoverContents::Array({
-                let mut contents = Vec::new();
-                contents.push(MarkedString::String(format!(
-                    "## {}\n{}\n\n{}{}{}",
-                    command.name(),
-                    if database.wiki().is_custom_command(command.name()) {
-                        "Custom Command".to_string()
-                    } else {
-                        format!("[BI Wiki]({WIKI}{})", command.name().replace(' ', "_"))
-                    },
-                    markdown_since(command.since()),
-                    markdown_locality(*command.argument_loc(), "Argument"),
-                    markdown_locality(*command.effect_loc(), "Effect"),
-                )));
-                contents.push(MarkedString::String(markdown(
-                    command.name(),
-                    command.description(),
-                )));
-                for syntax in command.syntax() {
-                    contents.push(MarkedString::String(format!(
-                        "### Syntax\n{}",
-                        markdown_syntax(command, syntax)
-                    )));
-                }
-                for example in command.examples() {
-                    contents.push(MarkedString::String(format!(
-                        "### Example\n{}",
-                        markdown(command.name(), example),
-                    )));
-                }
-                contents
-            }),
-            range: None,
-        },
-    )
+const fn markdown_hover(value: String, range: Option<tower_lsp::lsp_types::Range>) -> Hover {
+    Hover {
+        contents: HoverContents::Markup(MarkupContent {
+            kind: MarkupKind::Markdown,
+            value,
+        }),
+        range,
+    }
+}
+
+/// A command's wiki page, as markdown.
+pub fn command_markdown(command: &Command, database: &Database) -> String {
+    let mut sections = vec![
+        format!(
+            "## {}\n{}\n\n{}{}{}",
+            command.name(),
+            if database.wiki().is_custom_command(command.name()) {
+                "Custom Command".to_string()
+            } else {
+                format!("[BI Wiki]({WIKI}{})", command.name().replace(' ', "_"))
+            },
+            markdown_since(command.since()),
+            markdown_locality(*command.argument_loc(), "Argument"),
+            markdown_locality(*command.effect_loc(), "Effect"),
+        ),
+        markdown(command.name(), command.description()),
+    ];
+    for syntax in command.syntax() {
+        sections.push(format!("### Syntax\n{}", markdown_syntax(command, syntax)));
+    }
+    for example in command.examples() {
+        sections.push(format!(
+            "### Example\n{}",
+            markdown(command.name(), example),
+        ));
+    }
+    sections.join("\n\n---\n\n")
 }
 
 fn markdown(name: &str, s: &str) -> String {
@@ -121,7 +113,7 @@ fn markdown_links(name: &str, source: &str) -> String {
         }
         string = string.replace(
             &format!("[[{link}]]"),
-            &format!("[{link}](https://community.bistudio.com/wiki/{link})"),
+            &format!("[{link}]({WIKI}{})", link.replace(' ', "_")),
         );
     }
 
@@ -141,7 +133,7 @@ fn markdown_links(name: &str, source: &str) -> String {
                     link.replace(' ', "_"),
                 )
             } else {
-                format!("[{link}](https://community.bistudio.com/wiki/{link})")
+                format!("[{link}]({WIKI}{})", link.replace(' ', "_"))
             },
         );
     }
@@ -337,6 +329,15 @@ mod tests {
             "See [Example 5](https://community.bistudio.com/wiki/setVariable#Example_5)"
         );
         println!("{:?}", super::markdown_links("setVariable", SOURCE));
+    }
+
+    /// A link to a page with a space in its name must not break the URL.
+    #[test]
+    fn markdown_links_with_spaces() {
+        assert_eq!(
+            super::markdown_links("x", "[[Magic Variables]]"),
+            "[Magic Variables](https://community.bistudio.com/wiki/Magic_Variables)"
+        );
     }
 
     #[test]
