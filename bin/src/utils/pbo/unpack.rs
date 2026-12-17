@@ -103,7 +103,7 @@ pub fn execute(args: &PboUnpackArgs) -> Result<(), Error> {
                 let derap = match file_name.as_ref() {
                     "stringtable.bin" => {
                         let mut writer = String::new();
-                        if let Err(e) = hemtt_stringtable::derapify(
+                        hemtt_stringtable::derapify(
                             pbo_path
                                 .file_stem()
                                 .expect("must have stem")
@@ -111,12 +111,9 @@ pub fn execute(args: &PboUnpackArgs) -> Result<(), Error> {
                                 .to_string(),
                             &mut cursor,
                         )
-                        .expect("derap stringtable")
+                        .map_err(Error::Stringtable)?
                         .to_writer(&mut writer, true)
-                        {
-                            error!("failed to write project to stringtable: {}", e);
-                            todo!("handle error properly");
-                        }
+                        .map_err(|e| Error::Stringtable(e.to_string()))?;
                         writer.as_bytes().to_vec()
                     }
                     _ => hemtt_config::Config::derapify(&mut cursor)?

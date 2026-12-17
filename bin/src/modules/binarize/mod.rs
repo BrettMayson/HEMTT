@@ -21,6 +21,7 @@ use self::error::{
 use self::error::{
     bbe4_missing_textures::MissingTextures, bbe6_missing_pdrive::MissingPDrive,
     bbe8_invalid_material_texture_path::InvalidMaterialTexturePath, bbe9_invalid_p3d::InvalidP3D,
+    bbe10_binarize_crashed::BinarizeCrashed,
 };
 use super::Module;
 use crate::{
@@ -360,13 +361,9 @@ impl Module for Binarize {
                 ])
                 .current_dir(ctx.tmp());
                 trace!("{:?}", cmd);
-                let output = cmd.output().expect("should be able to run binarize");
-                assert!(
-                    output.status.success(),
-                    "binarize failed with code {:?} while on target {:?}",
-                    output.status.code().unwrap_or(-1),
-                    target.entry
-                );
+                if let Err(code) = run_binarize(&mut cmd, &target.entry) {
+                    return Some(BinarizeCrashed::code(target.entry.clone(), code));
+                }
                 progress.inc(1);
                 if PathBuf::from(&target.output).join(&target.entry).exists() {
                     None
@@ -456,6 +453,24 @@ impl Module for Binarize {
         );
         Ok(report)
     }
+}
+
+/// Run binarize, returning its exit code if it fails
+///
+/// Binarize sometimes crashes on files that it can binarize, so it gets a second chance.
+fn run_binarize(cmd: &mut Command, entry: &str) -> Result<(), i32> {
+    let mut run = || {
+        let output = cmd.output().expect("should be able to run binarize");
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(output.status.code().unwrap_or(-1))
+        }
+    };
+    run().or_else(|code| {
+        warn!("binarize crashed with code {code} on {entry}, trying again");
+        run()
+    })
 }
 
 fn up_to_date(artifact: &Artifact, search_cache: &SearchCache) -> bool {
@@ -839,5 +854,32 @@ mod tests {
             read_p3d(&workspace.join("valid.p3d").expect("join")).expect("valid");
         assert_eq!(&signature, b"MLOD");
         assert!(model.is_some_and(|p3d| !p3d.lods.is_empty()));
+    }
+}
+
+#[cfg(all(test, unix))]
+mod run_tests {
+    use std::process::Command;
+
+    use super::run_binarize;
+
+    fn shell(script: &str) -> Command {
+        let mut command = Command::new("sh");
+        command.args(["-c", script]);
+        command
+    }
+
+    #[test]
+    fn binarize_that_crashes_once_is_tried_again() {
+        let directory = hemtt_test::directory::TemporaryDirectory::new();
+        let mut command = shell("test -f ran || { touch ran; exit 1; }");
+        command.current_dir(&*directory);
+        assert_eq!(run_binarize(&mut command, "model.p3d"), Ok(()));
+        assert!(directory.join("ran").exists());
+    }
+
+    #[test]
+    fn binarize_that_keeps_crashing_returns_the_code() {
+        assert_eq!(run_binarize(&mut shell("exit 3"), "model.p3d"), Err(3));
     }
 }

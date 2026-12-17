@@ -1,16 +1,21 @@
+use clap::builder::PossibleValue;
+
 pub struct Licenses;
 
 impl Licenses {
     /// The names that can be used with [`Licenses::get_by_name`]
-    pub const NAMES: [&str; 7] = [
-        "apl-sa",
-        "apl",
-        "apl-nd",
-        "apache",
-        "gpl",
-        "mit",
-        "unlicense",
-    ];
+    pub fn names() -> impl Iterator<Item = PossibleValue> {
+        [
+            PossibleValue::new("apl-sa"),
+            PossibleValue::new("apl"),
+            PossibleValue::new("apl-nd"),
+            PossibleValue::new("apache").aliases(["apache-2.0", "apache2"]),
+            PossibleValue::new("gpl").aliases(["gpl-3.0", "gpl3"]),
+            PossibleValue::new("mit"),
+            PossibleValue::new("unlicense"),
+        ]
+        .into_iter()
+    }
 
     #[must_use]
     /// Has the user select a license
