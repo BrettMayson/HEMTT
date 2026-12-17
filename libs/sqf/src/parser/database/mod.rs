@@ -4,8 +4,9 @@ use std::collections::HashSet;
 
 use arma3_wiki::{
     Wiki,
-    model::{Call, Version},
+    model::{Call, Function, Version},
 };
+use hemtt_common::config::InspectorOptions;
 use hemtt_workspace::WorkspacePath;
 use tracing::{error, trace, warn};
 
@@ -52,6 +53,10 @@ pub struct Database {
     unary_commands: HashSet<String>,
     binary_commands: HashSet<String>,
     wiki: Wiki,
+    /// Configuration for the inspector.
+    inspector_config: Option<InspectorOptions>,
+    /// Lowercase prefix of the project, with a trailing underscore
+    project_prefix: Option<String>,
 }
 
 impl Database {
@@ -63,6 +68,8 @@ impl Database {
             unary_commands: HashSet::new(),
             binary_commands: HashSet::new(),
             wiki: load_wiki(force_pull),
+            inspector_config: None,
+            project_prefix: None,
         }
     }
 
@@ -102,6 +109,8 @@ impl Database {
             unary_commands,
             binary_commands,
             wiki,
+            inspector_config: None,
+            project_prefix: None,
         }
     }
 
@@ -129,7 +138,13 @@ impl Database {
                 let command = database
                     .wiki
                     .add_custom_command_parse(&content)
-                    .map_err(Error::CustomCommandError)?;
+                    .map_err(|e| Error::CustomCommandError(format!("{entry}: {e}")))?;
+                // ignored by the parser, the command would accept anything
+                if content.lines().any(|line| line.trim() == "params:") {
+                    warn!(
+                        "{entry} describes its arguments with `params`, which is no longer used. Use `left` and `right` instead, see https://hemtt.dev/configuration/custom-commands.html"
+                    );
+                }
                 for syntax in command.syntax() {
                     match syntax.call() {
                         Call::Nular => {
@@ -150,6 +165,10 @@ impl Database {
                     }
                 }
             }
+        }
+        if let Some(project) = workspace.workspace().project() {
+            database.project_prefix = Some(format!("{}_", project.prefix().to_lowercase()));
+            database.inspector_config = Some(project.inspector().clone());
         }
         Ok(database)
     }
@@ -221,6 +240,62 @@ impl Database {
             .commands()
             .get(command)
             .and_then(|c| c.since().arma_3())
+    }
+
+    #[must_use]
+    /// A function documented by the wiki, if the project wants calls to it checked.
+    ///
+    /// Never one of the project's own functions, the wiki describes a released
+    /// version that may not match. Their headers are used instead.
+    pub fn checked_function(&self, name: &str) -> Option<&Function> {
+        let name = name.to_lowercase();
+        (self.wants_calls_checked(&name) && !self.is_own_function(&name))
+            .then(|| self.wiki.functions().get(&name))
+            .flatten()
+    }
+
+    #[must_use]
+    /// If calls to the project's own functions can be checked, using their headers
+    pub fn checks_project_functions(&self) -> bool {
+        self.inspector_config.as_ref().is_some_and(|config| {
+            !config.check_function_calls().is_empty() && !config.header_regex().is_empty()
+        })
+    }
+
+    #[must_use]
+    /// If the project wants calls to a function checked, and it could be one of its own
+    pub fn may_be_checked_in_project(&self, name: &str) -> bool {
+        let name = name.to_lowercase();
+        self.checks_project_functions()
+            && self.wants_calls_checked(&name)
+            && name.contains("_fnc_")
+            // `CfgFunctions` can use any tag, not only the project's prefix
+            && (self.is_own_function(&name) || self.wiki.functions().get(&name).is_none())
+    }
+
+    fn wants_calls_checked(&self, name_lower: &str) -> bool {
+        self.inspector_config.as_ref().is_some_and(|config| {
+            config
+                .check_function_calls()
+                .iter()
+                .any(|prefix| prefix == "*" || name_lower.starts_with(&prefix.to_lowercase()))
+        })
+    }
+
+    fn is_own_function(&self, name_lower: &str) -> bool {
+        self.project_prefix
+            .as_ref()
+            .is_some_and(|prefix| name_lower.starts_with(prefix))
+    }
+
+    #[must_use]
+    pub const fn inspector_config(&self) -> Option<&InspectorOptions> {
+        self.inspector_config.as_ref()
+    }
+    #[must_use]
+    pub fn with_inspector_config(mut self, inspector_config: Option<InspectorOptions>) -> Self {
+        self.inspector_config = inspector_config;
+        self
     }
 }
 
@@ -312,5 +387,109 @@ mod tests {
             panic!("expected an error for a command file that is not valid utf-8");
         };
         assert!(matches!(error, Error::CustomCommandIo(_)), "{error:?}");
+    }
+
+    fn with_custom_command(command: &str) -> Result<Database, Error> {
+        let workspace = Workspace::builder()
+            .memory()
+            .finish(None, false, &hemtt_common::config::PDriveOption::Disallow)
+            .expect("workspace");
+        for folder in ["/.hemtt", "/.hemtt/commands"] {
+            workspace
+                .join(folder)
+                .expect("join")
+                .create_dir()
+                .expect("mkdir");
+        }
+        workspace
+            .join("/.hemtt/commands/bananize.yml")
+            .expect("join")
+            .create_file()
+            .expect("create")
+            .write_all(command.as_bytes())
+            .expect("write");
+        Database::a3_with_workspace(&workspace, false)
+    }
+
+    /// The example in the book
+    #[test]
+    fn custom_command() {
+        let book =
+            include_str!("../../../../../book/configuration/custom-commands.md").replace('\r', ""); // checked out with CRLF on Windows
+        let yaml = book
+            .split_once("bananize.yaml\n")
+            .and_then(|(_, rest)| rest.split_once("```"))
+            .expect("has an example")
+            .0;
+        let database = with_custom_command(yaml).expect("valid");
+        assert!(database.has_unary_command("bananize"));
+        assert!(database.wiki().is_custom_command("Bananize"));
+        let command = database.wiki().commands().get("bananize").expect("exists");
+        assert!(command.syntax()[0].right().is_some());
+    }
+
+    /// `params` was replaced by `left` and `right`, the command still has to work
+    #[test]
+    fn custom_command_in_the_old_format() {
+        let database = with_custom_command(
+            r"name: bananize
+description: Bananize the player
+syntax:
+- call: !Unary unit
+  ret:
+    - Boolean
+    - The success of the bananization
+  params:
+  - name: unit
+    description: The unit to bananize
+    type: Unknown
+argument_loc: Global
+effect_loc: Global
+examples: []
+",
+        )
+        .expect("valid");
+        assert!(database.has_unary_command("bananize"));
+        let command = database.wiki().commands().get("bananize").expect("exists");
+        assert!(command.syntax()[0].right().is_none());
+    }
+
+    #[test]
+    fn invalid_custom_command_names_the_file() {
+        let Err(error) = with_custom_command("name: bananize\nsyntax: 1\n") else {
+            panic!("expected an error");
+        };
+        assert!(error.to_string().contains("bananize.yml"), "{error}");
+    }
+
+    #[test]
+    fn checked_functions() {
+        let database = |prefixes: &[&str]| {
+            let mut database = Database::a3(false).with_inspector_config(Some(
+                hemtt_common::config::InspectorOptions::default()
+                    .with_check_function_calls(prefixes.iter().map(ToString::to_string).collect())
+                    .with_header_regex("ace".to_string()),
+            ));
+            database.project_prefix = Some("ace_".to_string());
+            database
+        };
+        let cba = "CBA_fnc_localEvent";
+        let own = "ace_common_fnc_addActionEventHandler";
+        let off = database(&[]);
+        assert!(off.checked_function(cba).is_none());
+        assert!(!off.may_be_checked_in_project(own));
+        // the project's own functions may differ from the released version,
+        // so only their headers are used
+        let all = database(&["*"]);
+        assert!(all.checked_function(cba).is_some());
+        assert!(!all.may_be_checked_in_project(cba));
+        assert!(all.checked_function(own).is_none());
+        assert!(all.may_be_checked_in_project(own));
+        assert!(all.may_be_checked_in_project("other_tag_fnc_thing"));
+        let only_own = database(&["ace_"]);
+        assert!(only_own.checked_function(cba).is_none());
+        assert!(only_own.checked_function(own).is_none());
+        assert!(only_own.may_be_checked_in_project(own));
+        assert!(!only_own.may_be_checked_in_project("other_tag_fnc_thing"));
     }
 }

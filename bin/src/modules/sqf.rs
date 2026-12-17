@@ -2,7 +2,9 @@ use std::{io::Write, sync::Arc};
 
 use hemtt_common::version::Version;
 use hemtt_sqf::{
-    analyze::{create_lint_manager, lint_all, lint_check},
+    analyze::{
+        create_lint_manager, inspector::project_functions::ProjectFunctions, lint_all, lint_check,
+    },
     parser::database::Database,
 };
 use hemtt_workspace::reporting::{Code, CodesExt, Diagnostic, Severity};
@@ -98,7 +100,7 @@ impl Module for SQFCompiler {
                     Err(e) => {
                         if let hemtt_preprocessor::Error::Code(code) = e {
                             report.push(code);
-                            return Ok(report);
+                            return Ok((report, ProjectFunctions::default()));
                         }
                         return Err(e.into());
                     }
@@ -111,7 +113,9 @@ impl Module for SQFCompiler {
                     database.clone(),
                     Some(manager.clone()),
                 );
-                if let Some(sqf_report) = checked.report {
+                let mut functions = ProjectFunctions::default();
+                if let Some(mut sqf_report) = checked.report {
+                    functions = sqf_report.take_project_functions();
                     sqf_report.push_to_addon(addon);
                 }
                 if let Some(sqf) = checked.statements
@@ -170,11 +174,13 @@ impl Module for SQFCompiler {
                 for code in checked.codes {
                     report.push(code);
                 }
-                Ok(report)
+                Ok((report, functions))
             })
-            .collect::<Result<Vec<Report>, Error>>()?;
-        for new_report in reports {
+            .collect::<Result<Vec<_>, Error>>()?;
+        let mut project_functions = ProjectFunctions::default();
+        for (new_report, functions) in reports {
             report.merge(new_report);
+            project_functions.extend(functions);
         }
         progress.finish_and_clear();
         info!("Compiled {} sqf files", entries.len());
@@ -184,6 +190,7 @@ impl Module for SQFCompiler {
             &ctx.addons().to_vec(),
             database,
             &manager,
+            project_functions,
         ));
 
         Ok(report)

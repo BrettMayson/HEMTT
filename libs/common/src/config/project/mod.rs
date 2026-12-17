@@ -12,6 +12,7 @@ use super::deprecated;
 
 pub mod files;
 pub mod hemtt;
+pub mod inspector;
 pub mod lint;
 pub mod preprocessor;
 pub mod rapify;
@@ -48,6 +49,9 @@ pub struct ProjectConfig {
 
     // Preprocessor options
     preprocessor: preprocessor::PreprocessorOptions,
+
+    /// Options of the SQF lints used by the inspector
+    inspector: inspector::InspectorOptions,
 
     // Rapify specific configuration
     rapify: rapify::RapifyConfig,
@@ -124,6 +128,12 @@ impl ProjectConfig {
     /// Preprocessor specific configuration
     pub const fn preprocessor(&self) -> &preprocessor::PreprocessorOptions {
         &self.preprocessor
+    }
+
+    #[must_use]
+    /// Options of the SQF lints used by the inspector
+    pub const fn inspector(&self) -> &inspector::InspectorOptions {
+        &self.inspector
     }
 
     #[must_use]
@@ -287,6 +297,7 @@ impl TryFrom<ProjectFile> for ProjectConfig {
             files: file.files.into(),
             lints: file.lints.into(),
             preprocessor: file.preprocessor.into(),
+            inspector: inspector::InspectorOptions::default(),
             rapify: file.rapify.into(),
             signing: file.signing.into(),
             runtime: RuntimeArguments::default(),
@@ -313,6 +324,7 @@ impl TryFrom<ProjectFile> for ProjectConfig {
         };
 
         Ok(Self {
+            inspector: inspector::InspectorOptions::from_lints(&lints_source)?,
             lints: lints_source,
             ..ret
         })

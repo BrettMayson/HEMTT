@@ -1,0 +1,6 @@
+name = "Test"
+prefix = "test"
+
+[lints.sqf.invalid_args]
+options.header_regex = "ace"
+options.check_function_calls = true

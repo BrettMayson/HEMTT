@@ -1,0 +1,57 @@
+---
+source: libs/sqf/tests/project_functions.rs
+expression: check_project()
+---
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `test_main_fnc_bananize`[0m
+   [0m[36m┌─[0m addons/main/calls.sqf:10:23
+   [0m[36m│[0m
+[0m[36m10[0m [0m[36m│[0m [player, "fast"] call [0m[33mtest_main_fnc_bananize[0m;
+   [0m[36m│[0m                       [0m[33m^^^^^^^^^^^^^^^^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Array[(Object), (String)]
+           expected Array[(Object), (Number)]
+   [0m[36m=[0m [33mhelp[0m: the expected types are from the header of `/addons/main/functions/fnc_bananize.sqf`
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `TEST_main_fnc_Bananize`[0m
+   [0m[36m┌─[0m addons/main/calls.sqf:11:28
+   [0m[36m│[0m
+[0m[36m11[0m [0m[36m│[0m [player, {hint "a"}] spawn [0m[33mTEST_main_fnc_Bananize[0m;
+   [0m[36m│[0m                            [0m[33m^^^^^^^^^^^^^^^^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Array[(Object), (Code)]
+           expected Array[(Object), (Number)]
+   [0m[36m=[0m [33mhelp[0m: the expected types are from the header of `/addons/main/functions/fnc_bananize.sqf`
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `test_main_fnc_bananize`[0m
+   [0m[36m┌─[0m addons/main/calls.sqf:12:9
+   [0m[36m│[0m
+[0m[36m12[0m [0m[36m│[0m [] call [0m[33mtest_main_fnc_bananize[0m;
+   [0m[36m│[0m         [0m[33m^^^^^^^^^^^^^^^^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Array[]
+           expected Array[(Object)]
+   [0m[36m=[0m [33mhelp[0m: the expected types are from the header of `/addons/main/functions/fnc_bananize.sqf`
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `test_main_fnc_init`[0m
+   [0m[36m┌─[0m addons/main/calls.sqf:13:10
+   [0m[36m│[0m
+[0m[36m13[0m [0m[36m│[0m [1] call [0m[33mtest_main_fnc_init[0m;
+   [0m[36m│[0m          [0m[33m^^^^^^^^^^^^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Array[(Number)]
+           expected Array[(String)]
+   [0m[36m=[0m [33mhelp[0m: the expected types are from the header of `/addons/main/functions/fnc_init.sqf`
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `test_other_fnc_init`[0m
+   [0m[36m┌─[0m addons/main/calls.sqf:14:12
+   [0m[36m│[0m
+[0m[36m14[0m [0m[36m│[0m ["a"] call [0m[33mtest_other_fnc_init[0m;
+   [0m[36m│[0m            [0m[33m^^^^^^^^^^^^^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Array[(String)]
+           expected Array[(Number)]
+   [0m[36m=[0m [33mhelp[0m: the expected types are from the header of `/addons/other/functions/fnc_init.sqf`

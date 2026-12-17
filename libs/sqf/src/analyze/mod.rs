@@ -23,6 +23,8 @@ use lints::s02_event_handlers::{
     LintS02EventUnknown,
 };
 
+use inspector::project_functions::ProjectFunctions;
+
 use crate::{
     BinaryCommand, Expression, NularCommand, Statement, Statements, UnaryCommand,
     parser::database::Database,
@@ -67,7 +69,14 @@ pub fn analyze(
         localizations: Arc::default(),
         functions_used: Arc::default(),
         functions_defined: Arc::default(),
+        project_functions: ProjectFunctions::default(),
     };
+    let project_functions = ProjectFunctions::from_file(
+        statements,
+        processed,
+        lint_data.addon.as_ref().expect("addon was just set"),
+        &lint_data.database,
+    );
     let codes = statements.analyze(&lint_data, project, processed, &manager);
     let (localizations, functions_used, functions_defined) = lint_data.unpack();
     (
@@ -76,6 +85,7 @@ pub fn analyze(
             localizations,
             functions_used,
             functions_defined,
+            project_functions,
         }),
     )
 }
@@ -185,6 +195,8 @@ pub struct LintData {
     pub(crate) localizations: Arc<Mutex<Localizations>>,
     pub(crate) functions_used: Arc<Mutex<UsedFunctions>>,
     pub(crate) functions_defined: Arc<Mutex<DefinedFunctions>>,
+    /// Headers and calls of the whole project, empty while checking a single file
+    pub(crate) project_functions: ProjectFunctions,
 }
 impl LintData {
     fn unpack(self) -> (Localizations, UsedFunctions, DefinedFunctions) {
@@ -209,9 +221,15 @@ pub struct SqfReport {
     localizations: Localizations,
     functions_used: UsedFunctions,
     functions_defined: DefinedFunctions,
+    project_functions: ProjectFunctions,
 }
 
 impl SqfReport {
+    /// Takes the header and the calls of the file, for [`lint_all`]
+    pub fn take_project_functions(&mut self) -> ProjectFunctions {
+        std::mem::take(&mut self.project_functions)
+    }
+
     /// Pushes the report into an Addon
     pub fn push_to_addon(self, addon: &Addon) {
         let build_data = addon.build_data();
@@ -403,19 +421,18 @@ pub fn lint_all(
     addons: &Vec<Addon>,
     database: Arc<Database>,
     manager: &LintManager<LintData>,
+    project_functions: ProjectFunctions,
 ) -> Codes {
-    manager.run(
-        &LintData {
-            addon: None,
-            database,
-            localizations: Arc::new(Mutex::new(vec![])),
-            functions_used: Arc::new(Mutex::new(vec![])),
-            functions_defined: Arc::new(Mutex::new(HashSet::new())),
-        },
-        project_config,
-        None,
-        addons,
-    )
+    let lint_data = LintData {
+        addon: None,
+        database,
+        localizations: Arc::new(Mutex::new(vec![])),
+        functions_used: Arc::new(Mutex::new(vec![])),
+        functions_defined: Arc::new(Mutex::new(HashSet::new())),
+        project_functions,
+    };
+
+    manager.run(&lint_data, project_config, None, addons)
 }
 
 /// Creates and configures the SQF lint manager.
