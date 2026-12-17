@@ -450,17 +450,14 @@
     "lint": "eslint vscode-src --ext ts"
   },
   "devDependencies": {
-    "@types/mocha": "10.0.10",
     "@types/node": "^26.5.1",
     "@types/vscode": "1.134.0",
     "@types/ws": "8.18.1",
-    "@typescript-eslint/eslint-plugin": "8.70.0",
-    "@typescript-eslint/parser": "8.70.0",
+    "@typescript-eslint/eslint-plugin": "8.76.0",
+    "@typescript-eslint/parser": "8.76.0",
     "@vscode/test-electron": "3.1.0",
     "esbuild": "0.28.2",
-    "eslint": "10.10.0",
-    "glob": "13.0.6",
-    "mocha": "12.0.1",
+    "eslint": "10.17.0",
     "run-script-os": "^1.1.6",
     "ts-loader": "9.6.2",
     "typescript": "^6.0.0",
@@ -472,6 +469,6 @@
     "portfinder": "^1.0.38",
     "three": "0.186.0",
     "three-viewport-gizmo": "^2.2.0",
-    "vscode-languageclient": "^10.1.1"
+    "vscode-languageclient": "^12.0.0"
   }
 }
