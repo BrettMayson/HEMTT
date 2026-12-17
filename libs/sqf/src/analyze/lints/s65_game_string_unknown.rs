@@ -131,8 +131,7 @@ pub fn check<'a>(
     };
     let own = own_stringtables(addons, position.path());
     let known: Vec<&str> = game
-        .iter()
-        .map(|key| key.id.as_str())
+        .ids()
         .filter(|id| is_game_string(&id.to_lowercase()))
         .collect();
     let mut codes: Codes = Vec::new();
