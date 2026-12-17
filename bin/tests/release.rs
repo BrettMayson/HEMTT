@@ -300,3 +300,67 @@ fn private_key_tracked_by_git_is_refused() {
         );
     }
 }
+
+/// Run git in the current directory
+fn git(args: &[&str]) {
+    let output = Command::new("git")
+        .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{args:?}: {output:?}");
+}
+
+const IGNORE_KEYS: &str = "*.hemttprivatekey\n*.biprivatekey\n.hemttout\n";
+
+#[sealed_test]
+fn ignored_key_in_a_project_below_the_repository_root() {
+    let _directory = TemporaryDirectory::new();
+    write(".gitignore", IGNORE_KEYS);
+    fs_extra::dir::copy(
+        common::fixture_path("workspace_simple"),
+        ".",
+        &fs_extra::dir::CopyOptions::new(),
+    )
+    .unwrap();
+    git(&["init"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-m", "Initial commit"]);
+    std::env::set_current_dir("workspace_simple").unwrap();
+
+    write("test.hemttprivatekey", "key");
+    run(&["check"]).succeeds();
+
+    git(&["add", "--force", "test.hemttprivatekey"]);
+    let error = run(&["check"]).fails().to_string();
+    assert!(error.contains("has not been committed yet"), "{error}");
+}
+
+#[sealed_test]
+fn key_that_was_committed_in_a_folder_is_refused() {
+    let _directory = fixture("workspace_simple");
+    git(&["init"]);
+    write("keys/test.biprivatekey", "key");
+    git(&["add", "-A"]);
+    git(&["commit", "-m", "Add the key"]);
+    git(&["rm", "--cached", "keys/test.biprivatekey"]);
+    write(".gitignore", IGNORE_KEYS);
+    git(&["add", "-A"]);
+    git(&["commit", "-m", "Remove the key"]);
+
+    let error = run(&["check"]).fails().to_string();
+    assert!(error.contains("consider the key compromised"), "{error}");
+}
+
+#[sealed_test]
+fn key_before_the_first_commit() {
+    let _directory = fixture("workspace_simple");
+    git(&["init"]);
+    write(".gitignore", IGNORE_KEYS);
+    write("test.hemttprivatekey", "key");
+    run(&["check"]).succeeds();
+
+    write(".gitignore", ".hemttout\n");
+    let error = run(&["check"]).fails().to_string();
+    assert!(error.contains("not ignored by git"), "{error}");
+}

@@ -3,7 +3,7 @@ use std::{
     path::Path,
 };
 
-use clap::builder::{NonEmptyStringValueParser, PossibleValuesParser};
+use clap::builder::{NonEmptyStringValueParser, PossibleValue, PossibleValuesParser};
 use dialoguer::Input;
 
 use crate::{
@@ -87,7 +87,7 @@ pub struct Command {
     /// The main prefix of the mod, `z` if it is not asked for
     mainprefix: Option<String>,
 
-    #[arg(long, value_parser = PossibleValuesParser::new(Licenses::NAMES.into_iter().chain(["none"])))]
+    #[arg(long, ignore_case = true, value_parser = PossibleValuesParser::new(Licenses::names().chain([PossibleValue::new("none")])))]
     /// The license of the mod, none if it is not asked for
     license: Option<String>,
 }
