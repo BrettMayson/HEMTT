@@ -54,7 +54,19 @@ A short circuit after a type check of the same variable is also left alone when 
 variable as a bool or in `==`, `!=`, `<`, `>`, `<=` or `>=`, because those error on a value of
 the wrong type:
 ```sqf
-if (_x isEqualType "" && {_x != ""}) then { }; // not reported
+if (_x isEqualType 0 && {_x > 5}) then { }; // not reported
+```
+
+`isEqualTo` and `isNotEqualTo` never error on a value of the wrong type, so they are suggested
+in place of `==` and `!=` when they give the same result:
+```sqf
+if (_x isEqualType "" && {_x != ""}) then { }; // reported
+if (_x isEqualType "" && _x isNotEqualTo "") then { }; // better
+```
+They are case-sensitive, so this is not suggested for strings that contain letters, or when both
+sides are variables:
+```sqf
+if (_x isEqualType "" && {_x == "abc"}) then { }; // not reported
 ```
 
 False positives are possible if a variable could be undefined, e.g.:
@@ -120,6 +132,39 @@ const fn errors_on_type_mismatch(cmd: &BinaryCommand) -> bool {
             | BinaryCommand::GreaterEq
             | BinaryCommand::LessEq
     )
+}
+
+/// The command that gives the same result as `==` or `!=` without erroring on different types.
+///
+/// `isEqualTo` and `isNotEqualTo` are case-sensitive, so one side must be a literal without letters.
+fn type_safe_equivalent(
+    cmd: &BinaryCommand,
+    left: &Expression,
+    right: &Expression,
+) -> Option<&'static str> {
+    let caseless = |expr: &Expression| match expr {
+        Expression::Number(..) | Expression::Boolean(..) => true,
+        Expression::String(string, _, _) => !string.chars().any(char::is_alphabetic),
+        _ => false,
+    };
+    if !caseless(left) && !caseless(right) {
+        return None;
+    }
+    match cmd {
+        BinaryCommand::Eq => Some("isEqualTo"),
+        BinaryCommand::NotEq => Some("isNotEqualTo"),
+        _ => None,
+    }
+}
+
+/// Extend the span of a code block's content to include its `{` and `}`
+fn span_with_braces(processed: &Processed, span: &Range<usize>) -> Option<Range<usize>> {
+    let source = processed.as_str();
+    let before = source.get(..span.start)?.trim_end();
+    let after = source.get(span.end..)?;
+    let closing = after.trim_start_matches(|c: char| c.is_whitespace() || c == ';');
+    (before.ends_with('{') && closing.starts_with('}'))
+        .then(|| before.len() - 1..span.end + (after.len() - closing.len()) + 1)
 }
 
 /// The lowercase name of a variable expression
@@ -198,10 +243,13 @@ impl LintRunner<LintData> for Runner {
                 _ => None,
             }
         });
+        let is_type_guarded =
+            |expr: &Expression| variable_name(expr).is_some_and(|name| type_vars.contains(&name));
+        let mut span = range.clone();
+        let mut suggestion = None;
         let note = match inner {
             Expression::Variable(bool_var_name, _)
-                if !nil_vars.contains(&bool_var_name.to_lowercase())
-                    && !type_vars.contains(&bool_var_name.to_lowercase()) =>
+                if !nil_vars.contains(&bool_var_name.to_lowercase()) && !is_type_guarded(inner) =>
             {
                 // `!isNil "z" && {z}` is guarding against z being undefined, the { } is load bearing
                 "remove the { } and use the variable directly (if safe to do so)"
@@ -210,21 +258,41 @@ impl LintRunner<LintData> for Runner {
             Expression::BinaryCommand(inner_cmd, inner_left, inner_right, _)
                 if is_comparison(inner_cmd)
                     && is_simple_operand(inner_left, &nil_vars)
-                    && is_simple_operand(inner_right, &nil_vars)
-                    && !(errors_on_type_mismatch(inner_cmd)
-                        && [inner_left, inner_right].iter().any(|operand| {
-                            variable_name(operand).is_some_and(|name| type_vars.contains(&name))
-                        })) =>
+                    && is_simple_operand(inner_right, &nil_vars) =>
             {
-                "remove the { } and use the comparison directly, it is cheaper than the short circuit"
+                if errors_on_type_mismatch(inner_cmd)
+                    && (is_type_guarded(inner_left) || is_type_guarded(inner_right))
+                {
+                    let Some(command) = type_safe_equivalent(inner_cmd, inner_left, inner_right)
+                    else {
+                        return Vec::new();
+                    };
+                    // the suggestion replaces the whole block, so the span has to cover the { }
+                    if let Some(full) = span_with_braces(processed, range) {
+                        span = full;
+                        suggestion = Some(format!(
+                            "{} {command} {}",
+                            inner_left.source(true),
+                            inner_right.source(true)
+                        ));
+                    }
+                    if command == "isEqualTo" {
+                        "`isEqualTo` does not error on different types, so the { } is not needed"
+                    } else {
+                        "`isNotEqualTo` does not error on different types, so the { } is not needed"
+                    }
+                } else {
+                    "remove the { } and use the comparison directly, it is cheaper than the short circuit"
+                }
             }
             _ => return Vec::new(),
         };
         vec![Arc::new(CodeS26ShortCircuitBoolVar::new(
-            range.clone(),
+            span,
             processed,
             config.severity(),
             note,
+            suggestion,
         ))]
     }
 }
@@ -234,6 +302,7 @@ pub struct CodeS26ShortCircuitBoolVar {
     span: Range<usize>,
     severity: Severity,
     note: &'static str,
+    suggestion: Option<String>,
     diagnostic: Option<Diagnostic>,
 }
 
@@ -262,6 +331,10 @@ impl Code for CodeS26ShortCircuitBoolVar {
         Some(self.note.to_string())
     }
 
+    fn suggestion(&self) -> Option<String> {
+        self.suggestion.clone()
+    }
+
     fn diagnostic(&self) -> Option<Diagnostic> {
         self.diagnostic.clone()
     }
@@ -273,11 +346,13 @@ impl CodeS26ShortCircuitBoolVar {
         processed: &Processed,
         severity: Severity,
         note: &'static str,
+        suggestion: Option<String>,
     ) -> Self {
         Self {
             span,
             severity,
             note,
+            suggestion,
             diagnostic: None,
         }
         .generate_processed(processed)
