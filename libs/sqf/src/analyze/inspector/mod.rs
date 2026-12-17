@@ -911,21 +911,20 @@ pub fn run_processed(
 
     let mut ignored_vars = IndexSet::new();
     ignored_vars.insert("_this".to_ascii_lowercase());
-    if let Some(Some(vars_to_ignore)) = inspector_config.map(|c| c.vars_to_ignore()) {
-        for var in vars_to_ignore {
-            ignored_vars.insert(var.to_ascii_lowercase());
-        }
-    } else {
-        for var in [
-            // from CfgFunctions
-            "_fnc_scriptName",
-            "_fnc_scriptNameParent",
-            // Set by the engine when the file runs as an event handler, which a function file can't see
-            "_thisEvent",
-            "_thisEventHandler",
-            "_thisArgs",
-            "_thisScriptedEventHandler",
-        ] {
+    for var in [
+        // from CfgFunctions
+        "_fnc_scriptName",
+        "_fnc_scriptNameParent",
+        // Set by the engine when the file runs as an event handler, which a function file can't see
+        "_thisEvent",
+        "_thisEventHandler",
+        "_thisArgs",
+        "_thisScriptedEventHandler",
+    ] {
+        ignored_vars.insert(var.to_ascii_lowercase());
+    }
+    if let Some(config) = inspector_config {
+        for var in config.ignored_variables() {
             ignored_vars.insert(var.to_ascii_lowercase());
         }
     }

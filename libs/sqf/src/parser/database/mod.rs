@@ -414,7 +414,8 @@ mod tests {
     /// The example in the book
     #[test]
     fn custom_command() {
-        let book = include_str!("../../../../../book/configuration/custom-commands.md");
+        let book =
+            include_str!("../../../../../book/configuration/custom-commands.md").replace('\r', ""); // checked out with CRLF on Windows
         let yaml = book
             .split_once("bananize.yaml\n")
             .and_then(|(_, rest)| rest.split_once("```"))

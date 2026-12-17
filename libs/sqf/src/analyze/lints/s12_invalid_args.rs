@@ -22,7 +22,19 @@ impl Lint<LintData> for LintS12InvalidArgs {
         "Invalid Args"
     }
     fn documentation(&self) -> &'static str {
-        r#"### Example
+        r#"### Configuration
+
+- **header_regex**: Read the types of arguments and return values from the header comments of your functions. Can be `ace`, `cba`, or a regular expression. Default: none
+- **header_line_regex**: Matches a line of the arguments, required when `header_regex` is a regular expression
+- **check_function_calls**: Check the arguments passed to functions. Can be a list of prefixes, or `true` for every known function. Default: `false`
+
+```toml
+[lints.sqf.invalid_args]
+options.header_regex = "ace"
+options.check_function_calls = ["myproject_", "cba_", "bis_fnc_"]
+```
+
+### Example
 
 **Incorrect**
 ```sqf
@@ -41,6 +53,36 @@ if (getPos player isNotEqualTo [0, 0, 0]) then {};
 Checks correct syntax usage.
 
 `==` and `!=` can't compare arrays, code or hashmaps, or values of two different types, `isEqualTo` and `isNotEqualTo` can.
+
+### Function Headers
+
+With `header_regex`, the default values in `params` and the use of arguments are checked against the header. The [`invalid_return_type`](#invalid_return_type) lint uses it to check the return value. `ace` is the format used by [ACE3](https://ace3.acemod.org/wiki/development/coding-guidelines), and `cba` the one used by [CBA A3](https://github.com/CBATeam/CBA_A3).
+
+```sqf
+/*
+ * Arguments:
+ * 0: Unit <OBJECT>
+ * 1: Speed <NUMBER> (default: 10)
+ *
+ * Return Value:
+ * Was bananized <BOOL>
+ */
+params ["_unit", ["_speed", "fast", [""]]]; // the header says this is a number
+```
+
+A regular expression needs the named groups `arg` for the arguments and `ret` for the return value. `header_line_regex` needs the named group `info`, and can have `index`.
+
+### Function Calls
+
+With `check_function_calls`, calls to the functions of Arma 3, ACE3, ACRE2, CBA A3, TFAR and Zeus Enhanced are checked against their documentation, which is not always accurate.
+
+Calls to the functions of your project are checked against their headers, when `header_regex` is also set.
+
+```sqf
+[player, "fast"] call myproject_main_fnc_bananize; // the header says the speed is a number
+```
+
+Arguments that can be left out need `(optional)` or `(default: ...)` in the header. The functions must be in files named `fnc_name.sqf` or `fn_name.sqf`, and be defined with CBA's `PREP` macros or `CfgFunctions`. These calls are reported by `hemtt check` and builds, but not yet in the editor.
 
 ### Ignoring False Positives
 

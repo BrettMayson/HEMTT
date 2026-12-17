@@ -1,6 +1,6 @@
 name = "Test"
 prefix = "test"
 
-[inspector]
-header_regex = "ace"
-check_function_calls = true
+[lints.sqf.invalid_args]
+options.header_regex = "ace"
+options.check_function_calls = true

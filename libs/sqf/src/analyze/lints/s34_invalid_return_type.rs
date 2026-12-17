@@ -25,7 +25,16 @@ impl Lint<LintData> for LintS34InvalidReturnType {
     }
 
     fn documentation(&self) -> &'static str {
-        r"### Example
+        r#"### Configuration
+
+This lint needs to know the format of your function headers, which is set by the `header_regex` option of [`invalid_args`](#invalid_args).
+
+```toml
+[lints.sqf.invalid_args]
+options.header_regex = "ace"
+```
+
+### Example
 
 **Incorrect**
 ```sqf
@@ -42,7 +51,8 @@ impl Lint<LintData> for LintS34InvalidReturnType {
 
 ### Explanation
 
-"
+Checks that the value returned by a function is of the type in its header.
+"#
     }
     fn default_config(&self) -> LintConfig {
         LintConfig::warning()
