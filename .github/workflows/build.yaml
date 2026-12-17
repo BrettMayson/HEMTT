@@ -151,6 +151,10 @@ jobs:
           name: macos-arm64
           path: release
 
+      - name: Zip MacOS ARM64
+        run: |
+          cd release && zip darwin-arm64.zip hemtt
+
       - name: Rename MacOS ARM64
         run: |
           cd release && mv hemtt darwin-arm64
