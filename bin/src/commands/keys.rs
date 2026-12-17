@@ -25,6 +25,8 @@ pub struct Command {
 #[derive(clap::Subcommand)]
 pub enum Subcommands {
     /// Generate a new HEMTT private key
+    ///
+    /// Read [Private Keys](../../configuration/private-keys.md) before using one, most projects should not.
     Generate,
 }
 

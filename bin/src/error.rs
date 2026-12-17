@@ -30,6 +30,8 @@ pub enum Error {
     Prefix(#[from] hemtt_common::prefix::Error),
     #[error("Signing error: {0}")]
     Signing(#[from] hemtt_signing::Error),
+    #[error("Private key error: {0}")]
+    PrivateKey(String),
     #[error("Version Error: {0}")]
     Version(#[from] hemtt_common::version::Error),
     #[error("Workspace Error: {0}")]
