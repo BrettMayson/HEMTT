@@ -1,10 +1,11 @@
 use crate::{
-    Statements, analyze::{LintData, inspector::{InvalidArgs, Issue}}
+    Statements, analyze::{LintData, inspector::{InvalidArgs, Issue, project_functions::InvalidCall}}
 };
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
+    addons::Addon,
     lint::{AnyLintRunner, Lint, LintRunner},
-    reporting::{Code, Codes, Diagnostic, Processed, Severity},
+    reporting::{Code, Codes, Diagnostic, Label, Processed, Severity},
 };
 use std::sync::Arc;
 
@@ -57,7 +58,7 @@ if (otherthing) then { y = CouldBeNumberOrString + "c";}; // Throws: Invalid arg
         LintConfig::warning()
     }
     fn runners(&self) -> Vec<Box<dyn AnyLintRunner<LintData>>> {
-        vec![Box::new(Runner)]
+        vec![Box::new(Runner), Box::new(RunnerProject)]
     }
 }
 
@@ -91,6 +92,32 @@ impl LintRunner<LintData> for Runner {
             }
         }
         errors
+    }
+}
+
+/// Calls to the project's own functions, once every file has been checked
+struct RunnerProject;
+impl LintRunner<LintData> for RunnerProject {
+    type Target = Vec<Addon>;
+    fn run(
+        &self,
+        _project: Option<&hemtt_common::config::ProjectConfig>,
+        config: &hemtt_common::config::LintConfig,
+        _processed: Option<&hemtt_workspace::reporting::Processed>,
+        _runtime: &hemtt_common::config::RuntimeArguments,
+        target: &Vec<Addon>,
+        data: &LintData,
+    ) -> hemtt_workspace::reporting::Codes {
+        data.project_functions
+            .invalid_calls(target)
+            .into_iter()
+            .map(|call| -> Arc<dyn Code> {
+                Arc::new(CodeS12InvalidArgs::from_project_call(
+                    call,
+                    config.severity(),
+                ))
+            })
+            .collect()
     }
 }
 
@@ -141,6 +168,21 @@ impl CodeS12InvalidArgs {
             diagnostic: None,
         }
         .generate_processed(processed)
+    }
+    fn from_project_call(call: InvalidCall, severity: Severity) -> Self {
+        let mut code = Self {
+            command: call.name,
+            variant: call.variant,
+            severity,
+            diagnostic: None,
+        };
+        let mut diag = Diagnostic::from_code(&code).with_label(
+            Label::primary(call.path, call.range).with_message(code.label_message()),
+        );
+        diag.help
+            .push(format!("the expected types are from the header of `{}`", call.header));
+        code.diagnostic = Some(diag);
+        code
     }
     fn generate_processed(mut self, processed: &Processed) -> Self {
         let diag = Diagnostic::from_code_processed(&self, self.variant.span(), processed);

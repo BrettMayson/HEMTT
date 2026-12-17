@@ -20,6 +20,7 @@ use arma3_wiki::model::Function;
 use game_value::GameValue;
 use hemtt_workspace::reporting::Processed;
 use indexmap::{IndexMap, IndexSet};
+use project_functions::FunctionCall;
 use regex::Regex;
 #[allow(unused_imports)]
 use tracing::trace;
@@ -30,6 +31,7 @@ mod external_functions;
 mod game_value;
 pub mod headers;
 mod issue;
+pub mod project_functions;
 pub use issue::{InvalidArgs, Issue};
 
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]
@@ -83,6 +85,7 @@ pub struct ScriptScope {
 
 pub struct Inspector<'a> {
     errors: IndexSet<Issue>,
+    calls: IndexSet<FunctionCall>,
     vars_global: Stack,
     ignored_vars: IndexSet<String>,
     code_seen: IndexSet<Expression>,
@@ -113,6 +116,7 @@ impl<'a> Inspector<'a> {
         });
         let mut inspector = Self {
             errors: IndexSet::new(),
+            calls: IndexSet::new(),
             vars_global: Stack::new(),
             ignored_vars: ignored_vars.clone(),
             code_seen: IndexSet::new(),
@@ -196,7 +200,7 @@ impl<'a> Inspector<'a> {
         self.errors.extend(err_opt);
     }
     #[must_use]
-    pub fn finish(mut self) -> Vec<Issue> {
+    pub fn finish(mut self) -> (Vec<Issue>, Vec<FunctionCall>) {
         self.scope_pop();
         debug_assert!(self.in_primary && self.scopes.is_empty());
         self.in_primary = false;
@@ -211,7 +215,10 @@ impl<'a> Inspector<'a> {
             self.eval_statements(statements, false);
             self.scope_pop();
         }
-        self.errors.into_iter().collect()
+        (
+            self.errors.into_iter().collect(),
+            self.calls.into_iter().collect(),
+        )
     }
 
     pub fn code_seen(&mut self, expression: &Expression) {
@@ -222,18 +229,26 @@ impl<'a> Inspector<'a> {
         self.code_used.insert(expression.clone());
     }
     pub fn error_insert(&mut self, issue: Issue) {
-        // skip if errors are suppressed in any parent scope
-        if self.scopes.is_empty()
-            || self
+        if !self.errors_suppressed() {
+            self.errors.insert(issue);
+        }
+    }
+    /// Keep a call to check once every function of the project is known
+    fn call_insert(&mut self, call: FunctionCall) {
+        if !self.errors_suppressed() {
+            self.calls.insert(call);
+        }
+    }
+    /// If errors are suppressed in any parent scope
+    fn errors_suppressed(&mut self) -> bool {
+        !self.scopes.is_empty()
+            && self
                 .active_scope()
                 .errors_suppressed
                 .iter()
                 .rev()
                 .skip(1)
-                .all(|s| !*s)
-        {
-            self.errors.insert(issue);
-        }
+                .any(|s| *s)
     }
 
     #[must_use]
@@ -880,18 +895,19 @@ impl<'a> Inspector<'a> {
 }
 
 #[must_use]
-/// Run statements and return issues
+/// Run statements and return issues, and calls to check once every file is known
 /// # Panics
 pub fn run_processed(
     statements: &Statements,
     processed: &Processed,
     database: &Database,
-) -> Vec<Issue> {
+) -> (Vec<Issue>, Vec<FunctionCall>) {
     static RE_IGNORE_VARIABLES: OnceLock<Regex> = OnceLock::new();
     static RE_IGNORE_VARIABLE_ENTRIES: OnceLock<Regex> = OnceLock::new();
 
     let inspector_config = database.inspector_config();
-    let function_info = headers::extract_from_header(processed, inspector_config);
+    let function_info =
+        headers::extract_from_header(processed, inspector_config).map(|(_, function)| function);
 
     let mut ignored_vars = IndexSet::new();
     ignored_vars.insert("_this".to_ascii_lowercase());
@@ -930,7 +946,7 @@ pub fn run_processed(
 
     let mut inspector = Inspector::new(&ignored_vars, function_info, database);
     inspector.eval_statements(statements, true);
-    let issues = inspector.finish();
+    let results = inspector.finish();
     // for ig in ignored_vars.clone() {
     //     if ig == "_this" || ig == "_fnc_scriptname" || ig == "_fnc_scriptnameparent" {
     //         continue;
@@ -953,5 +969,5 @@ pub fn run_processed(
     //     }
     // }
     #[allow(clippy::let_and_return)]
-    issues
+    results
 }

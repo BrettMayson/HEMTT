@@ -45,7 +45,8 @@ pub fn run(database: &Database, processed: &Processed) -> Result<Statements, Par
         ParserError::ParsingError(errors)
     })?;
     statements.source = processed.as_str().into();
-    statements.issues = inspector::run_processed(&statements, processed, database);
+    (statements.issues, statements.calls) =
+        inspector::run_processed(&statements, processed, database);
     Ok(statements)
 }
 
@@ -235,6 +236,7 @@ fn statements<'a>(
                 span,
                 content,
                 issues: vec![],
+                calls: vec![],
             })
     })
 }

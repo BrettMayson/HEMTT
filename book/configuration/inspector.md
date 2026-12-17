@@ -46,7 +46,23 @@ check_function_calls = ["cba_", "bis_fnc_"]
 
 This checks the functions that start with one of the prefixes. Use `true` to check every function HEMTT knows.
 
-With `true`, functions that start with the prefix of your project are not checked, because the version HEMTT knows may be older than your code. Add your prefix to the list to check them anyway.
+### Your Own Functions
+
+When `header_regex` is also set, calls to the functions of your project are checked against their headers. The headers are read each time HEMTT runs, so there is nothing to export or keep up to date.
+
+```toml,fp=.hemtt/project.toml
+[inspector]
+header_regex = "ace"
+check_function_calls = ["myproject_", "cba_"]
+```
+
+```sqf
+[player, "fast"] call myproject_main_fnc_bananize; // the header says the speed is a number
+```
+
+Arguments that can be left out need `(optional)` or `(default: ...)` in the header, otherwise leaving them out is reported.
+
+These functions must be in a file named `fnc_name.sqf` or `fn_name.sqf`, and be defined with CBA's `PREP` macros or `CfgFunctions`. Calls to a function without a header HEMTT can read are not checked. They are reported by `hemtt check` and the other commands that build the project, but not yet in the editor.
 
 ## Ignored Variables
 

@@ -1,6 +1,6 @@
 use arma3_wiki::model::{Arg, Call, Function, OneOfValue, Param, ParamItem, Return, Syntax, Value};
 use hemtt_common::config::InspectorOptions;
-use hemtt_workspace::reporting::Processed;
+use hemtt_workspace::{WorkspacePath, reporting::Processed};
 use regex::{Match, Regex};
 use std::sync::{Arc, OnceLock};
 use tracing::trace;
@@ -12,10 +12,11 @@ const IGNORE_UNUSED_LOWER: &[&str] = &["not used", "(unused"];
 const OPTIONAL_LOWER: &[&str] = &["(optional", "(default", "(not used", "(unused"];
 
 #[must_use]
+/// The header of the function in a file, and the file it is in
 pub(crate) fn extract_from_header(
     processed: &Processed,
     inspector_config: Option<&InspectorOptions>,
-) -> Option<Arc<Function>> {
+) -> Option<(WorkspacePath, Arc<Function>)> {
     let (re_header, re_arg_line) = get_regex(inspector_config?)?;
     for (path, source) in processed.sources() {
         let filename = path.filename().to_lowercase();
@@ -23,7 +24,7 @@ pub(crate) fn extract_from_header(
             && let Some(funcname) = filename.strip_suffix(".sqf")
         {
             match match_header(source, funcname, &re_header, &re_arg_line) {
-                Ok(header) => return Some(header),
+                Ok(header) => return Some((path.clone(), header)),
                 Err(e) => trace!("no usable header in {filename}: {e:?}"),
             }
         }

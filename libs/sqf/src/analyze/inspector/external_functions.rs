@@ -10,7 +10,7 @@ use crate::{
     analyze::inspector::{InvalidArgs, Issue, VarSource},
 };
 
-use super::{Inspector, game_value::GameValue};
+use super::{Inspector, game_value::GameValue, project_functions::FunctionCall};
 
 impl Inspector<'_> {
     /// Analyze external function calls in database, checking parameters
@@ -47,6 +47,11 @@ impl Inspector<'_> {
                     },
                 });
             }
+        }
+        if let Some(lhs) = lhs
+            && self.database.may_be_checked_in_project(&ext_func_lower)
+        {
+            self.call_insert(FunctionCall::new(ext_func_lower, span.clone(), lhs));
         }
         // the documented return types of mods are too often wrong to build on
         None
@@ -265,7 +270,7 @@ impl Inspector<'_> {
 
 /// Check the arguments of a call against every documented way to call a function
 /// returns the expected types
-fn match_arguments(
+pub(super) fn match_arguments(
     function: &Function,
     arguments: &IndexSet<GameValue>,
 ) -> (bool, IndexSet<GameValue>) {

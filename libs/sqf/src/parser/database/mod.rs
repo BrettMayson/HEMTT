@@ -245,27 +245,47 @@ impl Database {
     #[must_use]
     /// A function documented by the wiki, if the project wants calls to it checked.
     ///
-    /// The project's own functions are only checked when it asks for them by
-    /// prefix, the wiki describes a released version that may not match.
+    /// Never one of the project's own functions, the wiki describes a released
+    /// version that may not match. Their headers are used instead.
     pub fn checked_function(&self, name: &str) -> Option<&Function> {
         let name = name.to_lowercase();
-        let is_own = self
-            .project_prefix
-            .as_ref()
-            .is_some_and(|prefix| name.starts_with(prefix));
-        self.inspector_config
-            .as_ref()?
-            .check_function_calls()
-            .iter()
-            .any(|prefix| {
-                if prefix == "*" {
-                    !is_own
-                } else {
-                    name.starts_with(&prefix.to_lowercase())
-                }
-            })
+        (self.wants_calls_checked(&name) && !self.is_own_function(&name))
             .then(|| self.wiki.functions().get(&name))
             .flatten()
+    }
+
+    #[must_use]
+    /// If calls to the project's own functions can be checked, using their headers
+    pub fn checks_project_functions(&self) -> bool {
+        self.inspector_config.as_ref().is_some_and(|config| {
+            !config.check_function_calls().is_empty() && !config.header_regex().is_empty()
+        })
+    }
+
+    #[must_use]
+    /// If the project wants calls to a function checked, and it could be one of its own
+    pub fn may_be_checked_in_project(&self, name: &str) -> bool {
+        let name = name.to_lowercase();
+        self.checks_project_functions()
+            && self.wants_calls_checked(&name)
+            && name.contains("_fnc_")
+            // `CfgFunctions` can use any tag, not only the project's prefix
+            && (self.is_own_function(&name) || self.wiki.functions().get(&name).is_none())
+    }
+
+    fn wants_calls_checked(&self, name_lower: &str) -> bool {
+        self.inspector_config.as_ref().is_some_and(|config| {
+            config
+                .check_function_calls()
+                .iter()
+                .any(|prefix| prefix == "*" || name_lower.starts_with(&prefix.to_lowercase()))
+        })
+    }
+
+    fn is_own_function(&self, name_lower: &str) -> bool {
+        self.project_prefix
+            .as_ref()
+            .is_some_and(|prefix| name_lower.starts_with(prefix))
     }
 
     #[must_use]
@@ -446,7 +466,8 @@ examples: []
         let database = |prefixes: &[&str]| {
             let mut database = Database::a3(false).with_inspector_config(Some(
                 hemtt_common::config::InspectorOptions::default()
-                    .with_check_function_calls(prefixes.iter().map(ToString::to_string).collect()),
+                    .with_check_function_calls(prefixes.iter().map(ToString::to_string).collect())
+                    .with_header_regex("ace".to_string()),
             ));
             database.project_prefix = Some("ace_".to_string());
             database
@@ -455,12 +476,19 @@ examples: []
         let own = "ace_common_fnc_addActionEventHandler";
         let off = database(&[]);
         assert!(off.checked_function(cba).is_none());
-        // the project's own functions may differ from the released version
+        assert!(!off.may_be_checked_in_project(own));
+        // the project's own functions may differ from the released version,
+        // so only their headers are used
         let all = database(&["*"]);
         assert!(all.checked_function(cba).is_some());
+        assert!(!all.may_be_checked_in_project(cba));
         assert!(all.checked_function(own).is_none());
+        assert!(all.may_be_checked_in_project(own));
+        assert!(all.may_be_checked_in_project("other_tag_fnc_thing"));
         let only_own = database(&["ace_"]);
         assert!(only_own.checked_function(cba).is_none());
-        assert!(only_own.checked_function(own).is_some());
+        assert!(only_own.checked_function(own).is_none());
+        assert!(only_own.may_be_checked_in_project(own));
+        assert!(!only_own.may_be_checked_in_project("other_tag_fnc_thing"));
     }
 }
