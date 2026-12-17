@@ -404,18 +404,15 @@ pub fn lint_all(
     database: Arc<Database>,
     manager: &LintManager<LintData>,
 ) -> Codes {
-    manager.run(
-        &LintData {
-            addon: None,
-            database,
-            localizations: Arc::new(Mutex::new(vec![])),
-            functions_used: Arc::new(Mutex::new(vec![])),
-            functions_defined: Arc::new(Mutex::new(HashSet::new())),
-        },
-        project_config,
-        None,
-        addons,
-    )
+    let lint_data = LintData {
+        addon: None,
+        database,
+        localizations: Arc::new(Mutex::new(vec![])),
+        functions_used: Arc::new(Mutex::new(vec![])),
+        functions_defined: Arc::new(Mutex::new(HashSet::new())),
+    };
+
+    manager.run(&lint_data, project_config, None, addons)
 }
 
 /// Creates and configures the SQF lint manager.
