@@ -3,6 +3,7 @@ use mdbook_preprocessor::{book::BookItem, parse_input};
 mod commands;
 mod highlight;
 mod lints;
+mod seo;
 mod utilities;
 
 fn main() {
@@ -10,6 +11,13 @@ fn main() {
         highlight::run();
         commands::summary_commands();
         commands::summary_utilities();
+        return;
+    }
+
+    // Run after `mdbook build`, with the folder it built
+    if std::env::args().nth(1) == Some("finish".to_string()) {
+        let root = std::env::args().nth(2).expect("missing book folder");
+        seo::run(std::path::Path::new(&root));
         return;
     }
 

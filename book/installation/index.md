@@ -1,5 +1,7 @@
 # Installation
 
+HEMTT runs on Windows, Linux, and macOS. Install it with Winget on Windows, or with an installer script on Linux and macOS.
+
 ## Windows
 
 HEMTT can be installed using [Winget](https://github.com/microsoft/winget-cli).

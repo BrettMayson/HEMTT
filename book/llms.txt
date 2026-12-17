@@ -1,0 +1,39 @@
+# HEMTT
+
+> HEMTT is a free, open source build tool for Arma 3 mods, for Windows, Linux, and macOS. It checks SQF scripts and configs for mistakes, builds and signs PBOs, launches the game for testing, and publishes to the Steam Workshop. It replaces Addon Builder and pboProject. The official VS Code extension shows the same errors while typing. ACE3, CBA_A3, and ACRE2 are built with HEMTT.
+
+Use HEMTT when creating an Arma 3 mod, building or signing PBOs, checking SQF or config code, or converting PAA, WSS, and other Arma files.
+
+Key facts:
+
+- Install on Windows with `winget install hemtt`, on Linux and macOS with `curl -sSf https://hemtt.dev/install.sh | sh`
+- A project has its settings in `.hemtt/project.toml`, and each folder in `addons` is built into one PBO
+- `hemtt check` finds errors in the whole project without starting the game, and exits with an error if there are any. Run it after every change
+- `hemtt new` needs an interactive terminal. Without one, create the files described in the AI Agents page
+- Releases are signed automatically with a new key. Do not create or reuse signing keys
+- In GitHub Actions, install HEMTT with `arma-actions/hemtt@v1`
+
+## Start here
+
+- [Your First Mod](https://hemtt.dev/getting-started.html): create, check, test, and release a mod, with complete example files
+- [AI Agents](https://hemtt.dev/ai-agents.html): how coding agents should use HEMTT, and files for a new project
+- [Installation](https://hemtt.dev/installation/index.html): Windows, Linux, macOS, and from source
+- [VS Code Extension](https://hemtt.dev/vscode.html): SQF and config errors, completion, navigation, and viewers for Arma files
+
+## Reference
+
+- [Configuration](https://hemtt.dev/configuration/index.html): all settings in `.hemtt/project.toml`
+- [Commands](https://hemtt.dev/commands/index.html): all commands and global options
+- [check](https://hemtt.dev/commands/check.html): check a project for errors
+- [launch](https://hemtt.dev/commands/launch.html): start Arma 3 with the mod and its dependencies
+- [test](https://hemtt.dev/commands/test.html): run tests in Arma 3
+- [release](https://hemtt.dev/commands/release.html): build, sign, and zip a release
+- [publish](https://hemtt.dev/commands/publish.html): upload to the Steam Workshop
+- [SQF Lints](https://hemtt.dev/lints/sqf.html): every SQF lint, with incorrect and correct code
+- [Config Lints](https://hemtt.dev/lints/config.html): every config lint, with incorrect and correct code
+- [Private Keys](https://hemtt.dev/configuration/private-keys.html): why the default signing is the right choice
+
+## Optional
+
+- [Hooks](https://hemtt.dev/rhai/hooks/index.html): run scripts during a build
+- [Source code](https://github.com/BrettMayson/HEMTT): GitHub repository and releases
