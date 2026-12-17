@@ -42,6 +42,8 @@ const APP_ID: steamworks::AppId = steamworks::AppId(107_410);
 /// This will generate a `meta.cpp` file in the current directory with your published item ID.
 /// Subsequent runs will update the existing item without prompting.
 ///
+/// Use `--new` to create the item without being asked, see [New Items](#new-items).
+///
 /// The release is finished after the item is created, so the new ID is included in the uploaded `meta.cpp` and in the release archives.
 ///
 /// Steam must be running and logged in.
@@ -206,6 +208,18 @@ const APP_ID: steamworks::AppId = steamworks::AppId(107_410);
 /// hemtt publish --yes
 /// ```
 ///
+/// ## New Items
+///
+/// Use `--new` to create a new Workshop item without choosing it from the menu.
+/// The new ID is stored in `meta.cpp`, the same as when choosing to create an item.
+/// It is an error to use `--new` when `meta.cpp` already exists, so the ID of an existing item is never replaced.
+///
+/// HEMTT still asks to confirm the publish, add `--yes` to create and publish without any prompts.
+///
+/// ```bash
+/// hemtt publish --new --yes
+/// ```
+///
 pub struct Command {
     #[clap(flatten)]
     pub build: BuildArgs,
@@ -225,6 +239,12 @@ pub struct Command {
     /// Not needed when HEMTT is not running in an interactive terminal, such as in CI, as it does not ask there.
     pub yes: bool,
 
+    #[arg(long = "new")]
+    /// Create a new Workshop item, without asking whether to create one or use an existing ID
+    ///
+    /// The new ID is stored in `meta.cpp`. Fails if `meta.cpp` already exists.
+    pub new: bool,
+
     #[clap(flatten)]
     pub global: crate::GlobalArgs,
 }
@@ -236,6 +256,11 @@ pub struct Command {
 pub fn execute(cmd: &Command) -> Result<Report, Error> {
     let meta_path = std::env::current_dir()?.join("meta.cpp");
     let id = if meta_path.exists() {
+        if cmd.new {
+            return Err(Error::Workshop(
+                "`--new` creates a new Workshop item, but `meta.cpp` already exists. Remove `--new` to update the existing item, or remove `meta.cpp` to create a new one".to_string(),
+            ));
+        }
         Some(get_id()?)
     } else {
         None
@@ -262,7 +287,11 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
     let (id, create) = if let Some(id) = id {
         (id, false)
     } else {
-        let (id, create) = prompt_create_item(&steam)?;
+        let (id, create) = if cmd.new {
+            (create_item(&steam)?, true)
+        } else {
+            prompt_create_item(&steam)?
+        };
         report.merge(prepared.finish_release(true)?);
         if report.failed() {
             return Ok(report);
@@ -327,6 +356,17 @@ fn confirm(yes: bool) -> Result<(), Error> {
     }
 }
 
+/// Create a new item, and store its ID in `meta.cpp`
+fn create_item(steam: &native::SteamWorkshop) -> Result<PublishedFileId, Error> {
+    let id = steam.create_item()?;
+    create::store_id(id.0)?;
+    info!(
+        "Created Workshop item {} and stored its ID in meta.cpp",
+        id.0
+    );
+    Ok(id)
+}
+
 /// Ask whether to create a new item or enter an existing ID, and store the ID in `meta.cpp`
 ///
 /// Returns the ID, and whether the item was created here.
@@ -341,15 +381,7 @@ fn prompt_create_item(steam: &native::SteamWorkshop) -> Result<(PublishedFileId,
         ])
         .interact()?
     {
-        0 => {
-            let id = steam.create_item()?;
-            create::store_id(id.0)?;
-            info!(
-                "Created Workshop item {} and stored its ID in meta.cpp",
-                id.0
-            );
-            Ok((id, true))
-        }
+        0 => Ok((create_item(steam)?, true)),
         1 => {
             let id = dialoguer::Input::<u64>::new()
                 .with_prompt("Enter existing Workshop ID")
