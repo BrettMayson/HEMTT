@@ -30,7 +30,9 @@ pub fn run(chapter: &mut Chapter) {
 }
 
 fn config(chapter: &mut Chapter) {
-    let mut output = String::from("# Lints - Config\n\n");
+    let mut output = String::from(
+        "# Lints - Config\n\nThe mistakes that HEMTT finds in Arma 3 configs, with examples of incorrect and correct code. They are checked by `hemtt check`, every build, and the [VS Code extension](../vscode.md).\n\n",
+    );
     let mut lint_text: Vec<(u32, String)> = Vec::new();
     for lint in CONFIG_LINTS.iter().filter(|l| l.display()) {
         lint_text.push((lint.sort(), get_text(&**lint, "L-C")));
@@ -43,7 +45,9 @@ fn config(chapter: &mut Chapter) {
 }
 
 fn sqf(chapter: &mut Chapter) {
-    let mut output = String::from("# Lints - SQF\n\n");
+    let mut output = String::from(
+        "# Lints - SQF\n\nThe mistakes that HEMTT finds in Arma 3 SQF scripts, with examples of incorrect and correct code. They are checked by `hemtt check`, every build, and the [VS Code extension](../vscode.md).\n\n",
+    );
     let mut lint_text: Vec<(u32, String)> = Vec::new();
     let lints = SQF_LINTS
         .iter()
@@ -69,7 +73,9 @@ fn sqf(chapter: &mut Chapter) {
 }
 
 fn stringtables(chapter: &mut Chapter) {
-    let mut output = String::from("# Lints - Stringtables\n\n");
+    let mut output = String::from(
+        "# Lints - Stringtables\n\nThe mistakes that HEMTT finds in Arma 3 stringtables, with examples of incorrect and correct code. They are checked by `hemtt check`, every build, and the [VS Code extension](../vscode.md).\n\n",
+    );
     let mut lint_text: Vec<(u32, String)> = Vec::new();
     for lint in STRINGTABLE_LINTS.iter().filter(|l| l.display()) {
         lint_text.push((lint.sort(), get_text(&**lint, "L-L")));

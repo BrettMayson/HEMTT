@@ -4,6 +4,9 @@
 
 - [Installation](installation/index.md)
   - [Arma 3 Tools](installation/arma3tools.md)
+- [Your First Mod](getting-started.md)
+- [VS Code Extension](vscode.md)
+- [AI Agents](ai-agents.md)
 
 # Mod Projects
 

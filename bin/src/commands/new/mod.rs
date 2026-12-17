@@ -21,6 +21,7 @@ mod error;
 /// Create a new project
 ///
 /// `hemtt new` is used to create a new mod. It will create a new folder with the name you provide, and create some starting files.
+/// It asks for the details of your mod, so it needs an interactive terminal.
 ///
 /// ## Interactive Setup
 ///
@@ -34,12 +35,13 @@ mod error;
 ///
 /// ## Generated Structure
 ///
-/// Creates a complete project structure with:
 /// - `.hemtt/project.toml` - Project configuration
-/// - `addons/main/` - Example addon structure
-/// - `LICENSE` - Selected license file
+/// - `addons/` - Empty folder for your addons
+/// - `LICENSE` - The selected license
 /// - `.gitignore` - Standard git ignore patterns
-/// - README template  
+///
+/// The folder is also set up as a git repository.
+/// See [Your First Mod](../getting-started.md) for how to add an addon.
 pub struct Command {
     #[clap(name = "name", verbatim_doc_comment)]
     /// The name of the new project
