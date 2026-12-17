@@ -13,7 +13,7 @@ hemtt new my_mod
 cd my_mod
 ```
 
-HEMTT asks for the name of the mod, the author, a prefix, and a license. The prefix is a short, unique name, such as `abe` for "Advanced Banana Environment". It keeps your files and functions apart from those of other mods.
+HEMTT asks for the name of the mod, the author, a prefix, and a license. The prefix is a short, unique name, such as `abe` for "Advanced Banana Environment". It keeps your files and functions apart from those of other mods. They can also be given as [options](commands/new.md#without-prompts).
 
 This creates the project's settings in `.hemtt/project.toml`. Add a version to the end of that file:
 

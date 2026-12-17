@@ -1,6 +1,17 @@
 pub struct Licenses;
 
 impl Licenses {
+    /// The names that can be used with [`Licenses::get_by_name`]
+    pub const NAMES: [&str; 7] = [
+        "apl-sa",
+        "apl",
+        "apl-nd",
+        "apache",
+        "gpl",
+        "mit",
+        "unlicense",
+    ];
+
     #[must_use]
     /// Has the user select a license
     ///

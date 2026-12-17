@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use hemtt_workspace::reporting::{Code, Diagnostic};
 
-pub struct TerminalNotInput;
+pub struct TerminalNotInput {
+    missing: Vec<&'static str>,
+}
 
 impl Code for TerminalNotInput {
     fn ident(&self) -> &'static str {
@@ -10,7 +12,11 @@ impl Code for TerminalNotInput {
     }
 
     fn message(&self) -> String {
-        "Terminal is not a TTY.".to_string()
+        "There is no interactive terminal to ask for the details of the project.".to_string()
+    }
+
+    fn help(&self) -> Option<String> {
+        Some(format!("Add {}", self.missing.join(", ")))
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {
@@ -19,7 +25,7 @@ impl Code for TerminalNotInput {
 }
 
 impl TerminalNotInput {
-    pub fn code() -> Arc<dyn Code> {
-        Arc::new(Self {})
+    pub fn code(missing: Vec<&'static str>) -> Arc<dyn Code> {
+        Arc::new(Self { missing })
     }
 }
