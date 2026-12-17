@@ -13,6 +13,106 @@ expression: "lint(stringify! (s12_invalid_args), false).0"
   [0m[36m=[0m [36mnote[0m: found type was Object
 
 
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:!=]`[0m
+   [0m[36m┌─[0m s12_invalid_args.sqf:12:6
+   [0m[36m│[0m
+[0m[36m12[0m [0m[36m│[0m if (([0m[33mgetPos[0m player) != "") then {};
+   [0m[36m│[0m      [0m[33m^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Array<PosAGL>
+           expected Number, Bool, String, Namespace, Object, Side, Group, StructuredText, Config, Display, Control, TeamMember, Task, DiaryRecord, Location
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:!=]`[0m
+   [0m[36m┌─[0m s12_invalid_args.sqf:15:22
+   [0m[36m│[0m
+[0m[36m15[0m [0m[36m│[0m if (createHashMap != [0m[33mcreateHashMap[0m) then {};
+   [0m[36m│[0m                      [0m[33m^^^^^^^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    HashMap
+           expected Number, Bool, String, Namespace, Object, Side, Group, StructuredText, Config, Display, Control, TeamMember, Task, DiaryRecord, Location
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:!=]`[0m
+   [0m[36m┌─[0m s12_invalid_args.sqf:15:5
+   [0m[36m│[0m
+[0m[36m15[0m [0m[36m│[0m if ([0m[33mcreateHashMap[0m != createHashMap) then {};
+   [0m[36m│[0m     [0m[33m^^^^^^^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    HashMap
+           expected Number, Bool, String, Namespace, Object, Side, Group, StructuredText, Config, Display, Control, TeamMember, Task, DiaryRecord, Location
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:!=]`[0m
+   [0m[36m┌─[0m s12_invalid_args.sqf:19:15
+   [0m[36m│[0m
+[0m[36m19[0m [0m[36m│[0m if (player != [0m[33m"player"[0m) then {};
+   [0m[36m│[0m               [0m[33m^^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    String
+           expected Object
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:==]`[0m
+   [0m[36m┌─[0m s12_invalid_args.sqf:13:15
+   [0m[36m│[0m
+[0m[36m13[0m [0m[36m│[0m if ([1, 2] == [0m[33m[1, 2][0m) then {};
+   [0m[36m│[0m               [0m[33m^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Array[(Number), (Number)]
+           expected Number, Bool, String, Namespace, Object, Side, Group, StructuredText, Config, Display, Control, TeamMember, Task, DiaryRecord, Location
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:==]`[0m
+   [0m[36m┌─[0m s12_invalid_args.sqf:13:5
+   [0m[36m│[0m
+[0m[36m13[0m [0m[36m│[0m if ([0m[33m[1, 2][0m == [1, 2]) then {};
+   [0m[36m│[0m     [0m[33m^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Array[(Number), (Number)]
+           expected Number, Bool, String, Namespace, Object, Side, Group, StructuredText, Config, Display, Control, TeamMember, Task, DiaryRecord, Location
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:==]`[0m
+   [0m[36m┌─[0m s12_invalid_args.sqf:14:16
+   [0m[36m│[0m
+[0m[36m14[0m [0m[36m│[0m if ({true} == {[0m[33mtrue[0m}) then {};
+   [0m[36m│[0m                [0m[33m^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Code
+           expected Number, Bool, String, Namespace, Object, Side, Group, StructuredText, Config, Display, Control, TeamMember, Task, DiaryRecord, Location
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:==]`[0m
+   [0m[36m┌─[0m s12_invalid_args.sqf:14:6
+   [0m[36m│[0m
+[0m[36m14[0m [0m[36m│[0m if ({[0m[33mtrue[0m} == {true}) then {};
+   [0m[36m│[0m      [0m[33m^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Code
+           expected Number, Bool, String, Namespace, Object, Side, Group, StructuredText, Config, Display, Control, TeamMember, Task, DiaryRecord, Location
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:==]`[0m
+   [0m[36m┌─[0m s12_invalid_args.sqf:16:67
+   [0m[36m│[0m
+[0m[36m16[0m [0m[36m│[0m [[getPos player, "Player"], [getPos cameraOn, "Camera"]] findIf { [0m[33m_x[0m == "" };
+   [0m[36m│[0m                                                                   [0m[33m^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Array
+           expected Number, Bool, String, Namespace, Object, Side, Group, StructuredText, Config, Display, Control, TeamMember, Task, DiaryRecord, Location
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:==]`[0m
+   [0m[36m┌─[0m s12_invalid_args.sqf:18:10
+   [0m[36m│[0m
+[0m[36m18[0m [0m[36m│[0m if (1 == [0m[33m"1"[0m) then {};
+   [0m[36m│[0m          [0m[33m^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    String
+           expected Number
+
+
 [0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:setFuel]`[0m
   [0m[36m┌─[0m s12_invalid_args.sqf:3:26
   [0m[36m│[0m

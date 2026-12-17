@@ -26,11 +26,20 @@ impl Lint<LintData> for LintS12InvalidArgs {
 **Incorrect**
 ```sqf
 (vehicle player) setFuel true; // bad args: takes number 0-1
+if (getPos player != [0, 0, 0]) then {}; // arrays can't be compared with `==` or `!=`
+if (1 == "1") then {}; // `==` and `!=` can't compare different types
+```
+
+**Correct**
+```sqf
+if (getPos player isNotEqualTo [0, 0, 0]) then {};
 ```
 
 ### Explanation
 
 Checks correct syntax usage.
+
+`==` and `!=` can't compare arrays, code or hashmaps, or values of two different types, `isEqualTo` and `isNotEqualTo` can.
 
 ### Ignoring False Positives
 
