@@ -39,6 +39,7 @@
   - [publish](commands/publish.md)
   - [release](commands/release.md)
   - [script](commands/script.md)
+  - [test](commands/test.md)
   - [value](commands/value.md)
 - [Rhai](rhai/index.md)
   - [Libraries](rhai/library/index.md)

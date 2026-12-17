@@ -80,18 +80,18 @@ fn build_pbo_contents() {
     run(&["build"]).succeeds();
     let mut main = open(".hemttout/build/addons/tst_main.pbo");
     let files = names(&main);
-    assert!(files.contains(&"config.bin".to_string()), "{files:?}");
+    assert!(files.iter().any(|i| i == "config.bin"), "{files:?}");
     assert!(
-        !files.contains(&"config.cpp".to_string()),
+        !files.iter().any(|i| i == "config.cpp"),
         "rapified: {files:?}"
     );
-    assert!(files.contains(&"stringtable.bin".to_string()), "{files:?}");
+    assert!(files.iter().any(|i| i == "stringtable.bin"), "{files:?}");
     assert!(
-        files.contains(&"functions\\fnc_hello.sqf".to_string()),
+        files.iter().any(|i| i == "functions\\fnc_hello.sqf"),
         "{files:?}"
     );
     assert!(
-        files.contains(&"functions\\fnc_hello.sqfc".to_string()),
+        files.iter().any(|i| i == "functions\\fnc_hello.sqfc"),
         "{files:?}"
     );
     assert!(
@@ -203,13 +203,15 @@ fn removed_files_leave_the_next_build() {
     run(&["build"]).succeeds();
     assert!(
         names(&open(".hemttout/build/addons/tst_main.pbo"))
-            .contains(&"data\\notes.txt".to_string())
+            .iter()
+            .any(|i| i == "data\\notes.txt")
     );
     fs_err::remove_file("addons/main/data/notes.txt").unwrap();
     run(&["build"]).succeeds();
     assert!(
         !names(&open(".hemttout/build/addons/tst_main.pbo"))
-            .contains(&"data\\notes.txt".to_string())
+            .iter()
+            .any(|i| i == "data\\notes.txt")
     );
 }
 
@@ -596,15 +598,15 @@ fn addon_toml_excludes_are_relative_to_the_addon() {
     let pbo = open(".hemttout/build/addons/tst_main.pbo");
     let files = names(&pbo);
     assert!(
-        files.contains(&"extra\\raw.cpp".to_string()),
+        files.iter().any(|i| i == "extra\\raw.cpp"),
         "packed as is: {files:?}"
     );
     assert!(
-        !files.contains(&"extra\\raw.bin".to_string()),
+        !files.iter().any(|i| i == "extra\\raw.bin"),
         "not rapified: {files:?}"
     );
-    assert!(!files.contains(&"data\\notes.txt".to_string()), "{files:?}");
-    assert!(!files.contains(&"addon.toml".to_string()), "{files:?}");
+    assert!(!files.iter().any(|i| i == "data\\notes.txt"), "{files:?}");
+    assert!(!files.iter().any(|i| i == "addon.toml"), "{files:?}");
     assert_eq!(pbo.properties().get("iso").unwrap(), "14001");
     assert!(
         !open(".hemttout/build/addons/tst_common.pbo")
@@ -625,8 +627,8 @@ fn addon_toml_rapify_disabled() {
     );
     run(&["build"]).succeeds();
     let files = names(&open(".hemttout/build/addons/tst_common.pbo"));
-    assert!(files.contains(&"config.cpp".to_string()), "{files:?}");
-    assert!(!files.contains(&"config.bin".to_string()), "{files:?}");
+    assert!(files.iter().any(|i| i == "config.cpp"), "{files:?}");
+    assert!(!files.iter().any(|i| i == "config.bin"), "{files:?}");
 }
 
 // hooks
@@ -684,11 +686,11 @@ fn glob_includes_are_released() {
         .map(|n| n.unwrap().replace('\\', "/"))
         .collect();
     assert!(
-        names.contains(&"@tst/docs/guide.md".to_string()),
+        names.iter().any(|i: &String| i == "@tst/docs/guide.md"),
         "{names:?}"
     );
     assert!(
-        names.contains(&"@tst/docs/img/pic.png".to_string()),
+        names.iter().any(|i: &String| i == "@tst/docs/img/pic.png"),
         "{names:?}"
     );
 }
@@ -741,8 +743,8 @@ fn uppercase_extensions_are_compiled() {
     write("addons/main/UPPER.SQF", "systemChat str _undefinedUpper;\n");
     run(&["build"]).succeeds().prints("_undefinedUpper");
     let files = names(&open(".hemttout/build/addons/tst_main.pbo"));
-    assert!(files.contains(&"UPPER.SQF".to_string()), "{files:?}");
-    assert!(files.contains(&"UPPER.sqfc".to_string()), "{files:?}");
+    assert!(files.iter().any(|i| i == "UPPER.SQF"), "{files:?}");
+    assert!(files.iter().any(|i| i == "UPPER.sqfc"), "{files:?}");
 }
 
 #[sealed_test]
@@ -769,7 +771,7 @@ fn nested_includes_and_spaces_in_paths() {
     );
     run(&["build"]).succeeds();
     let mut pbo = open(".hemttout/build/addons/tst_main.pbo");
-    assert!(names(&pbo).contains(&"my folder\\my file.sqfc".to_string()));
+    assert!(names(&pbo).iter().any(|i| i == "my folder\\my file.sqfc"));
     assert!(config(&mut pbo).contains("v = \"tst_main_deep\";"));
 }
 
@@ -788,7 +790,7 @@ fn mission_in_an_addon() {
     let mut pbo = open(".hemttout/build/addons/tst_main.pbo");
     let files = names(&pbo);
     assert!(
-        files.contains(&"missions\\test.VR\\init.sqfc".to_string()),
+        files.iter().any(|i| i == "missions\\test.VR\\init.sqfc"),
         "{files:?}"
     );
     let sqm = file(&mut pbo, "missions\\test.VR\\mission.sqm");

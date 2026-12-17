@@ -4,6 +4,8 @@
 //! [`workflow::publish`] sequences the Steam operations,
 //! and [`native`] makes the Steamworks SDK calls.
 
+use std::io::IsTerminal;
+
 use steamworks::PublishedFileId;
 
 use crate::{
@@ -192,6 +194,18 @@ const APP_ID: steamworks::AppId = steamworks::AppId(107_410);
 /// hemtt publish --dry-run
 /// ```
 ///
+/// ## Confirmation
+///
+/// Before connecting to Steam, `hemtt publish` prints the same summary as `--dry-run` and asks to confirm.
+/// For a new item, the summary is shown before the item is created, so declining leaves nothing on the Workshop.
+///
+/// Use `--yes` (`-y`) to publish without asking.
+/// HEMTT does not ask when it is not running in an interactive terminal, such as in CI, so `--yes` is not needed there.
+///
+/// ```bash
+/// hemtt publish --yes
+/// ```
+///
 pub struct Command {
     #[clap(flatten)]
     pub build: BuildArgs,
@@ -204,6 +218,12 @@ pub struct Command {
     ///
     /// Builds the release and prints all configured metadata, media, dependencies, Change Note, and content that would be sent to the Steam Workshop, without connecting to Steam or modifying the Workshop item.
     pub dry_run: bool,
+
+    #[arg(long = "yes", short = 'y')]
+    /// Publish without asking for confirmation
+    ///
+    /// Not needed when HEMTT is not running in an interactive terminal, such as in CI, as it does not ask there.
+    pub yes: bool,
 
     #[clap(flatten)]
     pub global: crate::GlobalArgs,
@@ -224,25 +244,31 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
     let Some(mut prepared) = prepared else {
         return Ok(report);
     };
-    if cmd.dry_run {
+    // A new item's ID must be in the release before it is finished, and creating the item
+    // happens after confirming, so only an existing item's release is finished first
+    if id.is_some() || cmd.dry_run {
         report.merge(prepared.finish_release(false)?);
         if report.failed() {
             return Ok(report);
         }
-        prepared.print();
+    }
+    prepared.print();
+    if cmd.dry_run {
+        info!("Dry run, nothing was submitted to Steam");
         return Ok(report);
     }
+    confirm(cmd.yes)?;
     let steam = native::SteamWorkshop::connect()?;
-    let assigned_id = id.is_none();
     let (id, create) = if let Some(id) = id {
         (id, false)
     } else {
-        prompt_create_item(&steam)?
+        let (id, create) = prompt_create_item(&steam)?;
+        report.merge(prepared.finish_release(true)?);
+        if report.failed() {
+            return Ok(report);
+        }
+        (id, create)
     };
-    report.merge(prepared.finish_release(assigned_id)?);
-    if report.failed() {
-        return Ok(report);
-    }
     workflow::publish(
         &steam,
         id,
@@ -277,6 +303,28 @@ pub fn get_id() -> Result<PublishedFileId, Error> {
         .filter(|id| *id > 0)
         .ok_or(Error::PublishedIdNotFound)?;
     Ok(PublishedFileId(id))
+}
+
+/// Ask to go ahead with the publish shown
+///
+/// Skipped when `yes` was given, or when there is no one to ask:
+/// in CI, or when stdin is not an interactive terminal.
+///
+/// # Errors
+/// Returns an error if the publish is declined.
+fn confirm(yes: bool) -> Result<(), Error> {
+    if yes || crate::is_ci() || !std::io::stdin().is_terminal() {
+        return Ok(());
+    }
+    if dialoguer::Confirm::new()
+        .with_prompt("Publish to the Steam Workshop?")
+        .default(false)
+        .interact()?
+    {
+        Ok(())
+    } else {
+        Err(Error::Workshop("Publishing cancelled".to_string()))
+    }
 }
 
 /// Ask whether to create a new item or enter an existing ID, and store the ID in `meta.cpp`

@@ -362,7 +362,7 @@ impl Diagnostic {
                         self.code.clone(),
                     )),
                     source: Some("hemtt".to_string()),
-                    message: self.message.clone(),
+                    message: self.lsp_message(label),
                     related_information: None,
                     tags: None,
                     code_description: self.link.as_ref().and_then(|link| {
@@ -375,6 +375,37 @@ impl Diagnostic {
             ));
         }
         diags
+    }
+}
+
+#[cfg(feature = "lsp")]
+impl Diagnostic {
+    /// The message, followed by what the terminal output would show around
+    /// it: the label's own message, then any help, notes and suggestions.
+    /// Editors only show the message, so without these an LSP diagnostic says
+    /// less than the same diagnostic on the command line.
+    fn lsp_message(&self, label: &Label) -> String {
+        use std::fmt::Write;
+        let mut message = self.message.clone();
+        if let Some(label_message) = &label.message
+            && !label_message.is_empty()
+            && label_message != &self.message
+        {
+            message.push('\n');
+            message.push_str(label_message);
+        }
+        for (kind, lines) in [
+            ("help", &self.help),
+            ("note", &self.notes),
+            ("try", &self.suggestions),
+        ] {
+            for line in lines {
+                let _ = write!(message, "\n{kind}: {line}");
+            }
+        }
+        // help text colours code for the terminal, which an editor would
+        // show as garbage
+        String::from_utf8(strip_ansi_escapes::strip(message.as_bytes())).unwrap_or(message)
     }
 }
 
@@ -423,6 +454,47 @@ mod tests {
         assert_eq!(lsp.len(), 1, "{lsp:?}");
         assert_eq!(lsp[0].1.range.start.line, 1, "should be the primary label");
         assert_eq!(lsp[0].1.message, "redefining macro");
+    }
+
+    /// The editor only shows the message, so the help and notes the terminal
+    /// would print around it are carried in it.
+    #[test]
+    fn message_carries_label_help_and_notes() {
+        let path = file("line one\n");
+        let mut diag = Diagnostic::new("X", "problem")
+            .with_label(Label::primary(path, 0..4).with_message("this one"));
+        diag.help.push("do this".to_string());
+        diag.notes.push("because".to_string());
+        let lsp = diag.to_lsp(&WorkspaceFiles::new());
+        assert_eq!(
+            lsp[0].1.message,
+            "problem\nthis one\nhelp: do this\nnote: because"
+        );
+    }
+
+    /// An unsaved buffer differs from the file on disk; positions must come
+    /// from the content that was checked.
+    #[test]
+    fn positions_come_from_the_checked_content() {
+        let path = file("one\n");
+        let database = crate::SourceDatabase::new();
+        let id = database.file_id(&path);
+        database.set_overlay(id, "added\nlines\none\n", 1);
+        let diag = Diagnostic::new("X", "problem").with_label(Label::primary(path, 12..15));
+        let lsp = diag.to_lsp(&WorkspaceFiles::with_database(database));
+        assert_eq!(lsp[0].1.range.start.line, 2);
+        assert_eq!(lsp[0].1.range.end.character, 3);
+    }
+
+    /// Help text colours code for the terminal; the editor gets plain text.
+    #[test]
+    fn message_has_no_terminal_colours() {
+        let path = file("line one\n");
+        let mut diag = Diagnostic::new("X", "problem").with_label(Label::primary(path, 0..4));
+        diag.help
+            .push(format!("add a semicolon {}", super::Yellow.paint(";")));
+        let lsp = diag.to_lsp(&WorkspaceFiles::new());
+        assert_eq!(lsp[0].1.message, "problem\nhelp: add a semicolon ;");
     }
 
     /// Two primaries are two separate places the same problem occurs.

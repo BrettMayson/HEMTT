@@ -90,7 +90,7 @@ private _varI = 55;
 filter = [orig, {_x + 1}] call CBA_fnc_filter;
 
 private _varJ = 123;
-[player, {x = _varJ}] call ace_common_fnc_cachedcall;
+[player, {x = _varJ}, SOME_NAMESPACE, "UID", 5] call ace_common_fnc_cachedcall;
 
 for "_test10" from 1 to 1 step 0.1 do {};
 [5] params ["_test11"];
@@ -176,7 +176,7 @@ _varS + 1;
 
 private _test16 = [] call { xxx = 1}; // error on `=` because rhs is assignment
 hashValue _test16; // error, _test16 is assignment
-hashValue nil; // explicit nil is allowed
+str nil; // explicit nil is allowed
 
 private _varT = switch (test_var) do {
     case 1: { {objNull} };

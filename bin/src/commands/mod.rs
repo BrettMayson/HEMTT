@@ -15,6 +15,7 @@ pub mod new;
 pub mod publish;
 pub mod release;
 pub mod script;
+pub mod test;
 pub mod utils;
 pub mod value;
 pub mod wiki;

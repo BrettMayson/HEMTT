@@ -80,7 +80,7 @@ impl Code for CodeStringtableUnknownLanguage {
         Some(self.unknown_info.clone())
     }
     fn help(&self) -> Option<String> {
-        Some("Unknown languages will not be binerized".to_string())
+        Some("Unknown languages will not be binarized".to_string())
     }
     fn diagnostic(&self) -> Option<Diagnostic> {
         self.diagnostic.clone()

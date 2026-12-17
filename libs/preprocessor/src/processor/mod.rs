@@ -539,4 +539,38 @@ pub mod tests {
             [] as [hemtt_workspace::FileId; 0]
         );
     }
+
+    /// A file that isn't open in the editor can still change on disk, such as
+    /// by a `git checkout`, and its old tokens must not be reused.
+    #[test]
+    fn run_with_sources_sees_changes_on_disk() {
+        use hemtt_workspace::SourceDatabase;
+
+        let workspace = hemtt_workspace::Workspace::builder()
+            .memory()
+            .finish(None, false, &hemtt_common::config::PDriveOption::Disallow)
+            .unwrap();
+        let included = workspace.join("included.hpp").unwrap();
+        let root = workspace.join("root.hpp").unwrap();
+        root.create_file()
+            .unwrap()
+            .write_all(b"#include \"included.hpp\"\n")
+            .unwrap();
+
+        let sources = SourceDatabase::new();
+        for value in ["old_value", "new_value"] {
+            included
+                .create_file()
+                .unwrap()
+                .write_all(value.as_bytes())
+                .unwrap();
+            let processed = crate::Processor::run_with_sources(
+                &root,
+                &hemtt_common::config::PreprocessorOptions::default(),
+                &sources,
+            )
+            .unwrap();
+            assert_eq!(processed.as_str().trim(), value);
+        }
+    }
 }

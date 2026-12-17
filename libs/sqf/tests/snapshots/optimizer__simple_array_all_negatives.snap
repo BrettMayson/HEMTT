@@ -34,6 +34,7 @@ Statements {
                         source: "}",
                         span: 29..30,
                         issues: [],
+                        calls: [],
                     },
                 ),
                 Array(
@@ -48,4 +49,5 @@ Statements {
     source: "\n\na = selectRandom [[]];   \n{} forEach [];           \n",
     span: 2..42,
     issues: [],
+    calls: [],
 }

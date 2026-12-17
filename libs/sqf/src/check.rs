@@ -37,10 +37,6 @@ pub struct Checked {
 /// Callers are left with what genuinely differs between them - the CLI
 /// compiles the statements and pushes the report to the addon, the language
 /// server turns the codes into LSP diagnostics.
-///
-/// # Panics
-///
-/// Panics if reading the SQF file fails.
 pub fn check(
     processed: &Processed,
     project: Option<&ProjectConfig>,
@@ -62,9 +58,17 @@ pub fn check(
                 manager,
             );
             codes.extend(lints);
+            let fallback;
+            let raw_source =
+                if let Some((_, content)) = processed.sources().iter().find(|(p, _)| p == path) {
+                    content.as_str()
+                } else {
+                    fallback = path.read_to_string().unwrap_or_default();
+                    fallback.as_str()
+                };
             codes.extend(analyze_toml(
                 &statements,
-                &path.read_to_string().expect("Failed to read SQF file"),
+                raw_source,
                 path,
                 project,
                 processed,
@@ -176,5 +180,101 @@ mod tests {
         let checked = checked("private _x = ;\n");
         assert!(checked.statements.is_none());
         assert!(!checked.codes.is_empty());
+    }
+
+    #[test]
+    fn check_reads_overlay_without_disk_file() {
+        let workspace = Workspace::builder()
+            .memory()
+            .finish(None, false, &hemtt_common::config::PDriveOption::Disallow)
+            .expect("workspace");
+        let path = workspace.join("unsaved.sqf").expect("join");
+        let sources = hemtt_workspace::SourceDatabase::new();
+        let id = sources.file_id(&path);
+        sources.set_overlay(id, "private _x = 1;\n", 1);
+
+        let processed = hemtt_preprocessor::Processor::run_with_sources(
+            &path,
+            &hemtt_common::config::PreprocessorOptions::default(),
+            &sources,
+        )
+        .expect("preprocesses from overlay");
+
+        let checked = check(
+            &processed,
+            None,
+            &Arc::new(Addon::test_addon()),
+            &path,
+            Arc::new(Database::a3(false)),
+            None,
+        );
+        assert!(checked.statements.is_some());
+    }
+
+    #[test]
+    fn analyze_toml_reads_overlay_instead_of_disk() {
+        struct Cleanup(std::path::PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = fs_err::remove_dir_all(&self.0);
+            }
+        }
+
+        let dir =
+            std::env::temp_dir().join(format!("hemtt_sqf_check_overlay_{}", std::process::id()));
+        let _cleanup = Cleanup(dir.clone());
+        let hemtt_dir = dir.join(".hemtt");
+        let lints_dir = hemtt_dir.join("lints");
+        fs_err::create_dir_all(&lints_dir).expect("create lints dir");
+        fs_err::write(
+            hemtt_dir.join("project.toml"),
+            "name = \"test\"\nprefix = \"tst\"\n",
+        )
+        .expect("write project.toml");
+        fs_err::write(
+            lints_dir.join("forbid.toml"),
+            "message = \"forbidden\"\n[sqf.file]\npatterns = [\"FORBIDDEN_TOKEN\"]\n",
+        )
+        .expect("write toml lint");
+        let project =
+            hemtt_common::config::ProjectConfig::from_file(&hemtt_dir.join("project.toml"))
+                .expect("load project");
+
+        let workspace = Workspace::builder()
+            .memory()
+            .finish(None, false, &hemtt_common::config::PDriveOption::Disallow)
+            .expect("workspace");
+        let path = workspace.join("test.sqf").expect("join");
+        {
+            use std::io::Write;
+            path.create_file()
+                .expect("create")
+                .write_all(b"private _x = \"clean\";\n")
+                .expect("write");
+        }
+
+        let sources = hemtt_workspace::SourceDatabase::new();
+        let id = sources.file_id(&path);
+        sources.set_overlay(id, "private _x = \"FORBIDDEN_TOKEN\";\n", 1);
+
+        let processed = hemtt_preprocessor::Processor::run_with_sources(
+            &path,
+            &hemtt_common::config::PreprocessorOptions::default(),
+            &sources,
+        )
+        .expect("preprocesses");
+        let checked = check(
+            &processed,
+            Some(&project),
+            &Arc::new(Addon::test_addon()),
+            &path,
+            Arc::new(Database::a3(false)),
+            None,
+        );
+        assert!(
+            checked.codes.iter().any(|c| c.message() == "forbidden"),
+            "expected TOML lint on overlay content, got: {:?}",
+            idents(&checked.codes)
+        );
     }
 }

@@ -100,13 +100,27 @@ impl Config {
             tracing::debug!("{} not found in CfgPatches", target);
             return 0;
         };
-        let len = classes_to_add.len();
-        if let Value::Array(arr) = value {
-            for unit in classes_to_add {
-                arr.items.push(super::Item::Str(unit.to_str()));
+        let Value::Array(arr) = value else {
+            tracing::debug!("{} in CfgPatches is not an array", target);
+            return 0;
+        };
+        // Arma compares class names case-insensitively, a class listed by hand is not added again
+        let mut listed = arr
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                super::Item::Str(s) => Some(s.value().to_lowercase()),
+                _ => None,
+            })
+            .collect::<std::collections::HashSet<_>>();
+        let mut added = 0;
+        for class in classes_to_add {
+            if listed.insert(class.as_str().to_lowercase()) {
+                arr.items.push(super::Item::Str(class.to_str()));
+                added += 1;
             }
         }
-        len
+        added
     }
 }
 

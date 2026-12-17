@@ -88,6 +88,7 @@ enum Commands {
     #[clap(alias = "ln")]
     Localization(commands::localization::Command),
     Script(commands::script::Command),
+    Test(commands::test::Command),
     Utils(commands::utils::Command),
     Value(commands::value::Command),
     Wiki(commands::wiki::Command),
@@ -191,6 +192,7 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
         Commands::Publish(cmd) => commands::publish::execute(cmd),
         Commands::Localization(cmd) => commands::localization::execute(cmd),
         Commands::Script(cmd) => commands::script::execute(cmd),
+        Commands::Test(cmd) => commands::test::execute(cmd),
         Commands::Utils(cmd) => commands::utils::execute(cmd),
         Commands::Value(cmd) => commands::value::execute(cmd),
         Commands::Wiki(cmd) => commands::wiki::execute(cmd),

@@ -325,6 +325,18 @@ pub struct LaunchArgs {
     dry_run: bool,
 }
 
+impl LaunchArgs {
+    #[must_use]
+    /// Arguments for a single instance launched by HEMTT to control Arma
+    pub fn for_controller(passthrough: Vec<String>) -> Self {
+        Self {
+            passthrough: Some(passthrough),
+            instances: Some(1),
+            ..Default::default()
+        }
+    }
+}
+
 /// Execute the launch command
 ///
 /// # Errors

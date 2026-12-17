@@ -33,8 +33,8 @@ createHashMapFromArray [];
 createHashMapFromArray [["a", 1], ["b", 2], ["c", 3]];
 
 lineIntersects [eyePos player, aimPos chopper, player, chopper];
-lineIntersects [[eyePos player, aimPos chopper, player, chopper]];
-lineIntersects [[eyePos player, aimPos chopper, player, chopper], [eyePos player, aimPos chopper, player, chopper]];
+lineIntersects [[[eyePos player, aimPos chopper, player, chopper]]];
+lineIntersects [[[eyePos player, aimPos chopper, player, chopper], [eyePos player, aimPos chopper, player, chopper]]];
 
 // params is handled in commands.rs
 params ["_var1", objNull];

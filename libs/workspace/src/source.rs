@@ -80,9 +80,9 @@ struct Overlay {
     version: u64,
 }
 
-/// Memoized `parse(file)` query result: the [`SourceSnapshot`] version it
-/// was computed from, and the resulting tokens.
-type CachedTokens = (u64, Arc<Vec<Arc<Token>>>);
+/// Memoized `parse(file)` query result: the [`SourceSnapshot`] it was
+/// computed from, and the resulting tokens.
+type CachedTokens = (SourceSnapshot, Arc<Vec<Arc<Token>>>);
 
 #[derive(Debug, Default)]
 struct Inner {
@@ -90,9 +90,9 @@ struct Inner {
     paths: HashMap<FileId, WorkspacePath>,
     overlays: HashMap<FileId, Overlay>,
     /// Memoized `parse(file)` query results, keyed by the [`FileId`] and the
-    /// [`SourceSnapshot`] version they were computed from. A version
-    /// mismatch (e.g. an LSP edit bumping the overlay version) invalidates
-    /// the entry naturally on the next lookup.
+    /// [`SourceSnapshot`] they were computed from. A different version (e.g.
+    /// an LSP edit) or different content (e.g. the file changed on disk)
+    /// invalidates the entry naturally on the next lookup.
     tokens: HashMap<FileId, CachedTokens>,
     /// Forward include edges: file -> the files it directly `#include`s.
     dependencies: HashMap<FileId, HashSet<FileId>>,
@@ -240,8 +240,12 @@ impl SourceDatabase {
 
     /// Memoized `parse(file)` query.
     ///
-    /// Returns the cached token stream for `id` if one was computed at the
-    /// same `version`, otherwise runs `compute` and caches the result.
+    /// Returns the cached token stream for `id` if one was computed from the
+    /// same version and content as `snapshot`, otherwise runs `compute` and
+    /// caches the result.
+    ///
+    /// The version alone is not enough: files read from the workspace/VFS
+    /// are always version `0`, even after they change on disk.
     ///
     /// This makes the parse step reusable across:
     /// - repeated includes of the same file under the same content version
@@ -254,13 +258,14 @@ impl SourceDatabase {
     pub fn get_or_parse<E>(
         &self,
         id: FileId,
-        version: u64,
+        snapshot: &SourceSnapshot,
         compute: impl FnOnce() -> Result<Vec<Arc<Token>>, E>,
     ) -> Result<Arc<Vec<Arc<Token>>>, E> {
         {
             let inner = self.inner.read().expect("SourceDatabase lock poisoned");
-            if let Some((cached_version, tokens)) = inner.tokens.get(&id)
-                && *cached_version == version
+            if let Some((cached, tokens)) = inner.tokens.get(&id)
+                && cached.version == snapshot.version
+                && cached.content == snapshot.content
             {
                 return Ok(tokens.clone());
             }
@@ -270,7 +275,7 @@ impl SourceDatabase {
             .write()
             .expect("SourceDatabase lock poisoned")
             .tokens
-            .insert(id, (version, tokens.clone()));
+            .insert(id, (snapshot.clone(), tokens.clone()));
         Ok(tokens)
     }
 
@@ -434,6 +439,14 @@ mod tests {
         )
     }
 
+    fn snapshot(content: &str, version: u64) -> SourceSnapshot {
+        SourceSnapshot {
+            content: Arc::from(content),
+            version,
+            origin: SourceOrigin::Workspace,
+        }
+    }
+
     #[test]
     fn get_or_parse_computes_once_per_version() {
         let workspace = memory_workspace();
@@ -443,7 +456,7 @@ mod tests {
         let calls = std::sync::atomic::AtomicUsize::new(0);
 
         let compute = |db: &SourceDatabase| {
-            db.get_or_parse::<()>(id, 1, || {
+            db.get_or_parse::<()>(id, &snapshot("x", 1), || {
                 calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 Ok(vec![Arc::new(dummy_token(&path))])
             })
@@ -457,24 +470,26 @@ mod tests {
     }
 
     #[test]
-    fn get_or_parse_recomputes_on_version_change() {
+    fn get_or_parse_recomputes_on_version_or_content_change() {
         let workspace = memory_workspace();
         let path = workspace.join("test.hpp").unwrap();
         let db = SourceDatabase::new();
         let id = db.file_id(&path);
         let calls = std::sync::atomic::AtomicUsize::new(0);
 
-        let compute = |db: &SourceDatabase, version: u64| {
-            db.get_or_parse::<()>(id, version, || {
+        let compute = |content: &str, version: u64| {
+            db.get_or_parse::<()>(id, &snapshot(content, version), || {
                 calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 Ok(vec![Arc::new(dummy_token(&path))])
             })
             .unwrap()
         };
 
-        compute(&db, 1);
-        compute(&db, 2);
+        compute("x", 1);
+        compute("x", 2);
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        compute("y", 2);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
     }
 
     #[test]

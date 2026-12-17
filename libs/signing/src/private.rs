@@ -4,7 +4,7 @@ use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 use hemtt_common::io::{ReadExt, WriteExt};
 use hemtt_pbo::{BISignVersion, ReadablePbo};
 use rsa::{
-    BoxedUint, RsaPrivateKey,
+    BoxedUint, PrivateKey,
     traits::{PrivateKeyParts, PublicKeyParts},
 };
 use zeroize::Zeroize;
@@ -52,7 +52,7 @@ impl BIPrivateKey {
     /// If RSA generation fails.
     pub fn generate(length: u32, authority: &str) -> Result<Self, Error> {
         let mut rng = rand::rng();
-        let mut rsa = RsaPrivateKey::new(&mut rng, length as usize)?;
+        let mut rsa = PrivateKey::new(&mut rng, length as usize)?;
         rsa.precompute()?;
         let primes = rsa.primes();
         let qinv = rsa.qinv().expect(
@@ -63,8 +63,8 @@ impl BIPrivateKey {
             length,
             exponent: rsa.e().clone(),
             n: rsa.n().clone().get(),
-            p: primes[0].clone(),
-            q: primes[1].clone(),
+            p: (*primes[0]).clone(),
+            q: (*primes[1]).clone(),
             dp: rsa.dp().expect(
                 "dp should be precomputed, if it's not, the precompute failed and we should return",
             ).clone(),
