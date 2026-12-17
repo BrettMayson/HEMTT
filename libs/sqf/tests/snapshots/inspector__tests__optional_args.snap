@@ -2,4 +2,4 @@
 source: libs/sqf/tests/inspector.rs
 expression: "(issues.len(), issues)"
 ---
-(0, [])
+(5, [NewerUsage(NewerUsage { command: "addWeaponItem", usage: Argument("instant"), version: Version { major: 1, minor: 96 }, span: 57..61 }), NewerUsage(NewerUsage { command: "addWeaponItem", usage: Argument("instant"), version: Version { major: 1, minor: 96 }, span: 103..107 }), NewerUsage(NewerUsage { command: "selectionPosition", usage: Syntax, version: Version { major: 1, minor: 50 }, span: 234..251 }), NewerUsage(NewerUsage { command: "selectionPosition", usage: Argument("LOD"), version: Version { major: 2, minor: 6 }, span: 256..264 }), NewerUsage(NewerUsage { command: "select", usage: Syntax, version: Version { major: 1, minor: 32 }, span: 766..772 })])

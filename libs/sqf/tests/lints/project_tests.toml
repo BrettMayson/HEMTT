@@ -59,3 +59,8 @@ enabled = true
 
 [lints.sqf.branch_types_mismatch]
 enabled = true
+
+[lints.sqf.unknown_value]
+options.ignore = [
+    "my_brush",
+]

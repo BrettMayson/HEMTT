@@ -1,0 +1,97 @@
+---
+source: libs/sqf/tests/lints.rs
+expression: "lint(stringify! (s62_impossible_comparison), true).0"
+---
+[0m[1m[38;5;11mwarning[L-S62][0m[1m: `admin` never returns 3[0m
+  [0m[36m┌─[0m s62_impossible_comparison.sqf:8:27
+  [0m[36m│[0m
+[0m[36m8[0m [0m[36m│[0m if (admin owner player == [0m[33m3[0m) then {};
+  [0m[36m│[0m                           [0m[33m^[0m [0m[33mthis is always false[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: it returns one of: 0, 1, 2
+
+
+[0m[1m[38;5;11mwarning[L-S62][0m[1m: `behaviour` never returns "panic"[0m
+  [0m[36m┌─[0m s62_impossible_comparison.sqf:7:25
+  [0m[36m│[0m
+[0m[36m7[0m [0m[36m│[0m if (behaviour player == [0m[33m"panic"[0m) then {};
+  [0m[36m│[0m                         [0m[33m^^^^^^^[0m [0m[33mthis is always false[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: it returns one of: "CARELESS", "SAFE", "AWARE", "COMBAT", "STEALTH", "ERROR"
+
+
+[0m[1m[38;5;11mwarning[L-S62][0m[1m: `stance` never returns "Crouch"[0m
+   [0m[36m┌─[0m s62_impossible_comparison.sqf:16:10
+   [0m[36m│[0m
+[0m[36m16[0m [0m[36m│[0m     case [0m[33m"Crouch"[0m;
+   [0m[36m│[0m          [0m[33m^^^^^^^^[0m [0m[33mthis case is never used[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: it returns "CROUCH", and `switch` is case-sensitive
+   [0m[36m=[0m [32mtry[0m: "CROUCH"
+
+
+[0m[1m[38;5;11mwarning[L-S62][0m[1m: `stance` never returns "LYING"[0m
+   [0m[36m┌─[0m s62_impossible_comparison.sqf:18:10
+   [0m[36m│[0m
+[0m[36m18[0m [0m[36m│[0m     case [0m[33m"LYING"[0m: {};
+   [0m[36m│[0m          [0m[33m^^^^^^^[0m [0m[33mthis case is never used[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: it returns one of: "STAND", "CROUCH", "PRONE", "UNDEFINED", ""
+
+
+[0m[1m[38;5;11mwarning[L-S62][0m[1m: `stance` never returns "PRONED"[0m
+  [0m[36m┌─[0m s62_impossible_comparison.sqf:5:5
+  [0m[36m│[0m
+[0m[36m5[0m [0m[36m│[0m if ([0m[33m"PRONED"[0m == stance player) then {};
+  [0m[36m│[0m     [0m[33m^^^^^^^^[0m [0m[33mthis is always false[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: it returns one of: "STAND", "CROUCH", "PRONE", "UNDEFINED", ""
+  [0m[36m=[0m [32mtry[0m: "PRONE"
+
+
+[0m[1m[38;5;11mwarning[L-S62][0m[1m: `stance` never returns "Prone"[0m
+   [0m[36m┌─[0m s62_impossible_comparison.sqf:12:32
+   [0m[36m│[0m
+[0m[36m12[0m [0m[36m│[0m if (stance player isNotEqualTo [0m[33m"Prone"[0m) then {};
+   [0m[36m│[0m                                [0m[33m^^^^^^^[0m [0m[33mthis is always true[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: it returns "PRONE", and `isNotEqualTo` is case-sensitive
+   [0m[36m=[0m [32mtry[0m: "PRONE"
+
+
+[0m[1m[38;5;11mwarning[L-S62][0m[1m: `stance` never returns "STANDING"[0m
+  [0m[36m┌─[0m s62_impossible_comparison.sqf:4:22
+  [0m[36m│[0m
+[0m[36m4[0m [0m[36m│[0m if (stance player == [0m[33m"STANDING"[0m) then {};
+  [0m[36m│[0m                      [0m[33m^^^^^^^^^^[0m [0m[33mthis is always false[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: it returns one of: "STAND", "CROUCH", "PRONE", "UNDEFINED", ""
+
+
+[0m[1m[38;5;11mwarning[L-S62][0m[1m: `stance` never returns "STANDING"[0m
+  [0m[36m┌─[0m s62_impossible_comparison.sqf:6:22
+  [0m[36m│[0m
+[0m[36m6[0m [0m[36m│[0m if (stance player != [0m[33mSTANCE[0m) then {};
+  [0m[36m│[0m                      [0m[33m^^^^^^[0m [0m[33mthis is always true[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: it returns one of: "STAND", "CROUCH", "PRONE", "UNDEFINED", ""
+
+
+[0m[1m[38;5;11mwarning[L-S62][0m[1m: `stance` never returns "crouch"[0m
+   [0m[36m┌─[0m s62_impossible_comparison.sqf:13:32
+   [0m[36m│[0m
+[0m[36m13[0m [0m[36m│[0m if (stance player in ["STAND", [0m[33m"crouch"[0m]) then {};
+   [0m[36m│[0m                                [0m[33m^^^^^^^^[0m [0m[33mthis never matches[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: it returns "CROUCH", and `in` is case-sensitive
+   [0m[36m=[0m [32mtry[0m: "CROUCH"
+
+
+[0m[1m[38;5;11mwarning[L-S62][0m[1m: `stance` never returns "stand"[0m
+   [0m[36m┌─[0m s62_impossible_comparison.sqf:11:29
+   [0m[36m│[0m
+[0m[36m11[0m [0m[36m│[0m if (stance player isEqualTo [0m[33m"stand"[0m) then {};
+   [0m[36m│[0m                             [0m[33m^^^^^^^[0m [0m[33mthis is always false[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: it returns "STAND", and `isEqualTo` is case-sensitive
+   [0m[36m=[0m [32mtry[0m: "STAND"

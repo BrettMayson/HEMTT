@@ -36,3 +36,42 @@ pub fn similar_values<'a>(search: &str, haystack: &'a [&str]) -> Vec<&'a str> {
     similar.truncate(3);
     similar.into_iter().map(|(n, _)| *n).collect::<Vec<_>>()
 }
+
+#[must_use]
+/// The value that was most likely meant, if one is close enough to be a typo.
+///
+/// Unlike [`similar_values`], how close it must be depends on its length, and
+/// nothing is returned when several are as close.
+pub fn closest_value<'a>(search: &str, haystack: &[&'a str]) -> Option<&'a str> {
+    let search = search.to_lowercase();
+    let mut close = haystack
+        .iter()
+        .map(|value| {
+            let distance = strsim::damerau_levenshtein(&value.to_lowercase(), &search);
+            (distance, *value)
+        })
+        .filter(|(distance, value)| *distance <= (value.chars().count() / 3).max(1))
+        .collect::<Vec<_>>();
+    close.sort_by_key(|(distance, _)| *distance);
+    match close.as_slice() {
+        [(first, _), (second, _), ..] if first == second => None,
+        [(_, value), ..] => Some(value),
+        [] => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::closest_value;
+
+    #[test]
+    fn closest_values() {
+        let modes = ["CARELESS", "SAFE", "AWARE", "COMBAT", "STEALTH"];
+        assert_eq!(closest_value("comabt", &modes), Some("COMBAT"));
+        assert_eq!(closest_value("SAVE", &modes), Some("SAFE"));
+        assert_eq!(closest_value("HOLD", &modes), None);
+        // nothing this short is a typo of something this different
+        assert_eq!(closest_value("LEFT", &["UP", "DOWN"]), None);
+        assert_eq!(closest_value("ab", &["aa", "bb"]), None);
+    }
+}

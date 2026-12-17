@@ -2,4 +2,4 @@
 source: libs/sqf/tests/inspector.rs
 expression: "(issues.len(), issues)"
 ---
-(2, [InvalidArgs { command: "[B:/]", span: 208..209, variant: TypeNotExpected { expected: [Number(None), Config], found: [String(Some(String("a", 175..178, DoubleQuote)))], span: 194..207 } }, Undefined("_testVariable", 320..333, false)])
+(5, [NewerUsage(NewerUsage { command: "try", usage: Syntax, version: Version { major: 1, minor: 54 }, span: 68..71 }), NewerUsage(NewerUsage { command: "throw", usage: Syntax, version: Version { major: 1, minor: 54 }, span: 92..97 }), InvalidArgs { command: "[B:/]", span: 208..209, variant: TypeNotExpected { expected: [Number(None), Config], found: [String(Some(String("a", 175..178, DoubleQuote)))], span: 194..207 } }, NewerUsage(NewerUsage { command: "throw", usage: Syntax, version: Version { major: 1, minor: 54 }, span: 219..224 }), Undefined("_testVariable", 320..333, false)])

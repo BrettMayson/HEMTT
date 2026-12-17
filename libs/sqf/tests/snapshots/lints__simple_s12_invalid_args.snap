@@ -123,6 +123,36 @@ expression: "lint(stringify! (s12_invalid_args), false).0"
           expected Number
 
 
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:setMarkerPosLocal]`[0m
+   [0m[36m┌─[0m s12_invalid_args.sqf:32:28
+   [0m[36m│[0m
+[0m[36m32[0m [0m[36m│[0m "marker" setMarkerPosLocal [0m[33m["1", 2][0m;
+   [0m[36m│[0m                            [0m[33m^^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Array[(String), (Number)]
+           expected Array[(Number), (Number), (Number)], Object
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:setPos]`[0m
+   [0m[36m┌─[0m s12_invalid_args.sqf:29:15
+   [0m[36m│[0m
+[0m[36m29[0m [0m[36m│[0m player setPos [0m[33m[0, "1", 0][0m;
+   [0m[36m│[0m               [0m[33m^^^^^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Array[(Number), (String), (Number)]
+           expected Array[(Number), (Number), (Number)]
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:setPos]`[0m
+   [0m[36m┌─[0m s12_invalid_args.sqf:30:15
+   [0m[36m│[0m
+[0m[36m30[0m [0m[36m│[0m player setPos [0m[33m[0][0m;
+   [0m[36m│[0m               [0m[33m^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Array[(Number)]
+           expected Array[(Number), (Number), (Number)]
+
+
 [0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:setVariable]`[0m
   [0m[36m┌─[0m s12_invalid_args.sqf:9:20
   [0m[36m│[0m
@@ -131,6 +161,16 @@ expression: "lint(stringify! (s12_invalid_args), false).0"
   [0m[36m│[0m
   [0m[36m=[0m [36mnote[0m: found    Number
           expected Array
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:setVectorDirAndUp]`[0m
+   [0m[36m┌─[0m s12_invalid_args.sqf:31:26
+   [0m[36m│[0m
+[0m[36m31[0m [0m[36m│[0m player setVectorDirAndUp [0m[33m[[0, 1, 0], [0, 0, "1"]][0m;
+   [0m[36m│[0m                          [0m[33m^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Array[(Array[(Number), (Number), (Number)]), (Array[(Number), (Number), (String)])]
+           expected Array[(Array), (Array[(Number), (Number), (Number)])]
 
 
 [0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[U:params]`[0m

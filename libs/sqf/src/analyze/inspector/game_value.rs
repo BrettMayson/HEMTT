@@ -1,8 +1,11 @@
 //! Game Values and mapping them from commands
 
-use std::ops::Range;
+use std::{
+    borrow::Cow,
+    ops::{Range, RangeInclusive},
+};
 
-use arma3_wiki::model::{Call, Param, Value};
+use arma3_wiki::model::{Call, Param, Since, Syntax, Value};
 use indexmap::IndexSet;
 use tracing::{trace, warn};
 
@@ -42,6 +45,9 @@ pub enum GameValue {
     Flag(FlagType),
 }
 
+/// Everything each element of an array can be
+type ArrayElements = Vec<Vec<(GameValue, Range<usize>)>>;
+
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]
 pub enum ArrayType {
     Color,
@@ -75,26 +81,38 @@ pub enum FlagType {
     MismatchedTypes,
 }
 
+/// How the arguments of a command match its syntaxes
+#[derive(Default)]
+pub struct CommandMatch<'a> {
+    /// The types it can return, empty when the arguments match no syntax
+    pub returns: IndexSet<GameValue>,
+    pub expected_lhs: IndexSet<GameValue>,
+    pub expected_rhs: IndexSet<GameValue>,
+    /// The syntaxes that the types of the arguments match
+    pub syntaxes: Vec<&'a Syntax>,
+    /// When the command was added
+    pub since: Option<&'a Since>,
+}
+
 impl GameValue {
     #[must_use]
     /// Gets cmd return types based on input types
     ///
-    /// The return is (return type, expected lhs, expected rhs)
-    pub fn from_cmd(
+    pub fn from_cmd<'a>(
         expression: &Expression,
         lhs_set: Option<&IndexSet<Self>>,
         rhs_set: Option<&IndexSet<Self>>,
-        database: &Database,
-    ) -> (IndexSet<Self>, IndexSet<Self>, IndexSet<Self>) {
+        database: &'a Database,
+    ) -> CommandMatch<'a> {
+        let mut syntaxes = Vec::new();
         let mut return_types = IndexSet::new();
         let cmd_name = expression.command_name().expect("has a name");
         let Some(command) = database.wiki().commands().get(cmd_name) else {
             warn!("command `{cmd_name}` is not in the database");
-            return (
-                IndexSet::from([Self::Anything]),
-                IndexSet::new(),
-                IndexSet::new(),
-            );
+            return CommandMatch {
+                returns: IndexSet::from([Self::Anything]),
+                ..Default::default()
+            };
         };
 
         let mut expected_lhs = IndexSet::new();
@@ -166,6 +184,9 @@ impl GameValue {
             let game_value = Self::from_wiki_value(value, NilSource::CommandReturn);
             // println!("match syntax {syntax:?}");
             return_types.extend(game_value);
+            if !self_checked {
+                syntaxes.push(syntax);
+            }
         }
         // when only one side fits none of the syntaxes, it alone is at fault
         if rhs_matched_all || (rhs_matched_any && !lhs_matched_any) {
@@ -182,7 +203,13 @@ impl GameValue {
         //     return_types.len(),
         //     return_types
         // );
-        (return_types, expected_lhs, expected_rhs)
+        CommandMatch {
+            returns: return_types,
+            expected_lhs,
+            expected_rhs,
+            since: Some(command.since()),
+            syntaxes,
+        }
     }
 
     #[must_use]
@@ -219,8 +246,11 @@ impl GameValue {
         }
         let mut expected = IndexSet::new();
         let is_match = set.iter().any(|s| match s {
-            Self::Anything | Self::Array(None, _) => true,
-            Self::Array(Some(gv_array), _) => {
+            Self::Anything => true,
+            Self::Array(..) => {
+                let Some(gv_array) = s.elements() else {
+                    return true;
+                };
                 let values: Vec<IndexSet<Self>> = gv_array
                     .iter()
                     .map(|gvs| gvs.iter().map(|(gv, _)| gv.clone()).collect())
@@ -297,15 +327,111 @@ impl GameValue {
         optional: bool,
     ) -> (bool, IndexSet<Self>) {
         // println!("Checking {set:?} against {right_wiki:?} [O:{optional}]");
-        let right = Self::from_wiki_value(right_wiki, NilSource::CommandReturn);
-        if optional && (set.is_empty() || set.iter().any(|gv| matches!(gv, Self::Nothing(_)))) {
-            return (true, right);
+        let is_match = (optional
+            && (set.is_empty() || set.iter().any(|gv| matches!(gv, Self::Nothing(_)))))
+            || set.iter().any(|gv| gv.matches_wiki_value(right_wiki));
+        let expected = if is_match {
+            Self::from_wiki_value(right_wiki, NilSource::CommandReturn)
+        } else {
+            Self::expected_from_wiki_value(right_wiki)
+        };
+        (is_match, expected)
+    }
+
+    /// What is in an array, if it is known
+    fn elements(&self) -> Option<Cow<'_, ArrayElements>> {
+        match self {
+            Self::Array(Some(elements), _) => Some(Cow::Borrowed(elements)),
+            Self::Array(None, Some(ArrayType::Color)) => None, // the alpha is optional
+            // every kind of position is three numbers
+            Self::Array(None, Some(_)) => {
+                Some(Cow::Owned(vec![vec![(Self::Number(None), 0..0)]; 3]))
+            }
+            _ => None,
         }
-        (
-            set.iter()
-                .any(|gv| right.iter().any(|r| Self::match_values(gv, r))),
-            right,
-        )
+    }
+
+    #[must_use]
+    /// Checks if the value is one the wiki describes, including what is in an array
+    pub fn matches_wiki_value(&self, wiki: &Value) -> bool {
+        if let Value::OneOf(types) = wiki {
+            return types.iter().any(|one| self.matches_wiki_value(&one.typ));
+        }
+        if let Some(elements) = self.elements() {
+            // often used for no value
+            if elements.is_empty() {
+                return Self::from_wiki_value(wiki, NilSource::CommandReturn)
+                    .iter()
+                    .any(|right| Self::match_values(self, right));
+            }
+            let matches = |index: usize, typ: &Value| {
+                elements.get(index).is_none_or(|possible: &Vec<_>| {
+                    possible.is_empty() || possible.iter().any(|(gv, _)| gv.matches_wiki_value(typ))
+                })
+            };
+            if let Some((lengths, typ)) = array_of(wiki) {
+                return lengths.contains(&elements.len())
+                    && (0..elements.len()).all(|index| matches(index, typ));
+            }
+            match wiki {
+                // without names it is the format of the array, which may repeat
+                Value::ArraySized(types)
+                    if types.iter().all(|element| !element.name.is_empty()) =>
+                {
+                    return types
+                        .iter()
+                        .enumerate()
+                        .all(|(index, element)| matches(index, &element.typ));
+                }
+                Value::Waypoint => {
+                    return elements.len() == 2
+                        && matches(0, &Value::Group)
+                        && matches(1, &Value::Number);
+                }
+                _ => {}
+            }
+        }
+        Self::from_wiki_value(wiki, NilSource::CommandReturn)
+            .iter()
+            .any(|right| Self::match_values(self, right))
+    }
+
+    /// The types to show when a value doesn't match, with what should be in an array
+    fn expected_from_wiki_value(wiki: &Value) -> IndexSet<Self> {
+        let array = |types: Vec<&Value>| {
+            IndexSet::from([Self::Array(
+                Some(
+                    types
+                        .into_iter()
+                        .map(|typ| {
+                            Self::expected_from_wiki_value(typ)
+                                .into_iter()
+                                .map(|gv| (gv, 0..0))
+                                .collect()
+                        })
+                        .collect(),
+                ),
+                None,
+            )])
+        };
+        if let Some((lengths, typ)) = array_of(wiki) {
+            return if *typ == Value::Anything {
+                Self::from_wiki_value(wiki, NilSource::CommandReturn)
+            } else if *lengths.end() == usize::MAX {
+                array(vec![typ])
+            } else {
+                array(vec![typ; *lengths.end()])
+            };
+        }
+        match wiki {
+            Value::ArraySized(types) => array(types.iter().map(|element| &element.typ).collect()),
+            Value::Waypoint => array(vec![&Value::Group, &Value::Number]),
+            Value::OneOf(types) => types
+                .iter()
+                .flat_map(|one| Self::expected_from_wiki_value(&one.typ))
+                .collect(),
+            _ => Self::from_wiki_value(wiki, NilSource::CommandReturn),
+        }
     }
 
     #[must_use]
@@ -538,7 +664,7 @@ impl GameValue {
         result.unwrap_or(Self::Anything)
     }
     /// Converts a vector of `GameValues` to a string representation
-    /// if it only contains a single element which is an array, it will format the array contents
+    /// with the contents of arrays, if there are only a few of them
     pub fn vec_to_string(vec: &[Self], depth: usize) -> String {
         fn to_string_array(value: &GameValue, depth: usize) -> String {
             if depth == 0 {
@@ -563,12 +689,36 @@ impl GameValue {
         {
             to_string_array(gv, depth)
         } else {
+            // the contents of many arrays are too long to be useful
+            let depth = if vec.len() > 3 { 0 } else { depth };
             vec.iter()
-                .map(Self::to_string)
+                .map(|gv| to_string_array(gv, depth))
                 .collect::<Vec<_>>()
                 .join(", ")
         }
     }
+}
+
+/// The number and the type of the elements, for arrays where every element is the same
+fn array_of(wiki: &Value) -> Option<(RangeInclusive<usize>, &Value)> {
+    Some(match wiki {
+        Value::ArrayUnsized { value } => (0..=usize::MAX, value),
+        Value::ArrayColorRgb => (3..=4, &Value::Number), // alpha is ignored
+        Value::ArrayColorRgba => (4..=4, &Value::Number),
+        Value::ArrayDate => (5..=5, &Value::Number),
+        Value::Position | Value::Position2d | Value::Vector2d => (2..=3, &Value::Number),
+        Value::Position3d
+        | Value::Position3dAGL
+        | Value::Position3dAGLS
+        | Value::Position3dASL
+        | Value::Position3dASLW
+        | Value::Position3dATL
+        | Value::Position3dRelative
+        | Value::Position3dWorld
+        | Value::Vector3d => (3..=3, &Value::Number),
+        Value::TreeViewPath | Value::TurretPath => (0..=usize::MAX, &Value::Number),
+        _ => return None,
+    })
 }
 
 impl std::fmt::Display for GameValue {

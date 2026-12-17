@@ -41,6 +41,7 @@ options.check_function_calls = ["myproject_", "cba_", "bis_fnc_"]
 (vehicle player) setFuel true; // bad args: takes number 0-1
 if (getPos player != [0, 0, 0]) then {}; // arrays can't be compared with `==` or `!=`
 if (1 == "1") then {}; // `==` and `!=` can't compare different types
+player setPosASL [0, 5]; // this position needs three numbers
 ```
 
 **Correct**
@@ -53,6 +54,8 @@ if (getPos player isNotEqualTo [0, 0, 0]) then {};
 Checks correct syntax usage.
 
 `==` and `!=` can't compare arrays, code or hashmaps, or values of two different types, `isEqualTo` and `isNotEqualTo` can.
+
+The contents of arrays are checked too, such as the three numbers of a position or the four of a color.
 
 ### Function Headers
 
