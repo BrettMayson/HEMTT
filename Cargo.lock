@@ -232,9 +232,9 @@ dependencies = [
 
 [[package]]
 name = "arma3-wiki"
-version = "0.8.0"
+version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "de20ee61b556279454553dd020dba4f36b4871f4a2dfe137d3a6c6a3f8a4412f"
+checksum = "7b3eef193de4172085b9049d658f1bfb7af5bd9189eb86ecca66f6ff69bcb994"
 dependencies = [
  "arma3-wiki-model",
  "directories",
@@ -1502,6 +1502,9 @@ dependencies = [
  "libc",
  "libgit2-sys",
  "log",
+ "openssl-probe 0.1.6",
+ "openssl-sys",
+ "url",
 ]
 
 [[package]]
@@ -2451,6 +2454,7 @@ dependencies = [
  "cc",
  "libc",
  "libz-sys",
+ "openssl-sys",
  "pkg-config",
 ]
 
@@ -2768,7 +2772,7 @@ dependencies = [
  "libc",
  "log",
  "openssl",
- "openssl-probe",
+ "openssl-probe 0.2.2",
  "openssl-sys",
  "schannel",
  "security-framework",
@@ -3018,6 +3022,12 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "openssl-probe"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d05e27ee213611ffe7d6348b942e8f942b37114c00cc03cec254295a4a17852e"
 
 [[package]]
 name = "openssl-probe"
