@@ -36,7 +36,7 @@ pub fn file(path: &WorkspacePath) -> Result<Vec<Arc<Token>>, Error> {
 /// The content is resolved via the database, which means:
 /// - an LSP overlay (unsaved editor buffer) is used if present, falling
 ///   back to the [`hemtt_workspace::Workspace`]/VFS otherwise, and
-/// - the resulting token stream is memoized per `(file, content version)`,
+/// - the resulting token stream is memoized per file and content,
 ///   so the same file included from multiple places under the same content
 ///   is only parsed once.
 ///
@@ -47,7 +47,7 @@ pub fn file_with_sources(
     sources: &SourceDatabase,
 ) -> Result<Arc<Vec<Arc<Token>>>, Error> {
     let (id, snapshot) = sources.source_for_path(path)?;
-    sources.get_or_parse(id, snapshot.version(), || str(snapshot.content(), path))
+    sources.get_or_parse(id, &snapshot, || str(snapshot.content(), path))
 }
 
 /// Parse a string into tokens
