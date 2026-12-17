@@ -16,7 +16,7 @@ use crate::{
     workspace::EditorWorkspaces,
 };
 
-use super::SqfAnalyzer;
+use super::{SqfAnalyzer, events};
 
 pub const WIKI: &str = "https://community.bistudio.com/wiki/";
 
@@ -28,9 +28,21 @@ impl SqfAnalyzer {
         }
         let text = FileCache::get().text(url)?;
         let offset = text::offset_at(&text, position);
-        let token = lexer::lex(&text, Language::Sqf)
-            .into_iter()
-            .find(|t| t.span.start <= offset && offset <= t.span.end && t.kind == Kind::Word)?;
+        let tokens = lexer::lex(&text, Language::Sqf);
+        let at = |kind: Kind| {
+            tokens
+                .iter()
+                .position(|t| t.span.start <= offset && offset <= t.span.end && t.kind == kind)
+        };
+        let Some(token) = at(Kind::Word).map(|index| &tokens[index]) else {
+            let index = at(Kind::String)?;
+            let workspace = EditorWorkspaces::get().guess_workspace_retry(url).await?;
+            let database = self.get_database(&workspace).ok()?;
+            return Some(markdown_hover(
+                events::hover(&database, &text, &tokens, index)?,
+                Some(text::range_at(&text, &tokens[index].span)),
+            ));
+        };
         let workspace = EditorWorkspaces::get().guess_workspace_retry(url).await?;
         if let Ok(source) = workspace.join_url(url)
             && let Some((path, range)) = functions::at(&workspace, &source, &text, offset)
@@ -159,7 +171,7 @@ pub fn function_markdown(package: &str, function: &Function) -> String {
     sections.join("\n\n---\n\n")
 }
 
-fn markdown(name: &str, s: &str) -> String {
+pub fn markdown(name: &str, s: &str) -> String {
     let s = markdown_code(s);
     let s = markdown_feature(&s);
     markdown_links(name, &s)
@@ -275,7 +287,7 @@ fn markdown_code(source: &str) -> String {
     string
 }
 
-fn markdown_locality(locality: Locality, context: &str) -> String {
+pub fn markdown_locality(locality: Locality, context: &str) -> String {
     format!(
         "[{} {}](https://community.bistudio.com/wiki/Multiplayer_Scripting#Locality)\n\n",
         context,
@@ -288,7 +300,7 @@ fn markdown_locality(locality: Locality, context: &str) -> String {
     )
 }
 
-fn markdown_since(since: &Since) -> String {
+pub fn markdown_since(since: &Since) -> String {
     since.arma_3().map_or_else(String::new, |arma3| format!(
             "Since [Arma 3 {arma3}](https://community.bistudio.com/wiki/Category:Introduced_with_Arma_3_version_{arma3})\n\n"
         ))
@@ -354,7 +366,7 @@ fn markdown_syntax(name: &str, usage: &str, syntax: &Syntax) -> String {
     string
 }
 
-fn markdown_param(string: &mut String, command: &str, param: &Param) {
+pub fn markdown_param(string: &mut String, command: &str, param: &Param) {
     match param {
         Param::Item(item) => {
             let optional = match (item.optional(), item.default()) {

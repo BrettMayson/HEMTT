@@ -42,6 +42,7 @@ mod rpt;
 mod selection;
 mod sources;
 mod sqf;
+mod stringtables;
 mod symbols;
 mod text;
 mod workspace;
@@ -114,7 +115,7 @@ impl LanguageServer for Backend {
                 }),
                 completion_provider: Some(CompletionOptions {
                     resolve_provider: Some(false),
-                    trigger_characters: Some(strings(&["(", ",", "\\", "_"])),
+                    trigger_characters: Some(strings(&["(", ",", "\\", "_", "\""])),
                     ..CompletionOptions::default()
                 }),
                 definition_provider: Some(OneOf::Left(true)),
@@ -276,6 +277,12 @@ impl LanguageServer for Backend {
     async fn hover(&self, params: HoverParams) -> Result<Option<Hover>> {
         let url = &params.text_document_position_params.text_document.uri;
         let position = params.text_document_position_params.position;
+        if let Some(hover) = stringtables::hover(url, position).await {
+            return Ok(Some(hover));
+        }
+        if let Some(hover) = ConfigAnalyzer::get().hover(url, position).await {
+            return Ok(Some(hover));
+        }
         // a function's own documentation says more than the `FUNC` macro
         // that names it
         if let Some(hover) = SqfAnalyzer::get().hover(url, position).await {
@@ -297,6 +304,9 @@ impl LanguageServer for Backend {
     ) -> Result<Option<GotoDefinitionResponse>> {
         let url = &params.text_document_position_params.text_document.uri;
         let position = params.text_document_position_params.position;
+        if let Some(def) = stringtables::goto_definition(url, position).await {
+            return Ok(Some(def));
+        }
         if let Some(def) = SqfAnalyzer::get().goto_definition(url, position).await {
             return Ok(Some(def));
         }

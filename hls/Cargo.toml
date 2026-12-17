@@ -13,6 +13,7 @@ hemtt-p3d = { path = "../libs/p3d" }
 hemtt-paa = { path = "../libs/paa", features = ["json", "generate"] }
 hemtt-preprocessor = { path = "../libs/preprocessor", features = ["lsp"] }
 hemtt-sqf = { path = "../libs/sqf" }
+hemtt-stringtable = { path = "../libs/stringtable" }
 hemtt-workspace = { path = "../libs/workspace" }
 hemtt-wss = { path = "../libs/wss" }
 

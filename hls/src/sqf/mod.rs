@@ -1,4 +1,5 @@
 mod compiled;
+pub mod events;
 mod goto;
 pub mod hover;
 mod lints;

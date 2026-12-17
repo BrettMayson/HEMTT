@@ -1731,6 +1731,7 @@ dependencies = [
  "hemtt-paa",
  "hemtt-preprocessor",
  "hemtt-sqf",
+ "hemtt-stringtable",
  "hemtt-workspace",
  "hemtt-wss",
  "image",
