@@ -171,3 +171,34 @@ fn failed_release_prevents_steam_initialization() {
     assert!(report.failed(), "invalid addon must stop the upload");
     assert!(!Path::new("meta.cpp").exists());
 }
+
+#[sealed_test]
+fn new_item_dry_run_does_not_create_a_workshop_item() {
+    let _project = project();
+    let mut command = command(true);
+    command.new = true;
+    let report = publish::execute(&command).expect("offline dry run");
+    assert!(!report.failed(), "release build should pass");
+    assert!(!Path::new("meta.cpp").exists());
+}
+
+#[sealed_test]
+fn new_item_refuses_to_replace_an_existing_id() {
+    let _project = project();
+    let meta = "protocol = 1;\npublishedid = 1234567890;\n";
+    fs_err::write("meta.cpp", meta).expect("published ID");
+    for dry_run in [true, false] {
+        let mut command = command(dry_run);
+        command.new = true;
+        let error = match publish::execute(&command) {
+            Ok(_) => panic!("an existing ID must not be replaced"),
+            Err(error) => error.to_string(),
+        };
+        assert!(error.contains("`meta.cpp` already exists"), "{error}");
+        assert_eq!(
+            fs_err::read_to_string("meta.cpp").expect("unchanged ID"),
+            meta
+        );
+        assert!(!Path::new(".hemttout/release").exists());
+    }
+}
