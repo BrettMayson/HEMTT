@@ -6,7 +6,8 @@ use hemtt_config::analyze::CONFIG_LINTS;
 use hemtt_sqf::analyze::{
     LintData, SQF_LINTS,
     lints::s02_event_handlers::{
-        LintS02EventIncorrectCommand, LintS02EventInsufficientVersion, LintS02EventUnknown,
+        LintS02EventIncorrectCommand, LintS02EventInsufficientVersion, LintS02EventParams,
+        LintS02EventUnknown,
     },
 };
 use hemtt_stringtable::analyze::STRINGTABLE_LINTS;
@@ -58,6 +59,7 @@ fn sqf(chapter: &mut Chapter) {
                 Arc::new(Box::new(LintS02EventUnknown)),
                 Arc::new(Box::new(LintS02EventIncorrectCommand)),
                 Arc::new(Box::new(LintS02EventInsufficientVersion)),
+                Arc::new(Box::new(LintS02EventParams)),
             ];
             lints.into_iter()
         })

@@ -16,7 +16,7 @@ use crate::{
     parser::database::Database,
 };
 
-use arma3_wiki::model::Function;
+use arma3_wiki::model::{EventHandlerNamespace, Function};
 use game_value::{CommandMatch, GameValue};
 use hemtt_workspace::reporting::Processed;
 use indexmap::{IndexMap, IndexSet};
@@ -28,6 +28,7 @@ use tracing::warn;
 use values::Argument;
 
 mod commands;
+pub mod event_handlers;
 mod external_functions;
 mod game_value;
 pub mod headers;
@@ -35,6 +36,9 @@ mod issue;
 pub mod project_functions;
 pub mod values;
 pub use issue::{InvalidArgs, Issue};
+
+/// `_this` in code that gets its own arguments, instead of those of the code around it
+const OTHER_THIS: [(&str, GameValue); 1] = [("_this", GameValue::Anything)];
 
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]
 pub enum VarSource {
@@ -589,7 +593,7 @@ impl<'a> Inspector<'a> {
                 let return_set = match cmd {
                     UnaryCommand::Named(named) => match named.to_ascii_lowercase().as_str() {
                         "params" => {
-                            Some(self.cmd_generic_params(&rhs_set, &debug_type, source, true))
+                            Some(self.cmd_generic_params(&rhs_set, &debug_type, source, None))
                         }
                         "private" => Some(self.cmd_u_private(&rhs_set)),
                         "call" => Some(
@@ -613,22 +617,32 @@ impl<'a> Inspector<'a> {
                         }
                         "for" => Some(self.cmd_for(&rhs_set)),
                         "tostring" => Some(self.cmd_u_to_string(&rhs_set)),
-                        "addmissioneventhandler" => {
+                        "addmissioneventhandler"
+                        | "addmusiceventhandler"
+                        | "add3deneventhandler"
+                        | "adduseractioneventhandler" => {
+                            // `[action, event, code]` for user actions
+                            let indexes = if named.eq_ignore_ascii_case("addUserActionEventHandler")
+                            {
+                                (1, 2)
+                            } else {
+                                (0, 1)
+                            };
                             for possible in rhs_set {
                                 let GameValue::Array(Some(gv_array), _) = possible else {
                                     continue;
                                 };
-                                if gv_array.len() > 1 {
-                                    self.external_new_scope(
-                                        &gv_array[1],
-                                        &vec![
-                                            ("_this", GameValue::Anything),
-                                            ("_thisEvent", GameValue::String(None)),
-                                            ("_thisEventHandler", GameValue::Number(None)),
-                                            ("_thisArgs", GameValue::Anything), // gv_array[2]?
-                                        ],
-                                    );
-                                }
+                                self.event_handler(
+                                    &EventHandlerNamespace::by_command(named),
+                                    None,
+                                    &gv_array,
+                                    indexes,
+                                    &[
+                                        ("_thisEvent", GameValue::String(None)),
+                                        ("_thisEventHandler", GameValue::Number(None)),
+                                        ("_thisArgs", GameValue::Anything), // gv_array[2]?
+                                    ],
+                                );
                             }
                             None
                         }
@@ -744,7 +758,7 @@ impl<'a> Inspector<'a> {
                             None
                         }
                         "params" => {
-                            Some(self.cmd_generic_params(&rhs_set, &debug_type, source, false))
+                            Some(self.cmd_generic_params(&rhs_set, &debug_type, source, Some(lhs)))
                         }
                         "call" => Some(
                             self.external_function_call(
@@ -754,7 +768,9 @@ impl<'a> Inspector<'a> {
                                 }),
                                 rhs,
                             )
-                            .unwrap_or_else(|| self.cmd_generic_call(&rhs_set, None, false)),
+                            .unwrap_or_else(|| {
+                                self.cmd_generic_call(&rhs_set, Some((&OTHER_THIS, source)), false)
+                            }),
                         ),
                         "spawn" => {
                             let _ = self.external_function_call(
@@ -827,7 +843,9 @@ impl<'a> Inspector<'a> {
                             None
                         }
                         "getordefaultcall" => Some(self.cmd_b_get_or_default_call(&rhs_set)),
-                        "select" => Some(self.cmd_b_select(&lhs_set, &rhs_set, &cmd_set, source)),
+                        "select" => Some(self.select_from_this(lhs, rhs).unwrap_or_else(|| {
+                            self.cmd_b_select(&lhs_set, &rhs_set, &cmd_set, source)
+                        })),
                         "addeventhandler"
                         | "addmpeventhandler"
                         | "ctrladdeventhandler"
@@ -836,16 +854,16 @@ impl<'a> Inspector<'a> {
                                 let GameValue::Array(Some(gv_array), _) = possible else {
                                     continue;
                                 };
-                                if gv_array.len() > 1 {
-                                    self.external_new_scope(
-                                        &gv_array[1],
-                                        &vec![
-                                            ("_this", GameValue::Anything),
-                                            ("_thisEvent", GameValue::String(None)),
-                                            ("_thisEventHandler", GameValue::Number(None)),
-                                        ],
-                                    );
-                                }
+                                self.event_handler(
+                                    &EventHandlerNamespace::by_command(named),
+                                    Some(&lhs_set),
+                                    &gv_array,
+                                    (0, 1),
+                                    &[
+                                        ("_thisEvent", GameValue::String(None)),
+                                        ("_thisEventHandler", GameValue::Number(None)),
+                                    ],
+                                );
                             }
                             None
                         }

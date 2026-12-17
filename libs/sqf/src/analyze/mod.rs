@@ -20,7 +20,7 @@ use hemtt_workspace::{
 };
 use lints::s02_event_handlers::{
     EventHandlerRunner, LintS02EventIncorrectCommand, LintS02EventInsufficientVersion,
-    LintS02EventUnknown,
+    LintS02EventParams, LintS02EventUnknown,
 };
 
 use inspector::project_functions::ProjectFunctions;
@@ -37,6 +37,7 @@ lint_manager!(
             Arc::new(Box::new(LintS02EventUnknown)),
             Arc::new(Box::new(LintS02EventIncorrectCommand)),
             Arc::new(Box::new(LintS02EventInsufficientVersion)),
+            Arc::new(Box::new(LintS02EventParams)),
         ],
         Box::new(EventHandlerRunner),
     )]
@@ -451,6 +452,7 @@ pub fn create_lint_manager(
             Arc::new(Box::new(LintS02EventUnknown)),
             Arc::new(Box::new(LintS02EventIncorrectCommand)),
             Arc::new(Box::new(LintS02EventInsufficientVersion)),
+            Arc::new(Box::new(LintS02EventParams)),
         ],
         Box::new(EventHandlerRunner),
     )?;
