@@ -64,14 +64,14 @@ These checks prevent mistakes. They do not stop someone who has both the file an
    private_key_hash = "..."
    ```
 
-5. Check that `.gitignore` contains both of these lines, and commit it. HEMTT adds the first for you, but refuses to build with a key in the project unless both are there.
+5. HEMTT adds these lines to `.gitignore` if they are missing. Commit that change, as HEMTT refuses to build with a key in the project unless both are there.
 
    ```gitignore
    *.hemttprivatekey
    *.biprivatekey
    ```
 
-   `abe.hemttprivatekey` should not show up in `git status`.
+   Check that `abe.hemttprivatekey` does not show up in `git status`.
 
 6. Keep a backup of the key file, stored separately from the password.
 
