@@ -24,7 +24,9 @@ export class LogFileViewer {
 
     let timeout: NodeJS.Timeout | undefined;
     const watcher = fs.watch(filePath, {}, () => {
-      if (timeout) clearTimeout(timeout);
+      if (timeout) {
+        clearTimeout(timeout);
+      }
       timeout = setTimeout(() => {
         this.provider?.update(uri);
       }, 100);
