@@ -2,23 +2,25 @@
 
 use std::ops::Range;
 
+use arma3_wiki::model::{Function, OneOfValue, Param, Value};
 use indexmap::IndexSet;
-#[allow(unused_imports)]
-use tracing::{info, trace, warn};
 
-use crate::{Expression, analyze::inspector::VarSource};
+use crate::{
+    Expression,
+    analyze::inspector::{InvalidArgs, Issue, VarSource},
+};
 
 use super::{Inspector, game_value::GameValue};
 
 impl Inspector<'_> {
-    /// Analyze external function calls in database, checking parameters and getting return type
+    /// Analyze external function calls in database, checking parameters
     #[must_use]
     pub fn external_function_call(
         &mut self,
         lhs: Option<&IndexSet<GameValue>>,
         rhs: &Expression,
     ) -> Option<IndexSet<GameValue>> {
-        let Expression::Variable(ext_func, _span) = rhs else {
+        let Expression::Variable(ext_func, span) = rhs else {
             return None;
         };
         if ext_func.starts_with('_') {
@@ -28,7 +30,25 @@ impl Inspector<'_> {
         if let Some(lhs) = lhs {
             self.external_check_code_usage(lhs, &ext_func_lower);
         }
-        // ext func code here...
+        // without arguments the function gets the caller's `_this`, which isn't tracked
+        if let Some(lhs) = lhs
+            && let Some(function) = self.database.checked_function(&ext_func_lower)
+            && !function.syntax().is_empty()
+        {
+            let (is_match, expected) = match_arguments(function, lhs);
+            if !is_match {
+                self.error_insert(Issue::InvalidArgs {
+                    command: ext_func.clone(),
+                    span: span.clone(),
+                    variant: InvalidArgs::FuncTypeNotExpected {
+                        expected: expected.into_iter().collect(),
+                        found: lhs.iter().cloned().collect(),
+                        span: span.clone(),
+                    },
+                });
+            }
+        }
+        // the documented return types of mods are too often wrong to build on
         None
     }
 
@@ -239,6 +259,80 @@ impl Inspector<'_> {
             }
             self.eval_statements(statements, true);
             let _ = self.stack_pop(stack_index);
+        }
+    }
+}
+
+/// Check the arguments of a call against every documented way to call a function
+/// returns the expected types
+fn match_arguments(
+    function: &Function,
+    arguments: &IndexSet<GameValue>,
+) -> (bool, IndexSet<GameValue>) {
+    let mut expected = IndexSet::new();
+    for syntax in function.syntax() {
+        let right = syntax.right().cloned().map(widen_namespaces);
+        let (is_match, expected_array) = GameValue::match_set_to_param(arguments, right.as_ref());
+        if is_match {
+            return (true, IndexSet::new());
+        }
+        expected.extend(expected_array);
+        // `params` takes a single argument without an array: `_unit call ace_common_fnc_isPlayer`
+        if let Some(Param::Array(params)) = &right
+            && let Some((first, rest)) = params.split_first()
+            && rest.iter().all(GameValue::can_omit)
+        {
+            let (is_match, expected_single) = GameValue::match_set_to_param(arguments, Some(first));
+            if is_match {
+                return (true, IndexSet::new());
+            }
+            if !arguments
+                .iter()
+                .all(|gv| matches!(gv, GameValue::Array(..)))
+            {
+                expected.extend(expected_single);
+            }
+        }
+        // and the other way around, `[_unit]` where only `_unit` is documented
+        if let Some(Param::Item(_)) = &right {
+            let (is_match, _) = GameValue::match_set_to_elements(arguments, right.as_slice());
+            if is_match {
+                return (true, IndexSet::new());
+            }
+        }
+    }
+    (false, expected)
+}
+
+/// Functions documented to take a namespace take anything that has variables
+fn widen_namespaces(param: Param) -> Param {
+    match param {
+        Param::Item(mut item) if item.typ == Value::Namespace => {
+            item.typ = Value::OneOf(
+                [
+                    Value::Namespace,
+                    Value::Object,
+                    Value::Group,
+                    Value::Location,
+                    Value::Control,
+                    Value::Display,
+                    Value::TeamMember,
+                    Value::Task,
+                ]
+                .into_iter()
+                .map(|typ| OneOfValue {
+                    typ,
+                    desc: None,
+                    since: None,
+                })
+                .collect(),
+            );
+            Param::Item(item)
+        }
+        Param::Item(item) => Param::Item(item),
+        Param::Array(params) => Param::Array(params.into_iter().map(widen_namespaces).collect()),
+        Param::Infinite(params) => {
+            Param::Infinite(params.into_iter().map(widen_namespaces).collect())
         }
     }
 }

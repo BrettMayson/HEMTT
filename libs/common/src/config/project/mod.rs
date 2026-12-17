@@ -300,7 +300,7 @@ impl TryFrom<ProjectFile> for ProjectConfig {
             files: file.files.into(),
             lints: file.lints.into(),
             preprocessor: file.preprocessor.into(),
-            inspector: file.inspector.into(),
+            inspector: file.inspector.try_into()?,
             rapify: file.rapify.into(),
             signing: file.signing.into(),
             runtime: RuntimeArguments::default(),

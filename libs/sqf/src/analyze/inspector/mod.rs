@@ -9,16 +9,14 @@ use std::{
 
 use crate::{
     BinaryCommand, Expression, Statement, Statements, UnaryCommand,
-    analyze::inspector::{
-        function::Function,
-        game_value::{
-            FlagType::{self},
-            NilSource,
-        },
+    analyze::inspector::game_value::{
+        FlagType::{self},
+        NilSource,
     },
     parser::database::Database,
 };
 
+use arma3_wiki::model::Function;
 use game_value::GameValue;
 use hemtt_workspace::reporting::Processed;
 use indexmap::{IndexMap, IndexSet};
@@ -29,7 +27,6 @@ use tracing::warn;
 
 mod commands;
 mod external_functions;
-mod function; // use arma3_wiki::model::Function;
 mod game_value;
 pub mod headers;
 mod issue;
@@ -105,14 +102,13 @@ impl<'a> Inspector<'a> {
         database: &'a Database,
     ) -> Self {
         let expected_returns = function_info.as_ref().and_then(|fi| {
-            let ret = fi
-                .ret()
-                .map(|m| GameValue::from_wiki_value(m, NilSource::Generic));
-            if ret == Some(IndexSet::from([GameValue::Nothing(NilSource::Generic)])) {
+            let ret =
+                GameValue::from_wiki_value(fi.syntax().first()?.ret().typ(), NilSource::Generic);
+            if ret == IndexSet::from([GameValue::Nothing(NilSource::Generic)]) {
                 // ret of just `Nothing` is just assumed to not be anything useful, so no need to check
                 None
             } else {
-                ret
+                Some(ret)
             }
         });
         let mut inspector = Self {

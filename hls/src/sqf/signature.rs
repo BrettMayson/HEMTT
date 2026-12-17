@@ -1,17 +1,23 @@
-use arma3_wiki::model::{Call, Command, Syntax};
+use arma3_wiki::model::{Call, Command, Function, Syntax};
 use tower_lsp::lsp_types::{
     ParameterInformation, ParameterLabel, SignatureHelp, SignatureHelpParams, SignatureInformation,
 };
 
-use crate::{files::FileCache, text, workspace::EditorWorkspaces};
+use crate::{
+    files::FileCache,
+    lexer::{self, Kind, Language},
+    text,
+    workspace::EditorWorkspaces,
+};
 
-use super::SqfAnalyzer;
+use super::{
+    SqfAnalyzer,
+    hover::{argument_label, function_usage},
+};
 
 impl SqfAnalyzer {
-    /// Signature help for an Arma 3 command near the cursor.
-    ///
-    /// Only the parameter *names* are used, not their types, since the wiki's
-    /// type data isn't reliably parsed yet.
+    /// Signature help for an Arma 3 command near the cursor, or for the
+    /// function called by the statement the cursor is in.
     pub async fn signature_help(&self, params: &SignatureHelpParams) -> Option<SignatureHelp> {
         let url = &params.text_document_position_params.text_document.uri;
         if !std::path::Path::new(url.path())
@@ -24,20 +30,92 @@ impl SqfAnalyzer {
         let database = self.get_database(&workspace).ok()?;
         let text = FileCache::get().text(url)?;
         let offset = text::offset_at(&text, params.text_document_position_params.position);
+        // the arguments of a function are written before its name
+        if let Some(function) = called_function(&text, offset)
+            && let Some(function) = database.wiki().functions().get(function)
+            && !function.syntax().is_empty()
+        {
+            return Some(signature_help(
+                function
+                    .syntax()
+                    .iter()
+                    .map(|syntax| function_signature(function, syntax))
+                    .collect(),
+            ));
+        }
         let word = nearest_command_word(text::line_before(&text, offset))?;
         let command = database.wiki().commands().get(word)?;
         if command.syntax().is_empty() {
             return None;
         }
-        Some(SignatureHelp {
-            signatures: command
+        Some(signature_help(
+            command
                 .syntax()
                 .iter()
                 .map(|syntax| signature_information(command, syntax))
                 .collect(),
-            active_signature: Some(0),
-            active_parameter: None,
-        })
+        ))
+    }
+}
+
+const fn signature_help(signatures: Vec<SignatureInformation>) -> SignatureHelp {
+    SignatureHelp {
+        signatures,
+        active_signature: Some(0),
+        active_parameter: None,
+    }
+}
+
+/// The function called with the array the cursor is in, as in
+/// `[unit, |] call ace_example_fnc_name`, unless the cursor is at the argument
+/// of a command inside the array.
+fn called_function(text: &str, offset: usize) -> Option<&str> {
+    let line = text::line_before(text, offset);
+    let element = line.rfind(['[', ',']).map_or(line, |i| &line[i + 1..]);
+    if element.contains(' ') && nearest_command_word(element.trim_start()).is_some() {
+        return None;
+    }
+    let tokens = lexer::lex(text, Language::Sqf);
+    let mut tokens = tokens
+        .iter()
+        .filter(|t| !matches!(t.kind, Kind::LineComment | Kind::BlockComment))
+        .skip_while(|t| t.span.start < offset);
+    let mut depth = 0_usize;
+    loop {
+        match tokens.next()?.kind {
+            Kind::Punct('[' | '(' | '{') => depth += 1,
+            Kind::Punct(']') if depth == 0 => break,
+            Kind::Punct(')' | '}' | ';') if depth == 0 => return None,
+            Kind::Punct(']' | ')' | '}') => depth -= 1,
+            _ => {}
+        }
+    }
+    let keyword = tokens.next()?.text(text);
+    if !["call", "spawn"]
+        .iter()
+        .any(|k| keyword.eq_ignore_ascii_case(k))
+    {
+        return None;
+    }
+    tokens
+        .next()
+        .filter(|t| t.kind == Kind::Word)
+        .map(|t| t.text(text))
+}
+
+/// A function's arguments are written as one array, before its name.
+fn function_signature(function: &Function, syntax: &Syntax) -> SignatureInformation {
+    let parameters = match syntax.call() {
+        Call::Nular => Vec::new(),
+        Call::Unary(args) | Call::Binary(_, args) => {
+            vec![parameter_information(&argument_label(args))]
+        }
+    };
+    SignatureInformation {
+        label: function_usage(function, syntax.call()),
+        documentation: None,
+        active_parameter: (!parameters.is_empty()).then_some(0),
+        parameters: Some(parameters),
     }
 }
 
@@ -48,7 +126,7 @@ fn signature_information(command: &Command, syntax: &Syntax) -> SignatureInforma
     let (label, parameters, active_parameter) = match syntax.call() {
         Call::Nular => (command.name().to_string(), Vec::new(), None),
         Call::Unary(rhs) => {
-            let rhs_label = format_args_group(&rhs.names());
+            let rhs_label = argument_label(rhs);
             (
                 format!("{} {rhs_label}", command.name()),
                 vec![parameter_information(&rhs_label)],
@@ -56,8 +134,8 @@ fn signature_information(command: &Command, syntax: &Syntax) -> SignatureInforma
             )
         }
         Call::Binary(lhs, rhs) => {
-            let lhs_label = format_args_group(&lhs.names());
-            let rhs_label = format_args_group(&rhs.names());
+            let lhs_label = argument_label(lhs);
+            let rhs_label = argument_label(rhs);
             (
                 format!("{lhs_label} {} {rhs_label}", command.name()),
                 vec![
@@ -80,16 +158,6 @@ fn parameter_information(label: &str) -> ParameterInformation {
     ParameterInformation {
         label: ParameterLabel::Simple(label.to_string()),
         documentation: None,
-    }
-}
-
-/// A single name is shown bare; multiple (an array argument) are wrapped in
-/// `[...]` so it's clear the command expects an array there.
-fn format_args_group(names: &[String]) -> String {
-    if names.len() == 1 {
-        names[0].clone()
-    } else {
-        format!("[{}]", names.join(", "))
     }
 }
 
@@ -138,15 +206,25 @@ const fn is_word_byte(b: u8) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{format_args_group, nearest_command_word};
+    use super::{called_function, nearest_command_word};
 
     #[test]
-    fn format_args_group_wraps_multiple_names_in_brackets() {
-        assert_eq!(format_args_group(&["unit".to_string()]), "unit");
-        assert_eq!(
-            format_args_group(&["name".to_string(), "value".to_string()]),
-            "[name, value]"
-        );
+    fn finds_the_function_the_array_is_for() {
+        let at = |source: &str| {
+            let offset = source.find('|').expect("has a cursor");
+            called_function(&source.replace('|', ""), offset).map(ToString::to_string)
+        };
+        let name = Some("ace_example_fnc_name".to_string());
+        assert_eq!(at("[player, |] call ace_example_fnc_name;"), name);
+        assert_eq!(at("[|player, [1, 2]] spawn ace_example_fnc_name;"), name);
+        assert_eq!(at("[\n  player,\n  |\n] call ace_example_fnc_name;"), name);
+        // the argument of a command in the array
+        assert_eq!(at("[getPos |player] call ace_example_fnc_name;"), None);
+        // another array
+        assert_eq!(at("[player, [|]] call ace_example_fnc_name;"), None);
+        assert_eq!(at("hint |; [player] call ace_example_fnc_name;"), None);
+        assert_eq!(at("[1, |] select 0"), None);
+        assert_eq!(at("[1, |"), None);
     }
 
     #[test]

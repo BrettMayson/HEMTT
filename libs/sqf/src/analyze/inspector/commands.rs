@@ -2,6 +2,7 @@
 
 use std::{ops::Range, vec};
 
+use arma3_wiki::model::Param;
 use indexmap::IndexSet;
 
 use crate::{
@@ -89,8 +90,12 @@ impl Inspector<'_> {
             for (i, gv_index) in gv_array.iter().enumerate() {
                 let set_from_header = header
                     .as_ref()
-                    .and_then(|h| h.params().get(i))
-                    .map(|a| GameValue::from_wiki_value(a.typ(), NilSource::Generic));
+                    .and_then(|h| h.syntax().first()?.right())
+                    .and_then(|right| match right {
+                        Param::Array(params) => params.get(i),
+                        _ => None,
+                    })
+                    .map(|p| GameValue::from_wiki_value(&p.as_value(), NilSource::Generic));
                 for (element, element_span) in gv_index {
                     match element {
                         GameValue::Anything | GameValue::Array(None, _) => {}

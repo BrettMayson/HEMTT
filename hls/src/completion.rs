@@ -14,7 +14,7 @@ use crate::{
     lexer::{self, Kind, Language},
     lint,
     preprocessor::PreprocessorAnalyzer,
-    sqf::SqfAnalyzer,
+    sqf::{SqfAnalyzer, hover::function_usage},
     text,
     workspace::{EditorWorkspace, EditorWorkspaces},
 };
@@ -53,8 +53,16 @@ pub async fn completion(position: TextDocumentPositionParams) -> Option<Completi
         } else {
             if let Ok(database) = SqfAnalyzer::get().get_database(&workspace) {
                 items.extend(command_completions(&database, &word));
+                items.extend(wiki_function_completions(&database, &word));
             }
-            items.extend(function_completions(&workspace, &word));
+            // the project's own files say more than what the wiki has for them
+            let project = function_completions(&workspace, &word);
+            items.retain(|item| {
+                !project
+                    .iter()
+                    .any(|f| f.label.eq_ignore_ascii_case(&item.label))
+            });
+            items.extend(project);
         }
     }
     if word.starts_with(|c: char| c.is_ascii_uppercase()) {
@@ -265,6 +273,43 @@ fn function_completions(workspace: &EditorWorkspace, prefix: &str) -> Vec<Comple
         .collect()
 }
 
+/// Functions of the game and of common mods, once the word being typed could
+/// be one. Those a mod marks as internal are left out.
+fn wiki_function_completions(database: &Database, prefix: &str) -> Vec<CompletionItem> {
+    if prefix.len() < 3 {
+        return Vec::new();
+    }
+    let prefix = prefix.to_lowercase();
+    let mut items: Vec<CompletionItem> = database
+        .wiki()
+        .functions()
+        .iter()
+        .filter(|(_, f)| f.public() && f.name().to_lowercase().starts_with(&prefix))
+        .map(|(package, function)| CompletionItem {
+            label: function.name().to_string(),
+            kind: Some(CompletionItemKind::FUNCTION),
+            detail: Some(format!("{package} function")),
+            documentation: Some(Documentation::MarkupContent(MarkupContent {
+                kind: MarkupKind::Markdown,
+                // the rest is in the hover, there can be hundreds of these
+                value: function.syntax().first().map_or_else(
+                    || function.description().to_string(),
+                    |syntax| {
+                        format!(
+                            "```sqf\n{}\n```\n\n{}",
+                            function_usage(function, syntax.call()),
+                            function.description()
+                        )
+                    },
+                ),
+            })),
+            ..Default::default()
+        })
+        .collect();
+    items.sort_by(|a, b| a.label.cmp(&b.label));
+    items
+}
+
 /// Macros in scope for `source`, from its last preprocessing.
 fn macro_completions(source: &WorkspacePath, prefix: &str) -> Vec<CompletionItem> {
     let analyzer = PreprocessorAnalyzer::get();
@@ -392,7 +437,7 @@ mod tests {
 
     use super::{
         command_completions, current_word, get_addons, get_functions_defined, macro_argument, path,
-        private_variable_completions,
+        private_variable_completions, wiki_function_completions,
     };
     use crate::sqf::SqfAnalyzer;
     use crate::workspace::tests::fixture;
@@ -432,6 +477,22 @@ mod tests {
 
         let items = command_completions(&database, "HIN");
         assert!(items.iter().any(|i| i.label == "hint"), "{items:?}");
+    }
+
+    #[test]
+    fn wiki_functions_are_suggested() {
+        let database = SqfAnalyzer::get()
+            .get_database(&fixture("plain"))
+            .expect("builds");
+        let items = wiki_function_completions(&database, "cba_fnc_localE");
+        assert_eq!(labels(&items), vec!["CBA_fnc_localEvent"]);
+        let empty = [] as [CompletionItem; 0];
+        assert_eq!(wiki_function_completions(&database, "cb"), empty);
+        // `Public: No`
+        assert_eq!(
+            wiki_function_completions(&database, "ace_common_fnc_addActionEventHandler"),
+            empty
+        );
     }
 
     #[test]

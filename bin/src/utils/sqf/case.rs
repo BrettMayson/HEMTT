@@ -70,7 +70,7 @@ pub enum InsideIgnoredMacro {
 fn file(file: &Path) -> Result<bool, Error> {
     trace!("Fixing case in `{}`", file.display());
 
-    let wiki = arma3_wiki::Wiki::load(false);
+    let wiki = hemtt_sqf::parser::database::load_wiki(false);
 
     // Read the file
     let content = fs_err::read_to_string(file)?;

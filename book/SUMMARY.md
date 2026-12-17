@@ -16,6 +16,7 @@
   - [Addon](configuration/addon.md)
   - [Global](configuration/global.md)
   - [P Drive](configuration/p-drive.md)
+  - [Inspector](configuration/inspector.md)
   - [Custom Commands](configuration/custom-commands.md)
 - [Commands](commands/index.md)
   - [book](commands/book.md)

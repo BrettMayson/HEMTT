@@ -4,13 +4,16 @@ use std::collections::HashSet;
 
 use arma3_wiki::{
     Wiki,
-    model::{Call, Version},
+    model::{Call, Function, Version},
 };
 use hemtt_common::config::InspectorOptions;
 use hemtt_workspace::WorkspacePath;
 use tracing::{error, trace, warn};
 
 use crate::Error;
+
+mod corrections;
+
 /// The list of commands that are valid nular command constants for the compiler.
 pub const NULAR_COMMANDS_CONSTANTS: &[&str] = &[
     // NOTE: `netobjnull` is not included because it's broken
@@ -52,12 +55,12 @@ pub struct Database {
     unary_commands: HashSet<String>,
     binary_commands: HashSet<String>,
     wiki: Wiki,
-    /// All external functions loaded from files.
-    // external_functions: IndexMap<String, Function>,
-    /// project functions collected from parsed files during build to be exported
-    // project_functions: Arc<Mutex<Vec<Arc<Function>>>>,
+    /// Lowercase names of the commands added by the project
+    custom_commands: HashSet<String>,
     /// Configuration for the inspector.
     inspector_config: Option<InspectorOptions>,
+    /// Lowercase prefix of the project, with a trailing underscore
+    project_prefix: Option<String>,
 }
 
 impl Database {
@@ -69,7 +72,9 @@ impl Database {
             unary_commands: HashSet::new(),
             binary_commands: HashSet::new(),
             wiki: load_wiki(force_pull),
+            custom_commands: HashSet::new(),
             inspector_config: None,
+            project_prefix: None,
         }
     }
 
@@ -109,7 +114,9 @@ impl Database {
             unary_commands,
             binary_commands,
             wiki,
+            custom_commands: HashSet::new(),
             inspector_config: None,
+            project_prefix: None,
         }
     }
 
@@ -137,7 +144,16 @@ impl Database {
                 let command = database
                     .wiki
                     .add_custom_command_parse(&content)
-                    .map_err(Error::CustomCommandError)?;
+                    .map_err(|e| Error::CustomCommandError(format!("{entry}: {e}")))?;
+                // ignored by the parser, the command would accept anything
+                if content.lines().any(|line| line.trim() == "params:") {
+                    warn!(
+                        "{entry} describes its arguments with `params`, which is no longer used. Use `left` and `right` instead, see https://hemtt.dev/configuration/custom-commands.html"
+                    );
+                }
+                database
+                    .custom_commands
+                    .insert(command.name().to_lowercase());
                 for syntax in command.syntax() {
                     match syntax.call() {
                         Call::Nular => {
@@ -159,11 +175,11 @@ impl Database {
                 }
             }
         }
-        let inspector_config = workspace
-            .workspace()
-            .project()
-            .map(|p| p.inspector().clone());
-        Ok(database.with_inspector_config(inspector_config))
+        if let Some(project) = workspace.workspace().project() {
+            database.project_prefix = Some(format!("{}_", project.prefix().to_lowercase()));
+            database.inspector_config = Some(project.inspector().clone());
+        }
+        Ok(database)
     }
 
     pub fn add_nular_command(&mut self, command: &str) {
@@ -228,11 +244,45 @@ impl Database {
     }
 
     #[must_use]
+    /// Whether the command was added by the project
+    ///
+    /// [`Wiki::is_custom_command`] is also true for commands HEMTT corrected.
+    pub fn is_custom_command(&self, command: &str) -> bool {
+        self.custom_commands.contains(&command.to_lowercase())
+    }
+
+    #[must_use]
     pub fn command_version(&self, command: &str) -> Option<&Version> {
         self.wiki
             .commands()
             .get(command)
             .and_then(|c| c.since().arma_3())
+    }
+
+    #[must_use]
+    /// A function documented by the wiki, if the project wants calls to it checked.
+    ///
+    /// The project's own functions are only checked when it asks for them by
+    /// prefix, the wiki describes a released version that may not match.
+    pub fn checked_function(&self, name: &str) -> Option<&Function> {
+        let name = name.to_lowercase();
+        let is_own = self
+            .project_prefix
+            .as_ref()
+            .is_some_and(|prefix| name.starts_with(prefix));
+        self.inspector_config
+            .as_ref()?
+            .check_function_calls()
+            .iter()
+            .any(|prefix| {
+                if prefix == "*" {
+                    !is_own
+                } else {
+                    name.starts_with(&prefix.to_lowercase())
+                }
+            })
+            .then(|| self.wiki.functions().get(&name))
+            .flatten()
     }
 
     #[must_use]
@@ -286,8 +336,10 @@ fn is_in(list: &[&str], item: &str) -> bool {
     list.iter().any(|i| i.eq_ignore_ascii_case(item))
 }
 
-fn load_wiki(force_pull: bool) -> Wiki {
-    Wiki::load_git(force_pull).unwrap_or_else(|e| {
+#[must_use]
+/// Loads the Arma 3 wiki, with HEMTT's corrections to its data
+pub fn load_wiki(force_pull: bool) -> Wiki {
+    let mut wiki = Wiki::load_git(force_pull).unwrap_or_else(|e| {
         trace!(?e, "failed to load arma 3 wiki from git: {}", e);
         if force_pull {
             error!("Failed to update Arma 3 wiki from remote");
@@ -295,7 +347,22 @@ fn load_wiki(force_pull: bool) -> Wiki {
             warn!("Failed to load Arma 3 wiki from git, falling back to bundled version");
         }
         Wiki::load_dist()
-    })
+    });
+    let corrected = corrections::corrected_commands(&wiki);
+    let misnamed: Vec<String> = wiki
+        .commands()
+        .raw()
+        .keys()
+        .filter(|name| name.contains(' '))
+        .cloned()
+        .collect();
+    for name in misnamed {
+        wiki.remove_command(&name);
+    }
+    for command in corrected {
+        wiki.add_custom_command(command);
+    }
+    wiki
 }
 
 #[cfg(test)]
@@ -334,5 +401,100 @@ mod tests {
             panic!("expected an error for a command file that is not valid utf-8");
         };
         assert!(matches!(error, Error::CustomCommandIo(_)), "{error:?}");
+    }
+
+    fn with_custom_command(command: &str) -> Result<Database, Error> {
+        let workspace = Workspace::builder()
+            .memory()
+            .finish(None, false, &hemtt_common::config::PDriveOption::Disallow)
+            .expect("workspace");
+        for folder in ["/.hemtt", "/.hemtt/commands"] {
+            workspace
+                .join(folder)
+                .expect("join")
+                .create_dir()
+                .expect("mkdir");
+        }
+        workspace
+            .join("/.hemtt/commands/bananize.yml")
+            .expect("join")
+            .create_file()
+            .expect("create")
+            .write_all(command.as_bytes())
+            .expect("write");
+        Database::a3_with_workspace(&workspace, false)
+    }
+
+    /// The example in the book
+    #[test]
+    fn custom_command() {
+        let book = include_str!("../../../../../book/configuration/custom-commands.md");
+        let yaml = book
+            .split_once("bananize.yaml\n")
+            .and_then(|(_, rest)| rest.split_once("```"))
+            .expect("has an example")
+            .0;
+        let database = with_custom_command(yaml).expect("valid");
+        assert!(database.has_unary_command("bananize"));
+        assert!(database.is_custom_command("Bananize"));
+        let command = database.wiki().commands().get("bananize").expect("exists");
+        assert!(command.syntax()[0].right().is_some());
+    }
+
+    /// `params` was replaced by `left` and `right`, the command still has to work
+    #[test]
+    fn custom_command_in_the_old_format() {
+        let database = with_custom_command(
+            r"name: bananize
+description: Bananize the player
+syntax:
+- call: !Unary unit
+  ret:
+    - Boolean
+    - The success of the bananization
+  params:
+  - name: unit
+    description: The unit to bananize
+    type: Unknown
+argument_loc: Global
+effect_loc: Global
+examples: []
+",
+        )
+        .expect("valid");
+        assert!(database.has_unary_command("bananize"));
+        let command = database.wiki().commands().get("bananize").expect("exists");
+        assert!(command.syntax()[0].right().is_none());
+    }
+
+    #[test]
+    fn invalid_custom_command_names_the_file() {
+        let Err(error) = with_custom_command("name: bananize\nsyntax: 1\n") else {
+            panic!("expected an error");
+        };
+        assert!(error.to_string().contains("bananize.yml"), "{error}");
+    }
+
+    #[test]
+    fn checked_functions() {
+        let database = |prefixes: &[&str]| {
+            let mut database = Database::a3(false).with_inspector_config(Some(
+                hemtt_common::config::InspectorOptions::default()
+                    .with_check_function_calls(prefixes.iter().map(ToString::to_string).collect()),
+            ));
+            database.project_prefix = Some("ace_".to_string());
+            database
+        };
+        let cba = "CBA_fnc_localEvent";
+        let own = "ace_common_fnc_addActionEventHandler";
+        let off = database(&[]);
+        assert!(off.checked_function(cba).is_none());
+        // the project's own functions may differ from the released version
+        let all = database(&["*"]);
+        assert!(all.checked_function(cba).is_some());
+        assert!(all.checked_function(own).is_none());
+        let only_own = database(&["ace_"]);
+        assert!(only_own.checked_function(cba).is_none());
+        assert!(only_own.checked_function(own).is_some());
     }
 }

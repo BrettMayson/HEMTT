@@ -1,6 +1,8 @@
 use std::fmt::Write;
 
-use arma3_wiki::model::{Command, Locality, Since, Syntax};
+use arma3_wiki::model::{
+    Arg, ArraySizedElement, Call, Command, Function, Locality, Param, Since, Syntax, Value,
+};
 use hemtt_sqf::parser::database::Database;
 use regex::Regex;
 use tower_lsp::lsp_types::{Hover, HoverContents, MarkupContent, MarkupKind, Position};
@@ -41,9 +43,14 @@ impl SqfAnalyzer {
         }
         let database = self.get_database(&workspace).ok()?;
         let word = token.text(&text);
-        let command = database.wiki().commands().get(word)?;
+        let value = if let Some(command) = database.wiki().commands().get(word) {
+            command_markdown(command, &database)
+        } else {
+            let (package, function) = database.wiki().functions().find(word)?;
+            function_markdown(package, function)
+        };
         Some(markdown_hover(
-            command_markdown(command, &database),
+            value,
             Some(text::range_at(&text, &token.span)),
         ))
     }
@@ -65,7 +72,7 @@ pub fn command_markdown(command: &Command, database: &Database) -> String {
         format!(
             "## {}\n{}\n\n{}{}{}",
             command.name(),
-            if database.wiki().is_custom_command(command.name()) {
+            if database.is_custom_command(command.name()) {
                 "Custom Command".to_string()
             } else {
                 format!("[BI Wiki]({WIKI}{})", command.name().replace(' ', "_"))
@@ -77,13 +84,77 @@ pub fn command_markdown(command: &Command, database: &Database) -> String {
         markdown(command.name(), command.description()),
     ];
     for syntax in command.syntax() {
-        sections.push(format!("### Syntax\n{}", markdown_syntax(command, syntax)));
+        sections.push(format!(
+            "### Syntax\n{}",
+            markdown_syntax(
+                command.name(),
+                &command_usage(command.name(), syntax.call()),
+                syntax
+            )
+        ));
     }
     for example in command.examples() {
         sections.push(format!(
             "### Example\n{}",
             markdown(command.name(), example),
         ));
+    }
+    sections.join("\n\n---\n\n")
+}
+
+/// The page to read about a function: the source file for a mod's, or the wiki.
+fn function_source(function: &Function) -> Option<String> {
+    function.source().map(ToString::to_string).or_else(|| {
+        let name = function.name();
+        ["bis_", "bin_"]
+            .iter()
+            .any(|prefix| name.to_lowercase().starts_with(prefix))
+            .then(|| format!("{WIKI}{name}"))
+    })
+}
+
+/// A function's documentation, as markdown.
+pub fn function_markdown(package: &str, function: &Function) -> String {
+    let name = function.name();
+    let mut title = format!("## {name}\n");
+    if let Some(source) = function_source(function) {
+        let label = if source.starts_with(WIKI) {
+            "BI Wiki"
+        } else {
+            "Source"
+        };
+        write!(title, "[{label}]({source}) ").expect("writing to a string");
+    }
+    writeln!(title, "`{package}`\n").expect("writing to a string");
+    if !function.public() {
+        title.push_str("**Internal**, not meant to be used by other mods\n\n");
+    }
+    if function.scheduled() {
+        title.push_str("Must be run in the scheduled environment\n\n");
+    }
+    if let Some(since) = function.since() {
+        title.push_str(&markdown_since(since));
+    }
+    title.push_str(&markdown_locality(function.argument_loc(), "Argument"));
+    title.push_str(&markdown_locality(function.effect_loc(), "Effect"));
+    let mut sections = vec![title];
+    if !function.description().is_empty() {
+        sections.push(markdown(name, function.description()));
+    }
+    for syntax in function.syntax() {
+        sections.push(format!(
+            "### Syntax\n{}",
+            markdown_syntax(name, &function_usage(function, syntax.call()), syntax)
+        ));
+    }
+    for example in function.examples() {
+        // only the wiki marks code, the headers of mods are just the code
+        let example = if example.contains("<sqf") {
+            markdown(name, example)
+        } else {
+            format!("```sqf\n{example}\n```")
+        };
+        sections.push(format!("### Example\n{example}"));
     }
     sections.join("\n\n---\n\n")
 }
@@ -223,85 +294,181 @@ fn markdown_since(since: &Since) -> String {
         ))
 }
 
-fn markdown_syntax(command: &Command, syntax: &Syntax) -> String {
-    let mut string = String::new();
-    match syntax.call() {
-        arma3_wiki::model::Call::Nular => {
-            write!(string, "```sqf\n{}\n```\n", command.name()).expect("Failed to write to string");
-        }
-        arma3_wiki::model::Call::Unary(rhs) => {
-            write!(
-                string,
-                "```sqf\n{} {}\n```\n",
-                command.name(),
-                markdown_args(&rhs.names())
-            )
-            .expect("Failed to write to string");
-        }
-        arma3_wiki::model::Call::Binary(lhs, rhs) => {
-            write!(
-                string,
-                "```sqf\n{} {} {}\n```\n",
-                markdown_args(&lhs.names()),
-                command.name(),
-                markdown_args(&rhs.names())
-            )
-            .expect("Failed to write to string");
+/// How a command is written, such as `unit setDamage [damage, useEffects]`
+fn command_usage(name: &str, call: &Call) -> String {
+    match call {
+        Call::Nular => name.to_string(),
+        Call::Unary(rhs) => format!("{name} {}", argument_label(rhs)),
+        Call::Binary(lhs, rhs) => {
+            format!("{} {name} {}", argument_label(lhs), argument_label(rhs))
         }
     }
-    for arg in syntax.params() {
-        writeln!(
-            string,
-            "- `{}`: {}{}",
-            arg.name(),
-            {
-                let typ = arg.typ().to_string();
-                if typ == "Unknown" {
-                    typ
-                } else {
-                    format!(
-                        "[{}](https://community.bistudio.com/wiki/{})",
-                        typ,
-                        typ.replace(' ', "_")
-                    )
-                }
-            },
-            {
-                let desc = markdown_links(command.name(), arg.description().unwrap_or_default());
-                if desc.is_empty() {
-                    String::new()
-                } else {
-                    format!(" - {desc}")
-                }
-            }
-        )
-        .expect("Failed to write to string");
-    }
-    let (typ, _info) = syntax.ret();
-    let typ = typ.to_string();
-    let typ = if typ == "Unknown" {
-        typ
+}
+
+/// How a function is called, such as `[unit, damage] call ace_fnc_example`
+pub fn function_usage(function: &Function, call: &Call) -> String {
+    let name = function.name();
+    let keyword = if function.scheduled() {
+        "spawn"
     } else {
-        format!(
-            "[{}](https://community.bistudio.com/wiki/{})",
-            typ,
-            typ.replace(' ', "_")
-        )
+        "call"
     };
-    writeln!(string, "\nReturns: {typ}").expect("Failed to write to string");
+    match call {
+        // `spawn` has no form without arguments
+        Call::Nular if function.scheduled() => format!("[] {keyword} {name}"),
+        Call::Nular => format!("{keyword} {name}"),
+        Call::Unary(arguments) | Call::Binary(_, arguments) => {
+            format!("{} {keyword} {name}", argument_label(arguments))
+        }
+    }
+}
+
+/// An argument as it is written, with the names of its parts.
+pub fn argument_label(arg: &Arg) -> String {
+    match arg {
+        Arg::Item(name) => name.clone(),
+        Arg::Array(args) => format!("[{}]", argument_labels(args)),
+        Arg::InfiniteItem(arg) => format!("{}, ...", argument_label(arg)),
+        Arg::InfiniteFlat(args) => format!("{}, ...", argument_labels(args)),
+    }
+}
+
+fn argument_labels(args: &[Arg]) -> String {
+    args.iter()
+        .map(argument_label)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn markdown_syntax(name: &str, usage: &str, syntax: &Syntax) -> String {
+    let mut string = format!("```sqf\n{usage}\n```\n");
+    for param in [syntax.left(), syntax.right()].into_iter().flatten() {
+        markdown_param(&mut string, name, param);
+    }
+    write!(string, "\nReturns: {}", markdown_type(syntax.ret().typ()))
+        .expect("Failed to write to string");
+    if let Some(desc) = syntax.ret().description().filter(|d| !d.is_empty()) {
+        write!(string, " - {}", markdown(name, desc)).expect("Failed to write to string");
+    }
+    string.push('\n');
     string
 }
 
-fn markdown_args(args: &[String]) -> String {
-    if args.len() == 1 {
-        args[0].clone()
-    } else {
-        format!("[{}]", args.join(", "))
+fn markdown_param(string: &mut String, command: &str, param: &Param) {
+    match param {
+        Param::Item(item) => {
+            let optional = match (item.optional(), item.default()) {
+                (false, _) => String::new(),
+                (true, None) => ", optional".to_string(),
+                (true, Some(default)) => format!(", default `{default}`"),
+            };
+            write!(
+                string,
+                "- `{}`: {}{optional}",
+                item.name(),
+                markdown_type(item.typ()),
+            )
+            .expect("Failed to write to string");
+            if let Some(desc) = item.description().filter(|d| !d.is_empty()) {
+                write!(string, " - {}", markdown(command, desc))
+                    .expect("Failed to write to string");
+            }
+            string.push('\n');
+        }
+        Param::Array(params) | Param::Infinite(params) => {
+            for param in params {
+                markdown_param(string, command, param);
+            }
+        }
     }
+}
+
+/// A type, linked to its page on the wiki.
+fn markdown_type(value: &Value) -> String {
+    let link = |text: &str, page: &str| format!("[{text}]({WIKI}{})", page.replace(' ', "_"));
+    match value {
+        Value::Unknown(_) => "Unknown".to_string(),
+        Value::OneOf(values) => {
+            let mut types: Vec<String> = Vec::new();
+            for value in values {
+                let typ = markdown_type(&value.typ);
+                if !types.contains(&typ) {
+                    types.push(typ);
+                }
+            }
+            types.join(" or ")
+        }
+        Value::ArrayUnsized { value } if **value == Value::Anything => link("Array", "Array"),
+        Value::ArrayUnsized { value } => {
+            format!("{} of {}", link("Array", "Array"), markdown_type(value))
+        }
+        Value::ArraySized(elements) => {
+            format!("{} {}", link("Array", "Array"), markdown_elements(elements))
+        }
+        Value::ArrayEmpty => format!("empty {}", link("Array", "Array")),
+        Value::ArrayDate => link("Date", "Date"),
+        Value::ArrayColorRgb => link("Color RGB", "Color"),
+        Value::ArrayColorRgba => link("Color RGBA", "Color"),
+        Value::HashMapUnknown | Value::HashMapKnownKeys(_) => link("HashMap", "HashMap"),
+        Value::HashMapKey => link("HashMap Key", "HashMap"),
+        Value::NumberEnum(values) => format!(
+            "{} ({})",
+            link("Number", "Number"),
+            values
+                .iter()
+                .map(|v| format!("`{}`", v.value))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Value::NumberRange(min, max) => {
+            format!("{} from {min} to {max}", link("Number", "Number"))
+        }
+        Value::StringEnum(values) => format!(
+            "{} ({})",
+            link("String", "String"),
+            values
+                .iter()
+                .map(|v| format!("`\"{}\"`", v.value))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Value::Position
+        | Value::Position2d
+        | Value::Position3d
+        | Value::Position3dASL
+        | Value::Position3dASLW
+        | Value::Position3dATL
+        | Value::Position3dAGL
+        | Value::Position3dAGLS
+        | Value::Position3dRelative
+        | Value::Position3dWorld => link(&value.to_string(), "Position"),
+        value => {
+            let name = value.to_string();
+            link(&name, &name)
+        }
+    }
+}
+
+fn markdown_elements(elements: &[ArraySizedElement]) -> String {
+    let elements = elements
+        .iter()
+        .map(|element| {
+            if element.name.is_empty() {
+                markdown_type(&element.typ)
+            } else {
+                format!("`{}`: {}", element.name, markdown_type(&element.typ))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("({elements})")
 }
 
 #[cfg(test)]
 mod tests {
+    use arma3_wiki::model::Arg;
+    use hemtt_sqf::parser::database::Database;
+
     const SOURCE: &str = r#"Set variable to given value in the variable space of given element. Can be used to broadcast variables over the network.<br>\nTo remove a variable, set it to [[nil]] (see {{Link|#Example 5}}) - note that this does not work on [[Object]] and [[createLocation|scripted]] [[Location]] namespaces (the variable will be set to [[nil]] but will remain listed by [[allVariables]]).\n{{Feature|warning|\n[[missionNamespace]], [[uiNamespace]], [[parsingNamespace]] and [[profileNamespace]] variables '''cannot''' be named as commands - e.g <sqf inline>missionNamespace setVariable ["west", 123];</sqf> conflicts with the [[west]] command and will result in a {{hl|Reserved variable in expression}} error, [[west]] being a scripting command (other namespaces do not have such limitation).\nSee also [[:Category:Scripting Commands|all available script commands]].\n}}"#;
 
     #[test]
@@ -361,6 +528,58 @@ mod tests {
                 "{{hl|Reserved variable in expression}}\n{{hl|Reserved variable in expression}}",
             ),
             "`Reserved variable in expression`\n`Reserved variable in expression`"
+        );
+    }
+
+    #[test]
+    fn command_hover() {
+        let database = Database::a3(false);
+        let hover = |name| {
+            let command = database.wiki().commands().get(name).expect("exists");
+            super::command_markdown(command, &database)
+        };
+        let set_variable = hover("setVariable");
+        assert!(
+            set_variable.contains("varspace setVariable [name, value, public]"),
+            "{set_variable}"
+        );
+        let types = hover("setFuel");
+        assert!(
+            types.contains("[Number](https://community.bistudio.com/wiki/Number)"),
+            "{types}"
+        );
+        // renamed by the corrections, which doesn't make it a custom command
+        let diag_log = hover("diag_log");
+        assert!(diag_log.contains("wiki/diag_log"), "{diag_log}");
+        assert!(!diag_log.contains("Custom Command"), "{diag_log}");
+    }
+
+    #[test]
+    fn function_hover() {
+        let database = Database::a3(false);
+        let hover = |name| {
+            let (package, function) = database.wiki().functions().find(name).expect("exists");
+            super::function_markdown(package, function)
+        };
+        let cba = hover("cba_fnc_localevent");
+        assert!(cba.contains("## CBA_fnc_localEvent"), "{cba}");
+        assert!(cba.contains("`cba`"), "{cba}");
+        assert!(cba.contains(" call CBA_fnc_localEvent"), "{cba}");
+        let bis = hover("BIS_fnc_param");
+        assert!(bis.contains("[BI Wiki]("), "{bis}");
+    }
+
+    #[test]
+    fn argument_labels() {
+        let item = |name: &str| Arg::Item(name.to_string());
+        assert_eq!(super::argument_label(&item("unit")), "unit");
+        assert_eq!(
+            super::argument_label(&Arg::Array(vec![
+                item("a"),
+                Arg::Array(vec![item("b"), item("c")]),
+                Arg::InfiniteFlat(vec![item("k"), item("v")]),
+            ])),
+            "[a, [b, c], k, v, ...]"
         );
     }
 }

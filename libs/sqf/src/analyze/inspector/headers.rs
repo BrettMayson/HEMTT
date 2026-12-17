@@ -1,11 +1,9 @@
-use arma3_wiki::model::{Param, Value};
+use arma3_wiki::model::{Arg, Call, Function, OneOfValue, Param, ParamItem, Return, Syntax, Value};
 use hemtt_common::config::InspectorOptions;
 use hemtt_workspace::reporting::Processed;
 use regex::{Match, Regex};
 use std::sync::{Arc, OnceLock};
 use tracing::trace;
-
-use crate::analyze::inspector::function::Function;
 
 const MAX_ARG_INDEX: usize = 100;
 /// Tags to ignore inside <brackets> as they are just html
@@ -26,16 +24,7 @@ pub(crate) fn extract_from_header(
         {
             match match_header(source, funcname, &re_header, &re_arg_line) {
                 Ok(header) => return Some(header),
-                // possible todo: warn on bad header parse, but for now just ignore
-                Err(HeaderError::NoMatch) => {
-                    // #[cfg(debug_assertions)]
-                    println!("DEBUG: no match for header in source: {filename}");
-                }
-                #[allow(unused_variables)]
-                Err(e) => {
-                    // #[cfg(debug_assertions)]
-                    println!("DEBUG: error {e:?} matching header in source: {filename}");
-                }
+                Err(e) => trace!("no usable header in {filename}: {e:?}"),
             }
         }
     }
@@ -49,11 +38,26 @@ enum HeaderError {
     ArgsBadIndex,
 }
 
+/// Headers rarely say what an array holds
+fn any_array() -> Value {
+    Value::ArrayUnsized {
+        value: Box::new(Value::Anything),
+    }
+}
+
+const fn one_of(typ: Value) -> OneOfValue {
+    OneOfValue {
+        typ,
+        desc: None,
+        since: None,
+    }
+}
+
 #[must_use]
 fn match_value(input_low: &str) -> Option<Value> {
     fn str_to_type(input_low: &str) -> Value {
         if input_low.starts_with("array of ") {
-            return Value::ArrayUnknown;
+            return any_array();
         }
         if input_low.contains(',') {
             // ToDo: could split on comma, but this tends to be used for array sub elements
@@ -61,7 +65,7 @@ fn match_value(input_low: &str) -> Option<Value> {
         }
         match input_low {
             "any" | "anything" | "unknown" => Value::Anything,
-            "array" | "vector" => Value::ArrayUnknown,
+            "array" | "vector" => any_array(),
             "bool" | "boolean" => Value::Boolean,
             "code" => Value::Code,
             "config" => Value::Config,
@@ -83,7 +87,9 @@ fn match_value(input_low: &str) -> Option<Value> {
             }
         }
     }
-    let re_arg_types = Regex::new(r"(?s)<(?<type>[^>]*)>").expect("valid regex");
+    static RE_ARG_TYPES: OnceLock<Regex> = OnceLock::new();
+    let re_arg_types =
+        RE_ARG_TYPES.get_or_init(|| Regex::new(r"(?s)<(?<type>[^>]*)>").expect("valid regex"));
     let captures = re_arg_types.captures_iter(input_low).collect::<Vec<_>>();
     let mut types = captures
         .iter()
@@ -100,12 +106,13 @@ fn match_value(input_low: &str) -> Option<Value> {
     if types.len() == 1 {
         return types.pop();
     }
-    Some(Value::OneOf(
-        types.into_iter().map(|t| (t, None)).collect::<Vec<_>>(),
-    ))
+    Some(Value::OneOf(types.into_iter().map(one_of).collect()))
 }
 
-fn parse_args(input: Option<Match<'_>>, re_arg_line: &Regex) -> Result<Vec<Param>, HeaderError> {
+fn parse_args(
+    input: Option<Match<'_>>,
+    re_arg_line: &Regex,
+) -> Result<Vec<ParamItem>, HeaderError> {
     let mut out = Vec::new();
     let input = input.ok_or(HeaderError::ArgsNoMatch)?.as_str();
     for line in input.lines() {
@@ -124,7 +131,7 @@ fn parse_args(input: Option<Match<'_>>, re_arg_line: &Regex) -> Result<Vec<Param
                 return Err(HeaderError::ArgsBadIndex);
             }
             while out.len() < arg_index {
-                out.push(Param::new(
+                out.push(ParamItem::new(
                     format!("{}", out.len()),
                     Some("padding for skipped args".to_string()),
                     Value::Anything,
@@ -140,13 +147,12 @@ fn parse_args(input: Option<Match<'_>>, re_arg_line: &Regex) -> Result<Vec<Param
         let arg_type = match_value(arg_info_low.as_str());
         let unused = IGNORE_UNUSED_LOWER.iter().any(|i| arg_info_low.contains(i));
         if arg_type.is_none() && !unused {
-            // Possible ToDo emit header lint?
-            println!("DEBUG: unknown arg type in info '{arg_info}@{line}'");
+            trace!("unknown type for argument in header: {line}");
         }
         let arg_optional =
             arg_type.is_none() || unused || OPTIONAL_LOWER.iter().any(|i| arg_info_low.contains(i));
         let arg_type = arg_type.unwrap_or(Value::Anything);
-        out.push(Param::new(
+        out.push(ParamItem::new(
             format!("{}", out.len()),
             Some(arg_info.to_string()),
             arg_type,
@@ -160,16 +166,15 @@ fn parse_args(input: Option<Match<'_>>, re_arg_line: &Regex) -> Result<Vec<Param
 #[must_use]
 fn parse_return(input: Option<Match<'_>>) -> Option<Value> {
     fn allow_array(v: Value) -> Value {
-        match v {
-            Value::ArrayUnknown => v,
-            Value::OneOf(mut vec) => {
-                if !vec.contains(&(Value::ArrayUnknown, None)) {
-                    vec.push((Value::ArrayUnknown, None));
-                }
-                Value::OneOf(vec)
-            }
-            _ => Value::OneOf(vec![(v, None), (Value::ArrayUnknown, None)]),
+        let mut types = match v {
+            Value::ArrayUnsized { .. } => return v,
+            Value::OneOf(types) => types,
+            _ => vec![one_of(v)],
+        };
+        if !types.iter().any(|t| t.typ == any_array()) {
+            types.push(one_of(any_array()));
         }
+        Value::OneOf(types)
     }
     let input = input?.as_str().to_lowercase();
     let Some(value) = match_value(input.as_str()) else {
@@ -189,22 +194,7 @@ fn parse_return(input: Option<Match<'_>>) -> Option<Value> {
     Some(value)
 }
 #[must_use]
-#[allow(dead_code)]
-fn parse_example(input: Option<Match<'_>>) -> String {
-    input.map_or_else(String::new, |m| m.as_str().to_string())
-}
-#[must_use]
-#[allow(dead_code)]
-fn parse_public(input: Option<Match<'_>>) -> bool {
-    if let Some(input) = input {
-        let s = input.as_str().to_lowercase();
-        return s.contains("true") || s.contains("yes");
-    }
-    false
-}
-#[must_use]
-#[allow(clippy::unnecessary_wraps)]
-fn parse_function_name(input: &str, filename_low: &str) -> Option<String> {
+fn parse_function_name(input: &str, filename_low: &str) -> String {
     static RE_FUNC_FINDER: OnceLock<Regex> = OnceLock::new();
     debug_assert_eq!(filename_low, filename_low.to_lowercase());
     let re =
@@ -212,12 +202,12 @@ fn parse_function_name(input: &str, filename_low: &str) -> Option<String> {
     for cap in re.captures_iter(input) {
         let func_low = cap[1].to_lowercase();
         if func_low.ends_with(filename_low) {
-            return Some(func_low);
+            return func_low;
         }
     }
     // don't know actual func name so use filename as a fallback
     // possible todo: look for examples that don't match the actual function name
-    Some(format!("#{filename_low}"))
+    format!("#{filename_low}")
 }
 fn match_header(
     source: &str,
@@ -230,10 +220,26 @@ fn match_header(
     };
     let args = parse_args(capture.name("arg"), re_arg_line)?;
     let ret = parse_return(capture.name("ret"));
-    let name = parse_function_name(source, filename);
-    let example = parse_example(capture.name("ex"));
-    // let public = parse_public(capture.name("pub"));
-    Ok(Arc::new(Function::new(name, ret, args, example)))
+    let call = if args.is_empty() {
+        Call::Nular
+    } else {
+        Call::Unary(Arg::Array(
+            args.iter().map(|a| Arg::Item(a.name.clone())).collect(),
+        ))
+    };
+    let right =
+        (!args.is_empty()).then(|| Param::Array(args.into_iter().map(Param::Item).collect()));
+    let mut function = Function::new(parse_function_name(source, filename));
+    function.set_syntax(vec![Syntax::new(
+        call,
+        Return::new(ret.unwrap_or(Value::Anything), None),
+        None,
+        right,
+        None,
+        None,
+        None,
+    )]);
+    Ok(Arc::new(function))
 }
 #[must_use]
 fn get_regex_cba() -> (Regex, Regex) {
@@ -283,7 +289,10 @@ fn get_regex(inspector_config: &InspectorOptions) -> Option<(Regex, Regex)> {
     }
 }
 
+#[cfg(test)]
 mod tests {
+    use arma3_wiki::model::{Param, Value};
+
     #[test]
     pub fn test_header() {
         let options =
@@ -304,13 +313,17 @@ mod tests {
             &re_header,
             &re_arg_line,
         );
-        println!("Header: {h:?}");
-        assert!(h.is_ok_and(|h| {
-            h.ret()
-                .is_some_and(|r| r == &arma3_wiki::model::Value::Boolean)
-                && h.params()
-                    .first()
-                    .is_some_and(|a| a.typ() == &arma3_wiki::model::Value::ArrayUnknown)
-        }));
+        let h = h.expect("header matches");
+        let syntax = &h.syntax()[0];
+        assert_eq!(syntax.ret().typ(), &Value::Boolean);
+        let Some(Param::Array(params)) = syntax.right() else {
+            panic!("expected an array of params: {syntax:?}");
+        };
+        assert_eq!(
+            params[0].as_value(),
+            Value::ArrayUnsized {
+                value: Box::new(Value::Anything)
+            }
+        );
     }
 }

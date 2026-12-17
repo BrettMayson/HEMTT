@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::error::Error;
+
 #[allow(clippy::module_name_repetitions)]
 #[derive(PartialEq, Eq, Debug, Clone, Default)]
 /// Configuration for inspector options
@@ -8,8 +10,6 @@ pub struct InspectorOptions {
     vars_to_ignore: Option<Vec<String>>,
     /// function prefixes to check for when calling
     check_function_calls: Vec<String>,
-    /// project function prefixes to export to `.hemtt/functions`
-    export_functions: Vec<String>,
     /// header regex
     header_regex: String,
     /// header regex for a line
@@ -17,6 +17,13 @@ pub struct InspectorOptions {
 }
 
 impl InspectorOptions {
+    /// If a `header_regex` is the name of a built-in header format
+    #[must_use]
+    pub fn is_header_preset(header_regex: &str) -> bool {
+        ["ace", "cba"]
+            .iter()
+            .any(|preset| header_regex.eq_ignore_ascii_case(preset))
+    }
     #[must_use]
     pub fn vars_to_ignore(&self) -> Option<&[String]> {
         self.vars_to_ignore.as_deref()
@@ -33,15 +40,6 @@ impl InspectorOptions {
     #[must_use]
     pub fn with_check_function_calls(mut self, value: Vec<String>) -> Self {
         self.check_function_calls = value;
-        self
-    }
-    #[must_use]
-    pub fn export_functions(&self) -> &[String] {
-        &self.export_functions
-    }
-    #[must_use]
-    pub fn with_export_functions(mut self, value: Vec<String>) -> Self {
-        self.export_functions = value;
         self
     }
     #[must_use]
@@ -94,28 +92,41 @@ pub struct InspectorOptionsFile {
     #[serde(default)]
     check_function_calls: Option<VectorOrBoolWildcard>,
     #[serde(default)]
-    export_functions: Option<VectorOrBoolWildcard>,
-    #[serde(default)]
     header_regex: Option<String>,
     #[serde(default)]
     header_line_regex: Option<String>,
 }
 
-impl From<InspectorOptionsFile> for InspectorOptions {
-    fn from(file: InspectorOptionsFile) -> Self {
-        Self {
+impl TryFrom<InspectorOptionsFile> for InspectorOptions {
+    type Error = Error;
+
+    fn try_from(file: InspectorOptionsFile) -> Result<Self, Self::Error> {
+        let header_regex = file.header_regex.unwrap_or_default();
+        let header_line_regex = file.header_line_regex.unwrap_or_default();
+        if !header_regex.is_empty() && !Self::is_header_preset(&header_regex) {
+            if header_line_regex.is_empty() {
+                return Err(Error::ConfigInvalid(
+                    "`inspector.header_regex` needs `inspector.header_line_regex`, unless it is `ace` or `cba`".to_string(),
+                ));
+            }
+            for (key, regex) in [
+                ("header_regex", &header_regex),
+                ("header_line_regex", &header_line_regex),
+            ] {
+                regex::Regex::new(regex).map_err(|e| {
+                    Error::ConfigInvalid(format!("`inspector.{key}` is not a valid regex: {e}"))
+                })?;
+            }
+        }
+        Ok(Self {
             vars_to_ignore: file.vars_to_ignore, // default is None, which will load the CfgFunction vars (_fnc_scriptName...)
             check_function_calls: file
                 .check_function_calls
                 .unwrap_or(VectorOrBoolWildcard::Bool(false)) // opt-in to check func calls
                 .to_vec(),
-            export_functions: file
-                .export_functions
-                .unwrap_or(VectorOrBoolWildcard::Bool(true)) // default all
-                .to_vec(),
-            header_regex: file.header_regex.unwrap_or_default(), // opt-in to header parsing, either preset or actual regex
-            header_line_regex: file.header_line_regex.unwrap_or_default(),
-        }
+            header_regex, // opt-in to header parsing, either preset or actual regex
+            header_line_regex,
+        })
     }
 }
 
@@ -126,27 +137,36 @@ mod tests {
     fn test_inspector_options_file_1() {
         let toml: &'static str = r"";
         let file: InspectorOptionsFile = toml::from_str(toml).expect("Failed to parse TOML");
-        let options: InspectorOptions = file.into();
+        let options: InspectorOptions = file.try_into().expect("valid options");
         assert!(options.vars_to_ignore().is_none());
         assert_eq!(options.check_function_calls(), &[] as &[String]);
-        assert_eq!(options.export_functions(), &vec!["*".to_string()]);
         assert_eq!(options.header_regex, "");
         assert_eq!(options.header_line_regex, "");
     }
     #[test]
     fn test_inspector_options_file_2() {
         let toml: &'static str = r#"
-        export_functions = ["abe_berry"]
         check_function_calls = true
         vars_to_ignore = []
         header_regex = "ace"
     	"#;
         let file: InspectorOptionsFile = toml::from_str(toml).expect("Failed to parse TOML");
-        let options: InspectorOptions = file.into();
+        let options: InspectorOptions = file.try_into().expect("valid options");
         assert_eq!(options.vars_to_ignore().expect("some"), &[] as &[String]);
         assert_eq!(options.check_function_calls(), &vec!["*".to_string()]);
-        assert_eq!(options.export_functions(), &vec!["abe_berry".to_string()]);
         assert_eq!(options.header_regex, "ace");
         assert_eq!(options.header_line_regex, "");
+    }
+
+    #[test]
+    fn invalid_header_regex_is_an_error() {
+        for toml in [
+            "header_regex = \"(unclosed\"\nheader_line_regex = \"a\"",
+            "header_regex = \"a\"\nheader_line_regex = \"(unclosed\"",
+            "header_regex = \"a\"",
+        ] {
+            let file: InspectorOptionsFile = toml::from_str(toml).expect("Failed to parse TOML");
+            assert!(InspectorOptions::try_from(file).is_err(), "{toml}");
+        }
     }
 }

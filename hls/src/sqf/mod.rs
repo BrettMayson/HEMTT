@@ -1,6 +1,6 @@
 mod compiled;
 mod goto;
-mod hover;
+pub mod hover;
 mod lints;
 mod locals;
 pub mod rename;
