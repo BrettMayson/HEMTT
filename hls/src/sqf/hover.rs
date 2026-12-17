@@ -47,7 +47,7 @@ impl SqfAnalyzer {
         if let Ok(source) = workspace.join_url(url)
             && let Some((path, range)) = functions::at(&workspace, &source, &text, offset)
         {
-            let mut value = format!("**{}**", path.filename().trim_end_matches(".sqf"));
+            let mut value = format!("**{}**", functions::name_of(&workspace, &path));
             if let Some(header) = functions::header(&workspace, &path) {
                 write!(value, "\n\n```text\n{header}\n```").expect("writing to a string");
             }
