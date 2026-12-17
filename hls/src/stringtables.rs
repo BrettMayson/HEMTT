@@ -440,13 +440,11 @@ pub async fn key_completions(
 
 /// One more than can be suggested, to know that there are more.
 fn game_completions(game: &Stringtables, typed: &str) -> Vec<CompletionItem> {
-    let mut keys: Vec<_> = game
-        .iter()
-        .filter(|key| starts_with(&key.id, typed))
-        .collect();
-    keys.sort_by(|a, b| a.id.cmp(&b.id));
-    keys.into_iter()
+    let mut ids: Vec<_> = game.ids().filter(|id| starts_with(id, typed)).collect();
+    ids.sort_unstable();
+    ids.into_iter()
         .take(MAX_COMPLETIONS + 1)
+        .filter_map(|id| game.get(id))
         .map(|key| {
             completion_item(
                 &key.id,

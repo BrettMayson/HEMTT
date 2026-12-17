@@ -232,9 +232,9 @@ dependencies = [
 
 [[package]]
 name = "arma3-wiki"
-version = "0.8.1"
+version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b3eef193de4172085b9049d658f1bfb7af5bd9189eb86ecca66f6ff69bcb994"
+checksum = "4fba7c57648833b527b1e2cfd84b0b2a265327ecf49a11422fe4ff4951f663bf"
 dependencies = [
  "arma3-wiki-model",
  "directories",
