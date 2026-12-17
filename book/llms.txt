@@ -9,14 +9,14 @@ Key facts:
 - Install on Windows with `winget install hemtt`, on Linux and macOS with `curl -sSf https://hemtt.dev/install.sh | sh`
 - A project has its settings in `.hemtt/project.toml`, and each folder in `addons` is built into one PBO
 - `hemtt check` finds errors in the whole project without starting the game, and exits with an error if there are any. Run it after every change
-- `hemtt new` needs an interactive terminal. Without one, create the files described in the AI Agents page
+- Create a project without prompts with `hemtt new my_mod --name "My Mod" --author "Me" --prefix abc --license mit`, then add an addon as described in Your First Mod
 - Releases are signed automatically with a new key. Do not create or reuse signing keys
 - In GitHub Actions, install HEMTT with `arma-actions/hemtt@v1`
 
 ## Start here
 
 - [Your First Mod](https://hemtt.dev/getting-started.html): create, check, test, and release a mod, with complete example files
-- [AI Agents](https://hemtt.dev/ai-agents.html): how coding agents should use HEMTT, and files for a new project
+- [AI Agents](https://hemtt.dev/ai-agents.html): how coding agents should use HEMTT, with instructions for `AGENTS.md`
 - [Installation](https://hemtt.dev/installation/index.html): Windows, Linux, macOS, and from source
 - [VS Code Extension](https://hemtt.dev/vscode.html): SQF and config errors, completion, navigation, and viewers for Arma files
 

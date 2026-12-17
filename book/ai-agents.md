@@ -32,46 +32,12 @@ Commands exit with a code other than `0` when they fail. Use `--no-color` for pl
 
 `hemtt check` can't tell if the mod does what you want in the game. Test that yourself with [`hemtt launch`](commands/launch.md), or write tests for [`hemtt test`](commands/test.md), which needs Arma 3 to be installed.
 
-## Creating a project without prompts
+## Creating a project
 
-`hemtt new` asks questions, so it needs an interactive terminal. An agent can create these files instead, replacing `abe` with the prefix of the mod:
+`hemtt new` asks questions, unless `--name`, `--author`, and `--prefix` are all given:
 
-```toml,fp=.hemtt/project.toml
-name = "Advanced Banana Environment"
-author = "ABE Team"
-prefix = "abe"
-mainprefix = "z"
-
-[version]
-major = 0
-minor = 1
-patch = 0
-git_hash = 0
+```bash
+hemtt new my_mod --name "Advanced Banana Environment" --author "ABE Team" --prefix abe --license mit
 ```
 
-```text,fp=addons/main/$PBOPREFIX$
-z\abe\addons\main
-```
-
-```cpp,fp=addons/main/config.cpp
-class CfgPatches {
-    class abe_main {
-        name = "Advanced Banana Environment - Main";
-        author = "ABE Team";
-        units[] = {};
-        weapons[] = {};
-        requiredVersion = 2.20;
-        requiredAddons[] = {"A3_Data_F"};
-    };
-};
-```
-
-```gitignore,fp=.gitignore
-*.pbo
-.hemttout
-releases
-*.biprivatekey
-*.hemttprivatekey
-```
-
-Then run `git init` and `hemtt check`. [Your First Mod](getting-started.md) shows how to add a function.
+See [`hemtt new`](commands/new.md) for all options. Then follow [Your First Mod](getting-started.md) from the step where the version is added, which has the complete files for an addon with a function.
