@@ -8,14 +8,14 @@ use tower_lsp::lsp_types::{
 };
 
 use crate::{
-    config::ConfigAnalyzer,
+    config::{ConfigAnalyzer, properties},
     files::FileCache,
     functions,
     lexer::{self, Kind, Language},
     lint,
     preprocessor::PreprocessorAnalyzer,
-    sqf::{SqfAnalyzer, hover::function_usage},
-    text,
+    sqf::{SqfAnalyzer, events, hover::function_usage},
+    stringtables, text,
     workspace::{EditorWorkspace, EditorWorkspaces},
 };
 
@@ -30,40 +30,60 @@ pub async fn completion(position: TextDocumentPositionParams) -> Option<Completi
     let offset = text::offset_at(&text, position.position);
     let line = text::line_before(&text, offset);
 
-    // nothing to suggest while writing a string or a comment
-    let in_trivia = lexer::lex(&text, language)
+    let tokens = lexer::lex(&text, language);
+    let trivia = tokens
         .iter()
-        .any(|t| is_inside_trivia(t, &text, offset));
+        .position(|t| is_inside_trivia(t, &text, offset));
 
     if let Some(items) = macro_argument(&workspace, &source, line) {
         return Some(CompletionResponse::Array(items));
     }
-    if in_trivia {
-        return None;
+    if let Some(strings) = stringtables::key_completions(&workspace, line, position.position).await
+    {
+        return Some(strings);
+    }
+    if let Some(index) = trivia {
+        // nothing else to suggest while writing a string or a comment
+        if language != Language::Sqf {
+            return None;
+        }
+        let database = SqfAnalyzer::get().get_database(&workspace).ok()?;
+        return events::name_completions(&database, &text, &tokens, index)
+            .map(CompletionResponse::Array);
     }
     let word = current_word(line);
     if word.is_empty() {
         return None;
     }
     let mut items = Vec::new();
-    if language == Language::Sqf {
-        if word.starts_with('_') {
-            let scope_text = &text[..offset];
-            items = private_variable_completions(scope_text, &word);
-        } else {
-            if let Ok(database) = SqfAnalyzer::get().get_database(&workspace) {
-                items.extend(command_completions(&database, &word));
-                items.extend(wiki_function_completions(&database, &word));
-            }
-            // the project's own files say more than what the wiki has for them
-            let project = function_completions(&workspace, &word);
-            items.retain(|item| {
-                !project
-                    .iter()
-                    .any(|f| f.label.eq_ignore_ascii_case(&item.label))
-            });
-            items.extend(project);
+    let before = lexer::lex(&text[..offset], language);
+    if language == Language::Config {
+        if let Ok(database) = SqfAnalyzer::get().get_database(&workspace) {
+            items = properties::completions(&database, &text[..offset], &before);
         }
+    } else if word.starts_with('_') {
+        let scope_text = &text[..offset];
+        items = private_variable_completions(scope_text, &word);
+    } else {
+        if let Ok(database) = SqfAnalyzer::get().get_database(&workspace) {
+            if "params".starts_with(&word.to_lowercase()) {
+                items.extend(events::params_completions(
+                    &database,
+                    &text[..offset],
+                    &before,
+                ));
+            }
+            items.extend(command_completions(&database, &word));
+            items.extend(wiki_function_completions(&database, &word));
+        }
+        // the project's own files say more than what the wiki has for them
+        let project = function_completions(&workspace, &word);
+        items.retain(|item| {
+            !project
+                .iter()
+                .any(|f| f.label.eq_ignore_ascii_case(&item.label))
+        });
+        items.extend(project);
     }
     if word.starts_with(|c: char| c.is_ascii_uppercase()) {
         items.extend(macro_completions(&source, &word));
@@ -112,8 +132,17 @@ fn macro_argument(
     let addons = || named(get_addons(workspace), CompletionItemKind::MODULE);
     Some(match (name, current) {
         ("FUNC" | "QFUNC", 0) => functions(addon?),
-        ("EFUNC" | "QEFUNC" | "PATHTOEF" | "QPATHTOEF", 0) => addons(),
+        (
+            "EFUNC" | "QEFUNC" | "PATHTOEF" | "QPATHTOEF" | "ELSTRING" | "LELSTRING" | "ECSTRING",
+            0,
+        ) => addons(),
         ("EFUNC" | "QEFUNC", 1) => functions(args[0]),
+        ("LSTRING" | "LLSTRING" | "CSTRING", 0) => {
+            stringtables::name_completions(workspace, addon?)
+        }
+        ("ELSTRING" | "LELSTRING" | "ECSTRING", 1) => {
+            stringtables::name_completions(workspace, args[0])
+        }
         ("PATHTOF" | "QPATHTOF", 0) => path(workspace, folder, addon?, args[0]),
         ("PATHTOEF" | "QPATHTOEF", 1) => path(workspace, folder, args[0], args[1]),
         _ => return None,
@@ -618,6 +647,14 @@ mod tests {
         assert_eq!(
             complete("QPATHTOF(functions\\").as_deref(),
             Some(&["fnc_doThing.sqf".to_string()][..])
+        );
+        assert_eq!(
+            complete("hint LLSTRING(").as_deref(),
+            Some(&["Farewell".to_string(), "Greeting".to_string()][..])
+        );
+        assert_eq!(
+            complete("hint LELSTRING(valid,G").as_deref(),
+            Some(&["Farewell".to_string(), "Greeting".to_string()][..])
         );
         assert_eq!(complete("hint (str 1"), None);
         assert_eq!(complete("[] call FUNC(a) + (1"), None);

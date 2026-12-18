@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project name="Fixture">
+    <Package name="valid">
+        <Key ID="STR_fix_valid_Greeting">
+            <English>Hello &amp; welcome</English>
+            <German>Hallo</German>
+        </Key>
+        <Key ID="STR_fix_valid_Farewell">
+            <English>Goodbye</English>
+        </Key>
+    </Package>
+</Project>
