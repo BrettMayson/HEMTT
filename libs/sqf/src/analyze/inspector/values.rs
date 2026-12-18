@@ -33,6 +33,10 @@ pub struct UnexpectedValue {
     pub argument: String,
     pub value: Expression,
     pub allowed: AllowedValues,
+    /// Where the value is used, when it isn't written in the arguments but
+    /// in what was assigned to them, as `_mode` in `private _mode = "BLEU";
+    /// _group setCombatMode _mode`
+    pub used: Option<Range<usize>>,
 }
 
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]
@@ -299,18 +303,29 @@ impl Checker<'_> {
         let Argument { expression, set } = argument;
         match value {
             Value::OneOf(types) => self.one_of(types, name, argument, findings),
-            Value::StringEnum(allowed) => self.string(allowed, name, expression, findings),
-            Value::NumberEnum(allowed) => self.number(allowed, name, expression, findings),
+            Value::StringEnum(allowed) => {
+                for (value, used) in known(argument) {
+                    self.string(allowed, name, value, used, findings);
+                }
+            }
+            Value::NumberEnum(allowed) => {
+                for (value, used) in known(argument) {
+                    self.number(allowed, name, value, used, findings);
+                }
+            }
             Value::NumberRange(min, max) => {
-                if let Some(number) = literal_number(expression)
-                    && !(f64::from(*min)..=f64::from(*max)).contains(&f64::from(number))
-                {
-                    findings.values.push(UnexpectedValue {
-                        command: self.command.to_string(),
-                        argument: name.to_string(),
-                        value: expression.clone(),
-                        allowed: AllowedValues::Range(*min, *max),
-                    });
+                for (value, used) in known(argument) {
+                    if let Some(number) = literal_number(value)
+                        && !(f64::from(*min)..=f64::from(*max)).contains(&f64::from(number))
+                    {
+                        findings.values.push(UnexpectedValue {
+                            command: self.command.to_string(),
+                            argument: name.to_string(),
+                            value: value.clone(),
+                            allowed: AllowedValues::Range(*min, *max),
+                            used,
+                        });
+                    }
                 }
             }
             Value::ArrayUnsized { value } => {
@@ -399,6 +414,7 @@ impl Checker<'_> {
         allowed: &[StringEnumValue],
         name: &str,
         expression: &Expression,
+        used: Option<Range<usize>>,
         findings: &mut Findings,
     ) {
         let Expression::String(text, span, _) = expression else {
@@ -412,6 +428,9 @@ impl Checker<'_> {
             .iter()
             .find(|value| value.value.eq_ignore_ascii_case(text))
         {
+            if used.is_some() {
+                return;
+            }
             self.newer(
                 value.since.as_ref(),
                 Usage::Value(format!("\"{}\"", value.value)),
@@ -425,6 +444,7 @@ impl Checker<'_> {
             argument: name.to_string(),
             value: expression.clone(),
             allowed: AllowedValues::Strings(allowed.iter().map(|v| v.value.clone()).collect()),
+            used,
         });
     }
 
@@ -433,6 +453,7 @@ impl Checker<'_> {
         allowed: &[NumberEnumValue],
         name: &str,
         expression: &Expression,
+        used: Option<Range<usize>>,
         findings: &mut Findings,
     ) {
         let Some(number) = literal_number(expression) else {
@@ -442,6 +463,9 @@ impl Checker<'_> {
             .iter()
             .find(|value| (f64::from(value.value) - f64::from(number)).abs() < f64::EPSILON)
         {
+            if used.is_some() {
+                return;
+            }
             self.newer(
                 value.since.as_ref(),
                 Usage::Value(value.value.to_string()),
@@ -460,6 +484,7 @@ impl Checker<'_> {
             allowed: AllowedValues::Numbers(
                 allowed.iter().map(|v| (v.value, v.desc.clone())).collect(),
             ),
+            used,
         });
     }
 }
@@ -474,6 +499,25 @@ fn is_combination(number: f32, allowed: &[NumberEnumValue]) -> bool {
     }
     let all = flags().fold(0, |all, flag| all | flag);
     number >= 0.0 && number.fract() == 0.0 && (number as i32) & !all == 0
+}
+
+/// The values an argument is known to have, each with where it is used when
+/// that is not where it is written: the argument itself when it is a string or
+/// a number, otherwise those that were assigned to it, such as both strings in
+/// `private _mode = if (_x) then { "BLUE" } else { "RED" }`.
+fn known(argument: Argument<'_>) -> Vec<(&Expression, Option<Range<usize>>)> {
+    let Argument { expression, set } = argument;
+    if matches!(expression, Expression::String(..)) || literal_number(expression).is_some() {
+        return vec![(expression, None)];
+    }
+    set.iter()
+        .filter_map(|value| match value {
+            GameValue::String(Some(value @ Expression::String(..))) => Some(value),
+            GameValue::Number(Some(value)) if literal_number(value).is_some() => Some(value),
+            _ => None,
+        })
+        .map(|value| (value, Some(expression.full_span())))
+        .collect()
 }
 
 /// A number written in the code, which can be negative
