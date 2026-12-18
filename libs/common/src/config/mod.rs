@@ -10,7 +10,7 @@ mod pdrive;
 mod project;
 
 pub use addon::AddonConfig;
-pub use global::GlobalConfig;
+pub use global::{CONFIG_DIR_VAR, GlobalConfig};
 pub use pdrive::PDriveOption;
 pub use project::{
     ProjectConfig,
