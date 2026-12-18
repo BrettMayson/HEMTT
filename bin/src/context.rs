@@ -63,7 +63,8 @@ pub struct Context {
 }
 
 impl Context {
-    /// Read the global config from the standard location
+    /// Read the global config from the standard location, or the folder
+    /// `HEMTT_CONFIG_DIR` names
     ///
     /// # Errors
     /// [`hemtt_common::Error::Io`] if the file cannot be read
@@ -72,9 +73,16 @@ impl Context {
     /// # Panics
     /// If the platform does not support a config directory
     pub fn read_global() -> Result<GlobalConfig, hemtt_common::Error> {
-        let config_dir = dirs::config_dir()
-            .expect("Running on an unspported platform? No config directory found.")
-            .join("hemtt");
+        let config_dir = std::env::var_os(hemtt_common::config::CONFIG_DIR_VAR)
+            .filter(|dir| !dir.is_empty())
+            .map_or_else(
+                || {
+                    dirs::config_dir()
+                        .expect("Running on an unspported platform? No config directory found.")
+                        .join("hemtt")
+                },
+                PathBuf::from,
+            );
         debug!("using global config directory: {:?}", config_dir.display());
         let config_file = config_dir.join("config.toml");
         if config_file.exists() {
