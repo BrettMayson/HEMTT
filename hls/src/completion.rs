@@ -14,7 +14,7 @@ use crate::{
     lexer::{self, Kind, Language},
     lint,
     preprocessor::PreprocessorAnalyzer,
-    sqf::{SqfAnalyzer, events, hover::function_usage},
+    sqf::{SqfAnalyzer, events, hover::function_usage, values},
     stringtables, text,
     workspace::{EditorWorkspace, EditorWorkspaces},
 };
@@ -49,6 +49,7 @@ pub async fn completion(position: TextDocumentPositionParams) -> Option<Completi
         }
         let database = SqfAnalyzer::get().get_database(&workspace).ok()?;
         return events::name_completions(&database, &text, &tokens, index)
+            .or_else(|| values::completions(&database, &text, &tokens, index))
             .map(CompletionResponse::Array);
     }
     let word = current_word(line);
