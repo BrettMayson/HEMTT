@@ -34,6 +34,12 @@ impl Label {
     }
 
     #[must_use]
+    /// The label of what the diagnostic is about, and not of its context
+    pub const fn is_primary(&self) -> bool {
+        matches!(self.style, LabelStyle::Primary)
+    }
+
+    #[must_use]
     pub const fn file(&self) -> &WorkspacePath {
         &self.file
     }
