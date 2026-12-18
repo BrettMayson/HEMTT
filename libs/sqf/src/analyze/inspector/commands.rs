@@ -2,11 +2,15 @@
 
 use std::{ops::Range, vec};
 
+use arma3_wiki::model::Param;
 use indexmap::IndexSet;
 
 use crate::{
-    Expression, Statement,
-    analyze::inspector::{InvalidArgs, Issue, VarSource, game_value::NilSource},
+    Expression, NularCommand, Statement, UnaryCommand,
+    analyze::inspector::{
+        InvalidArgs, Issue, OTHER_THIS, VarSource,
+        game_value::{FlagType, NilSource},
+    },
 };
 
 use super::{Inspector, game_value::GameValue};
@@ -59,31 +63,67 @@ impl Inspector<'_> {
         IndexSet::new()
     }
     #[must_use]
+    /// # Panics
     pub fn cmd_generic_params(
         &mut self,
         rhs: &IndexSet<GameValue>,
         debug_type: &str,
         source: &Range<usize>,
+        lhs: Option<&Expression>,
     ) -> IndexSet<GameValue> {
         let mut error_type = None;
+        // the types of what an event handler is given
+        let this = if lhs.is_none_or(|lhs| {
+            matches!(lhs, Expression::Variable(name, _) if name.eq_ignore_ascii_case("_this"))
+        }) {
+            self.this_elements()
+        } else {
+            None
+        };
+        // get header for type defaults
+        let header = if lhs.is_none()
+            && this.is_none()
+            && self.in_primary_scope()
+            && let Some(self_header) = &self.function_info
+        {
+            Some(self_header.clone())
+        } else {
+            None
+        };
+
         for possible in rhs {
             let GameValue::Array(Some(gv_array), _) = possible else {
                 continue;
             };
 
-            for gv_index in gv_array {
+            for (i, gv_index) in gv_array.iter().enumerate() {
+                let set_from_header = header
+                    .as_ref()
+                    .and_then(|h| h.syntax().first()?.right())
+                    .and_then(|right| match right {
+                        Param::Array(params) => params.get(i),
+                        _ => None,
+                    })
+                    .map(|p| GameValue::from_wiki_value(&p.as_value(), NilSource::Generic));
+                let set_from_this = this.as_ref().and_then(|this| this.get(i));
                 for (element, element_span) in gv_index {
                     match element {
                         GameValue::Anything | GameValue::Array(None, _) => {}
                         GameValue::String(_) => {
                             if let Some(error) = self.cmd_generic_params_element(
-                                &[vec![(element.clone(), element_span.clone())]], // put it in a dummy array
+                                &[vec![(element.clone(), element_span.clone())]], // put it in a dummy
+                                set_from_header.as_ref(),
+                                set_from_this,
                             ) {
                                 error_type = Some(error);
                             }
                         }
                         GameValue::Array(Some(arg_array), _) => {
-                            if let Some(error) = self.cmd_generic_params_element(arg_array) {
+                            if let Some(error) = self.cmd_generic_params_element(
+                                arg_array,
+                                set_from_header.as_ref(),
+                                set_from_this,
+                            ) {
                                 error_type = Some(error);
                             }
                         }
@@ -115,7 +155,33 @@ impl Inspector<'_> {
     pub fn cmd_generic_params_element(
         &mut self,
         element: &[Vec<(GameValue, Range<usize>)>],
+        header_defaults: Option<&IndexSet<GameValue>>,
+        passed: Option<&IndexSet<GameValue>>,
     ) -> Option<InvalidArgs> {
+        /// get generic params and optionally check that they match header
+        fn match_defaults_to_header(
+            var_types: &mut IndexSet<GameValue>,
+            input: &[(GameValue, Range<usize>)],
+            header_defaults: Option<&IndexSet<GameValue>>,
+        ) -> Option<InvalidArgs> {
+            let mut error_type = None;
+            for (v, v_span) in input {
+                let vg = v.make_generic();
+                if let Some(header_defaults) = header_defaults
+                    && !(header_defaults
+                        .iter()
+                        .any(|hd| GameValue::match_values(&vg, hd)))
+                {
+                    error_type = Some(InvalidArgs::ExpectedDifferentTypeHeader {
+                        expected: header_defaults.iter().cloned().collect(),
+                        found: vec![vg.clone()],
+                        span: v_span.clone(),
+                    });
+                }
+                var_types.insert(vg);
+            }
+            error_type
+        }
         if element.is_empty() || element[0].is_empty() {
             return None;
         }
@@ -133,7 +199,13 @@ impl Inspector<'_> {
                         match type_p {
                             GameValue::Array(Some(type_array), _) => {
                                 for type_i in type_array {
-                                    var_types.extend(type_i.iter().map(|(v, _)| v.make_generic()));
+                                    if let Some(type_error) = match_defaults_to_header(
+                                        &mut var_types,
+                                        type_i,
+                                        header_defaults,
+                                    ) {
+                                        error_type = Some(type_error);
+                                    }
                                 }
                             }
                             GameValue::Array(None, _) | GameValue::Anything => {}
@@ -147,14 +219,25 @@ impl Inspector<'_> {
                         }
                     }
                 }
+                if let Some(header_defaults) = header_defaults {
+                    var_types.extend(header_defaults.iter().cloned());
+                }
                 if var_types.is_empty() {
                     var_types.insert(GameValue::Anything);
                 }
+                // types in the code are more specific, or what the author knows better
+                let passed = passed.filter(|_| element.len() < 3);
                 // Add the default value to types
                 // It would be nice to move this above the is_empty check but not always safe
                 // ie: assume `params ["_z", ""]` is type string, but this is not guaranteed
                 if element.len() > 1 && !element[1].is_empty() {
-                    let default_value = element[1][0].0.clone();
+                    let mut default_value = element[1][0].0.clone();
+                    // if default value is `{}` then just make it generic so it doesn't return nil
+                    if let GameValue::Code(Some(Expression::Code(statements))) = &default_value
+                        && statements.content().is_empty()
+                    {
+                        default_value = GameValue::Code(None);
+                    }
                     // Verify that the default value matches one of the types
                     if !(matches!(default_value, GameValue::Anything)
                         || matches!(default_value, GameValue::Nothing(NilSource::ExplicitNil))
@@ -166,13 +249,26 @@ impl Inspector<'_> {
                             expected: var_types.iter().cloned().collect(),
                             found: vec![default_value.clone()],
                             span: element[1][0].1.clone(),
-                            default: Some(
-                                (element[2].first().map_or_default(|(_, s)| s.clone()).start)
-                                    ..(element[2].last().map_or_default(|(_, s)| s.clone()).end),
-                            ),
+                            // element[2] could be missing if expected are from header
+                            default: if element.len() > 2 && !element[2].is_empty() {
+                                Some(
+                                    (element[2].first().map_or_default(|(_, s)| s.clone()).start)
+                                        ..(element[2]
+                                            .last()
+                                            .map_or_default(|(_, s)| s.clone())
+                                            .end),
+                                )
+                            } else {
+                                None
+                            },
                         });
                     }
                     var_types.insert(default_value);
+                }
+                if let Some(passed) = passed {
+                    // always given, the default is for calling the same code in another way
+                    var_types.swap_remove(&GameValue::Anything);
+                    var_types.extend(passed.iter().cloned());
                 }
                 self.var_assign(
                     var_name.as_ref(),
@@ -200,6 +296,16 @@ impl Inspector<'_> {
     ) -> IndexSet<GameValue> {
         let mut return_value = IndexSet::new();
         for possible in code_possibilities {
+            if let GameValue::Flag(
+                FlagType::FromProfilenamespace(source, var)
+                | FlagType::FromUinamespace(source, var),
+            ) = possible
+            {
+                self.error_insert(Issue::CallingUserCode {
+                    span: source.span(),
+                    var: var.clone(),
+                });
+            }
             let GameValue::Code(Some(expression)) = possible else {
                 return_value.insert(GameValue::Anything);
                 continue;
@@ -258,47 +364,46 @@ impl Inspector<'_> {
                 return_value.insert(GameValue::Anything);
                 continue;
             }
+            let is_switch = lhs.iter().any(|p| matches!(p, GameValue::SwitchType));
+            let add_switch_nil = is_switch && !statements.content().iter().any(|s| matches!(s, Statement::Expression(Expression::UnaryCommand(UnaryCommand::Named(name), _, _), _) if name.eq_ignore_ascii_case("default")));
             let mut do_run = false;
             for possible in lhs {
-                if let GameValue::ForType(option) = possible {
-                    let Some(for_args_array) = option else {
-                        continue;
-                    };
-                    do_run = true;
-                    for stage in for_args_array {
-                        match stage {
-                            Expression::String(var, source, _) => {
-                                self.var_assign(
-                                    var.as_ref(),
-                                    true,
-                                    IndexSet::from([GameValue::Number(None)]),
-                                    VarSource::ForLoop(source.clone()),
-                                );
+                match possible {
+                    GameValue::ForType(option) => {
+                        let Some(for_args_array) = option else {
+                            continue;
+                        };
+                        do_run = true;
+                        for stage in for_args_array {
+                            match stage {
+                                Expression::String(var, source, _) => {
+                                    self.var_assign(
+                                        var.as_ref(),
+                                        true,
+                                        IndexSet::from([GameValue::Number(None)]),
+                                        VarSource::ForLoop(source.clone()),
+                                    );
+                                }
+                                Expression::Code(stage_statement) => {
+                                    self.code_used(stage);
+                                    self.eval_statements(stage_statement, false);
+                                }
+                                _ => {}
                             }
-                            Expression::Code(stage_statement) => {
-                                self.code_used(stage);
-                                self.eval_statements(stage_statement, false);
-                            }
-                            _ => {}
                         }
                     }
-                } else {
-                    do_run = true;
+                    _ => {
+                        do_run = true;
+                    }
                 }
             }
             if do_run {
-                let add_final =
-                    if let Some(Statement::Expression(Expression::UnaryCommand(named, _, _), _)) =
-                        statements.content().last()
-                    {
-                        // if we know we end on a default, then we don't need to add it's nil return
-                        !named.as_str().eq_ignore_ascii_case("default")
-                    } else {
-                        true
-                    };
-                self.eval_statements(statements, add_final);
+                self.eval_statements(statements, !is_switch);
             }
             return_value.extend(self.stack_pop(stack_index));
+            if add_switch_nil {
+                return_value.insert(GameValue::Nothing(NilSource::SwitchWithoutDefault));
+            }
         }
         if is_loop {
             // repeat the loop, but with error suppression off
@@ -369,53 +474,69 @@ impl Inspector<'_> {
             let _ = self.var_retrieve(var, &expression.span(), true);
         }
         if non_string {
-            let _ = self.cmd_generic_call(rhs, None, false);
+            let _ = self.cmd_generic_call(rhs, Some((&OTHER_THIS, &(0..0))), false);
         }
         IndexSet::from([GameValue::Boolean(None)])
     }
     #[must_use]
-    pub fn cmd_b_then(
-        &mut self,
-        rhs: &Expression,
-        rhs_set: &IndexSet<GameValue>,
-    ) -> IndexSet<GameValue> {
+    pub fn cmd_b_then(&mut self, rhs_set: &IndexSet<GameValue>) -> IndexSet<GameValue> {
         let mut return_value = IndexSet::new();
         for possible in rhs_set {
-            if let GameValue::Code(Some(Expression::Code(_statements))) = possible {
-                return_value.extend(self.cmd_generic_call(
-                    &IndexSet::from([possible.clone()]),
-                    None,
-                    false,
-                ));
-            }
-            if let GameValue::Array(Some(gv_array), _) = possible {
-                for gv_index in gv_array {
-                    for (element, _) in gv_index {
-                        if let GameValue::Code(Some(expression)) = element {
-                            return_value.extend(self.cmd_generic_call(
-                                &IndexSet::from([GameValue::Code(Some(expression.clone()))]),
-                                None,
-                                false,
-                            ));
-                        }
+            match possible {
+                GameValue::Code(Some(Expression::Code(_statements))) => {
+                    return_value.extend(self.cmd_generic_call(
+                        &IndexSet::from([possible.clone()]),
+                        None,
+                        false,
+                    ));
+                    // if without else branch, add a possible nil result in addition to then-branch results
+                    return_value.insert(GameValue::Nothing(NilSource::IfWithoutElse));
+                }
+                GameValue::Array(Some(gv_array), _) => {
+                    let sets_vec: Vec<IndexSet<GameValue>> = gv_array
+                        .iter()
+                        .map(|gv_index| {
+                            let mut set = IndexSet::new();
+                            for (element, _element_span) in gv_index {
+                                if let GameValue::Code(Some(expression)) = element {
+                                    set.extend(self.cmd_generic_call(
+                                        &IndexSet::from([GameValue::Code(Some(
+                                            expression.clone(),
+                                        ))]),
+                                        None,
+                                        false,
+                                    ));
+                                }
+                            }
+                            set
+                        })
+                        .collect();
+                    let (matched, merged) = GameValue::check_match_and_merge(sets_vec);
+                    if !matched {
+                        return_value.insert(GameValue::Flag(FlagType::MismatchedTypes));
                     }
+                    return_value.extend(merged);
+                }
+                _ => {
+                    return_value.insert(GameValue::Anything);
                 }
             }
-        }
-        // if without else branch, add a possible nil result in addition to then-branch results
-        if let Expression::Code(_) = rhs {
-            return_value.insert(GameValue::Nothing(NilSource::IfWithoutElse));
         }
         return_value
     }
     #[must_use]
-    /// just merge both sides (this is equilivalent to generating an else array)
+    /// Generate an else array
     pub fn cmd_b_else(
         &self,
         lhs: &IndexSet<GameValue>,
         rhs: &IndexSet<GameValue>,
+        source: &Range<usize>,
     ) -> IndexSet<GameValue> {
-        lhs.iter().chain(rhs.iter()).cloned().collect()
+        let gvs = vec![
+            lhs.iter().map(|gv| (gv.clone(), source.clone())).collect(),
+            rhs.iter().map(|gv| (gv.clone(), source.clone())).collect(),
+        ];
+        IndexSet::from([GameValue::Array(Some(gvs), None)])
     }
     #[must_use]
     pub fn cmd_b_get_or_default_call(&mut self, rhs: &IndexSet<GameValue>) -> IndexSet<GameValue> {
@@ -429,7 +550,7 @@ impl Inspector<'_> {
             }
             possible_code.extend(gv_array[1].iter().map(|(gv, _)| gv.clone()));
         }
-        let _ = self.cmd_generic_call(&possible_code, None, false);
+        let _ = self.cmd_generic_call(&possible_code, Some((&OTHER_THIS, &(0..0))), false);
         IndexSet::from([GameValue::Anything])
     }
     #[must_use]
@@ -474,6 +595,53 @@ impl Inspector<'_> {
         return_value
     }
 
+    /// `==` and `!=` can't compare arrays, code or hashmaps, or values of different types,
+    /// the wiki can't express this so it is checked here
+    pub fn cmd_eqx_type_check(
+        &mut self,
+        command: &str,
+        source: &Range<usize>,
+        lhs: (&Expression, &IndexSet<GameValue>),
+        rhs: (&Expression, &IndexSet<GameValue>),
+    ) {
+        let mut reported = false;
+        for (expression, set) in [lhs, rhs] {
+            if !set.is_empty() && set.iter().all(GameValue::is_not_equatable) {
+                reported = true;
+                self.error_insert(Issue::InvalidArgs {
+                    command: command.to_string(),
+                    span: source.clone(),
+                    variant: InvalidArgs::TypeNotExpected {
+                        expected: GameValue::equatable(),
+                        found: set.iter().cloned().collect(),
+                        span: expression.span(),
+                    },
+                });
+            }
+        }
+        if reported {
+            return;
+        }
+        // Only when each side can be one type, a type mismatch is always an error
+        let (Some(lhs_value), Some(rhs_value)) = (
+            GameValue::single_equatable(lhs.1),
+            GameValue::single_equatable(rhs.1),
+        ) else {
+            return;
+        };
+        if std::mem::discriminant(lhs_value) != std::mem::discriminant(rhs_value) {
+            self.error_insert(Issue::InvalidArgs {
+                command: command.to_string(),
+                span: source.clone(),
+                variant: InvalidArgs::TypeNotExpected {
+                    expected: vec![lhs_value.make_generic()],
+                    found: vec![rhs_value.clone()],
+                    span: rhs.0.span(),
+                },
+            });
+        }
+    }
+
     pub fn cmd_eqx_count_lint(&mut self, lhs: &Expression, rhs: &Expression, equal_zero: bool) {
         let Expression::Number(float_ord::FloatOrd(0.0), _) = *rhs else {
             return;
@@ -506,11 +674,16 @@ impl Inspector<'_> {
         let Expression::Variable(var_name, _) = lhs else {
             return;
         };
-        // if var currently contains a specialized array
+        // if var currently contains a specialized array, or a position whose height may now be another kind
         if !self
             .var_retrieve(var_name, &lhs.full_span(), true)
             .iter()
-            .any(|(v, _)| matches!(v, GameValue::Array(Some(_), _)))
+            .any(|(v, _)| {
+                matches!(
+                    v,
+                    GameValue::Array(Some(_), _) | GameValue::Array(_, Some(_))
+                )
+            })
         {
             return;
         }
@@ -521,5 +694,36 @@ impl Inspector<'_> {
             IndexSet::from([GameValue::Array(None, None)]),
             VarSource::Ignore,
         );
+    }
+    pub fn cmd_b_getvariable(
+        &mut self,
+        lhs: &Expression,
+        rhs: &Expression,
+    ) -> Option<IndexSet<GameValue>> {
+        // matches `uiNamespace getVariable "var" and ["var", false]`
+        fn get_source_var_lower(e: &Expression) -> Option<String> {
+            match e {
+                Expression::String(str, _, _) => Some(str.to_lowercase()),
+                Expression::Array(arr, _) => arr.first().and_then(get_source_var_lower),
+                _ => None,
+            }
+        }
+        let source_var_lower = get_source_var_lower(rhs)?;
+        if source_var_lower.contains("_fnc_") {
+            // assume functions are compileFinaled
+            return None;
+        }
+        let Expression::NularCommand(NularCommand { name: lhs_cmd }, _) = lhs else {
+            return None;
+        };
+        let flag_type = match lhs_cmd.to_lowercase().as_str() {
+            "uinamespace" => FlagType::FromUinamespace(lhs.clone(), source_var_lower),
+            "profilenamespace" => FlagType::FromProfilenamespace(lhs.clone(), source_var_lower),
+            _ => return None,
+        };
+        Some(IndexSet::from([
+            GameValue::Anything,
+            GameValue::Flag(flag_type),
+        ]))
     }
 }

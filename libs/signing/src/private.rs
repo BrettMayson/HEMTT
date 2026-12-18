@@ -4,7 +4,7 @@ use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 use hemtt_common::io::{ReadExt, WriteExt};
 use hemtt_pbo::{BISignVersion, ReadablePbo};
 use rsa::{
-    BoxedUint, RsaPrivateKey,
+    BoxedUint, PrivateKey,
     traits::{PrivateKeyParts, PublicKeyParts},
 };
 use zeroize::Zeroize;
@@ -52,7 +52,7 @@ impl BIPrivateKey {
     /// If RSA generation fails.
     pub fn generate(length: u32, authority: &str) -> Result<Self, Error> {
         let mut rng = rand::rng();
-        let mut rsa = RsaPrivateKey::new(&mut rng, length as usize)?;
+        let mut rsa = PrivateKey::new(&mut rng, length as usize)?;
         rsa.precompute()?;
         let primes = rsa.primes();
         let qinv = rsa.qinv().expect(
@@ -63,8 +63,8 @@ impl BIPrivateKey {
             length,
             exponent: rsa.e().clone(),
             n: rsa.n().clone().get(),
-            p: primes[0].clone(),
-            q: primes[1].clone(),
+            p: (*primes[0]).clone(),
+            q: (*primes[1]).clone(),
             dp: rsa.dp().expect(
                 "dp should be precomputed, if it's not, the precompute failed and we should return",
             ).clone(),
@@ -99,6 +99,7 @@ impl BIPrivateKey {
         input.read_u32::<LittleEndian>()?;
         let length = input.read_u32::<LittleEndian>()?;
 
+        crate::check_length(length)?;
         if temp != length / 16 * 9 + 20 {
             return Err(Error::InvalidLength);
         }
@@ -228,10 +229,7 @@ impl HEMTTPrivateKey {
     /// Reads an encrypted private key from the given input.
     ///
     /// # Errors
-    /// If the input fails to read or decrypt.
-    ///
-    /// # Panics
-    /// If the version is not 1.
+    /// If the input fails to read or decrypt, or the version is not 1.
     pub fn read_encrypted<I: Read>(input: &mut I, password: &str) -> Result<Self, Error> {
         let mut data = Vec::with_capacity(2048);
         input.read_to_end(&mut data)?;
@@ -243,7 +241,9 @@ impl HEMTTPrivateKey {
             return Err(Error::InvalidMagic);
         }
         let version = cursor.read_u32::<LittleEndian>()?;
-        assert_eq!(version, 1);
+        if version != 1 {
+            return Err(Error::InvalidMagic);
+        }
         let prefix = cursor.read_cstring()?;
         let git_hash = cursor.read_cstring()?;
         let project = cursor.read_cstring()?;

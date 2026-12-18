@@ -39,6 +39,13 @@ use super::build;
 /// > many communities, and is an important security feature. Do not use this
 /// > unless you know what you are doing.
 ///
+/// ### Private Key Password
+///
+/// Projects that use a private key, with `private_key_hash` in `[signing]`, need its password to sign a release.
+/// HEMTT asks for it, or reads it from the first line of stdin when stdin is piped or redirected.
+///
+/// Read [Private Keys](../configuration/private-keys.md) before using one, most projects should not.
+///
 /// ### archive
 ///
 /// If `archive` is set to `false`, a zip archive will not be created. The output will be in `.hemttout/release`.

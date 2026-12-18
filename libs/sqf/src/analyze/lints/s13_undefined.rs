@@ -25,11 +25,15 @@ impl Lint<LintData> for LintS13Undefined {
         r#"### Configuration
 
 - **check_orphan_code**: Checks for undefined variables in orphan code blocks (code that does not seem to be directly called). This may lead to false positives. Default: false
+- **ignore**: Variables to never report, in addition to those set by the game such as `_fnc_scriptName` and `_thisEventHandler`
 
 ```toml
 [lints.sqf.undefined]
 enabled = true
 options.check_orphan_code = true
+options.ignore = [
+    "_fromUpper",
+]
 ```
 
 ### Example

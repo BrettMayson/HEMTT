@@ -10,6 +10,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  NEXTEST_PROFILE: ci
 
 jobs:
   test:
@@ -34,7 +35,7 @@ jobs:
           submodules: true
       - name: Install Arma 3 Tools
         if: startsWith(matrix.os.runner, 'windows')
-        uses: arma-actions/arma3-tools@master
+        uses: arma-actions/arma3-tools@7a1666b84a58503702f56319d8ffa975ec8a463e # master, 2025-02-04
         with:
           toolsUrl: ${{ secrets.ARMA3_TOOLS_URL }}
       - name: Install ${{ matrix.toolchain }}

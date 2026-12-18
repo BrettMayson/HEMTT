@@ -6,7 +6,8 @@ use hemtt_config::analyze::CONFIG_LINTS;
 use hemtt_sqf::analyze::{
     LintData, SQF_LINTS,
     lints::s02_event_handlers::{
-        LintS02EventIncorrectCommand, LintS02EventInsufficientVersion, LintS02EventUnknown,
+        LintS02EventIncorrectCommand, LintS02EventInsufficientVersion, LintS02EventParams,
+        LintS02EventUnknown,
     },
 };
 use hemtt_stringtable::analyze::STRINGTABLE_LINTS;
@@ -30,7 +31,9 @@ pub fn run(chapter: &mut Chapter) {
 }
 
 fn config(chapter: &mut Chapter) {
-    let mut output = String::from("# Lints - Config\n\n");
+    let mut output = String::from(
+        "# Lints - Config\n\nThe mistakes that HEMTT finds in Arma 3 configs, with examples of incorrect and correct code. They are checked by `hemtt check`, every build, and the [VS Code extension](../vscode.md).\n\n",
+    );
     let mut lint_text: Vec<(u32, String)> = Vec::new();
     for lint in CONFIG_LINTS.iter().filter(|l| l.display()) {
         lint_text.push((lint.sort(), get_text(&**lint, "L-C")));
@@ -43,7 +46,9 @@ fn config(chapter: &mut Chapter) {
 }
 
 fn sqf(chapter: &mut Chapter) {
-    let mut output = String::from("# Lints - SQF\n\n");
+    let mut output = String::from(
+        "# Lints - SQF\n\nThe mistakes that HEMTT finds in Arma 3 SQF scripts, with examples of incorrect and correct code. They are checked by `hemtt check`, every build, and the [VS Code extension](../vscode.md).\n\n",
+    );
     let mut lint_text: Vec<(u32, String)> = Vec::new();
     let lints = SQF_LINTS
         .iter()
@@ -54,6 +59,7 @@ fn sqf(chapter: &mut Chapter) {
                 Arc::new(Box::new(LintS02EventUnknown)),
                 Arc::new(Box::new(LintS02EventIncorrectCommand)),
                 Arc::new(Box::new(LintS02EventInsufficientVersion)),
+                Arc::new(Box::new(LintS02EventParams)),
             ];
             lints.into_iter()
         })
@@ -69,7 +75,9 @@ fn sqf(chapter: &mut Chapter) {
 }
 
 fn stringtables(chapter: &mut Chapter) {
-    let mut output = String::from("# Lints - Stringtables\n\n");
+    let mut output = String::from(
+        "# Lints - Stringtables\n\nThe mistakes that HEMTT finds in Arma 3 stringtables, with examples of incorrect and correct code. They are checked by `hemtt check`, every build, and the [VS Code extension](../vscode.md).\n\n",
+    );
     let mut lint_text: Vec<(u32, String)> = Vec::new();
     for lint in STRINGTABLE_LINTS.iter().filter(|l| l.display()) {
         lint_text.push((lint.sort(), get_text(&**lint, "L-L")));

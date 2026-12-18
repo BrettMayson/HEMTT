@@ -37,6 +37,7 @@ Statements {
                                 source: "player",
                                 span: 31..37,
                                 issues: [],
+                                calls: [],
                             },
                         ),
                         Code(
@@ -55,6 +56,7 @@ Statements {
                                 source: "1+1",
                                 span: 18..21,
                                 issues: [],
+                                calls: [],
                             },
                         ),
                     ],
@@ -68,4 +70,5 @@ Statements {
     source: "if (!cond) then { 1+1 } else { player }\n",
     span: 0..39,
     issues: [],
+    calls: [],
 }

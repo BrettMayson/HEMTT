@@ -64,7 +64,6 @@ pub mod preset;
 ///     "-skipIntro",           # These parameters are passed to the Arma 3 executable
 ///     "-noSplash",            # They do not need to be added to your list
 ///     "-showScriptErrors",    # You can add additional parameters here
-///     "-debug",
 ///     "-filePatching",
 /// ]
 /// executable = "arma3" # Default: "arma3_x64"
@@ -148,6 +147,8 @@ pub mod preset;
 /// ### parameters
 ///
 /// A list of [Startup Parameters](https://community.bistudio.com/wiki/Arma_3:_Startup_Parameters) to pass to the Arma 3 executable.
+///
+/// `-skipIntro`, `-noSplash` and `-showScriptErrors` are always passed.
 ///
 /// ### executable
 ///
@@ -322,6 +323,18 @@ pub struct LaunchArgs {
     #[arg(long = "dry-run", hide = true)]
     /// Performs a dry run of the launch command
     dry_run: bool,
+}
+
+impl LaunchArgs {
+    #[must_use]
+    /// Arguments for a single instance launched by HEMTT to control Arma
+    pub fn for_controller(passthrough: Vec<String>) -> Self {
+        Self {
+            passthrough: Some(passthrough),
+            instances: Some(1),
+            ..Default::default()
+        }
+    }
 }
 
 /// Execute the launch command

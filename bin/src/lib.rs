@@ -21,6 +21,25 @@ pub const TEXT_EXTENSIONS: [&str; 10] = [
     "sqf", "hpp", "cpp", "rvmat", "ext", "sqm", "fsm", "bikb", "bisurf", "xml",
 ];
 
+/// Files that are checked for, and can be fixed of, a UTF-8 BOM
+///
+/// The BOM check and `hemtt utils bom` must use the same list, otherwise the
+/// check reports files that the util will never fix
+pub const BOM_EXTENSIONS: [&str; 13] = [
+    "sqf", "hpp", "cpp", "rvmat", "ext", "sqm", "fsm", "bikb", "bisurf", "xml", "inc", "h", "lip",
+];
+
+/// Project folders that are checked for, and fixed of, a UTF-8 BOM
+pub const BOM_FOLDERS: [&str; 3] = ["addons", "optionals", "include"];
+
+#[must_use]
+/// Should the file at `path` be checked for a UTF-8 BOM
+pub fn should_check_bom(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(std::ffi::OsStr::to_str)
+        .is_some_and(|ext| BOM_EXTENSIONS.contains(&ext.to_lowercase().as_str()))
+}
+
 #[derive(clap::Parser)]
 #[command(arg_required_else_help = true)]
 #[command(version = env!("HEMTT_VERSION"), about, long_about = None)]
@@ -56,16 +75,20 @@ enum Commands {
     New(commands::new::Command),
     Check(commands::check::Command),
     Dev(commands::dev::Command),
+    Doctor(commands::doctor::Command),
+    Explain(commands::explain::Command),
     Launch(commands::launch::Command),
     License(commands::license::Command),
     Link(commands::link::Command),
     Build(commands::build::Command),
+    Clean(commands::clean::Command),
     Keys(commands::keys::Command),
     Release(commands::release::Command),
     Publish(commands::publish::Command),
     #[clap(alias = "ln")]
     Localization(commands::localization::Command),
     Script(commands::script::Command),
+    Test(commands::test::Command),
     Utils(commands::utils::Command),
     Value(commands::value::Command),
     Wiki(commands::wiki::Command),
@@ -107,9 +130,12 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
                 | Commands::Wiki(_)
                 | Commands::New(_)
                 | Commands::Book(_)
+                | Commands::Clean(_)
                 | Commands::License(_)
                 | Commands::Manage(_)
                 | Commands::Value(_)
+                | Commands::Doctor(_)
+                | Commands::Explain(_)
         )
     );
 
@@ -122,7 +148,11 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
         logging::init(cli.global.verbosity, !is_simple_command)?;
     }
 
-    let update_thread = if debug {
+    // doctor reports the update status itself
+    let update_thread = if debug
+        || std::env::var("HEMTT_FROM_LAUNCHER").is_ok()
+        || matches!(cli.command, Some(Commands::Doctor(_)))
+    {
         std::thread::spawn(|| None)
     } else {
         std::thread::spawn(check_for_update)
@@ -147,18 +177,22 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
 
     let report = match cli.command.as_ref().expect("Handled above") {
         Commands::Book(cmd) => commands::book::execute(cmd),
-        Commands::New(cmd) => commands::new::execute(cmd, debug),
+        Commands::New(cmd) => commands::new::execute(cmd),
         Commands::Check(cmd) => commands::check::execute(cmd),
         Commands::Dev(cmd) => commands::dev::execute(cmd, &[], false).map(|(r, _)| r),
+        Commands::Doctor(cmd) => commands::doctor::execute(cmd),
+        Commands::Explain(cmd) => commands::explain::execute(cmd),
         Commands::Launch(cmd) => commands::launch::execute(cmd),
         Commands::License(cmd) => commands::license::execute(cmd),
         Commands::Link(cmd) => commands::link::execute(cmd),
         Commands::Build(cmd) => commands::build::execute(cmd),
+        Commands::Clean(cmd) => commands::clean::execute(cmd),
         Commands::Keys(cmd) => commands::keys::execute(cmd),
         Commands::Release(cmd) => commands::release::execute(cmd),
         Commands::Publish(cmd) => commands::publish::execute(cmd),
         Commands::Localization(cmd) => commands::localization::execute(cmd),
         Commands::Script(cmd) => commands::script::execute(cmd),
+        Commands::Test(cmd) => commands::test::execute(cmd),
         Commands::Utils(cmd) => commands::utils::execute(cmd),
         Commands::Value(cmd) => commands::value::execute(cmd),
         Commands::Wiki(cmd) => commands::wiki::execute(cmd),
@@ -173,15 +207,20 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
             if !is_simple_command {
                 report.write_ci_annotations()?;
             }
-            if report.failed() && !debug {
+            if report.failed() {
+                if debug {
+                    // Return instead of exiting, so tests can observe the failure
+                    return Err(Error::ReportFailed);
+                }
                 std::process::exit(1);
             }
         }
         Err(e) => {
             error!("Failed to execute command:\n{e}");
-            if !debug {
-                std::process::exit(1);
+            if debug {
+                return Err(e);
             }
+            std::process::exit(1);
         }
     }
 
@@ -261,32 +300,6 @@ fn check_for_update() -> Option<Vec<String>> {
             return None;
         }
         _ => return None,
-    }
-    let Ok(path) = std::env::current_exe() else {
-        return Some(out);
-    };
-    trace!("HEMTT is installed at: {}", path.display());
-    let os = std::env::consts::OS;
-    let (message, filter) = match os {
-        "windows" => (
-            "HEMTT is installed via winget, run `winget upgrade hemtt` to update",
-            "\\Winget\\".to_string(),
-        ),
-        "linux" | "macos" => (
-            "HEMTT is installed in home directory, run `curl -sSf https://hemtt.dev/install.sh | sh` to update",
-            {
-                let mut home = dirs::home_dir().expect("home directory exists");
-                if os == "linux" {
-                    home = home.join(".local");
-                }
-                home.join("bin").display().to_string()
-            },
-        ),
-        _ => return Some(out),
-    };
-
-    if path.display().to_string().contains(&filter) {
-        out.push(message.to_string());
     }
     Some(out)
 }

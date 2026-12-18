@@ -1,0 +1,118 @@
+---
+source: libs/sqf/tests/lints.rs
+expression: "lint(stringify! (s02_event_this), false).0"
+---
+[0m[1m[38;5;11mwarning[L-S02UE][0m[1m: Using `addEventHandler` with unknown event `NotAnEvent`[0m
+   [0m[36m┌─[0m s02_event_this.sqf:62:25
+   [0m[36m│[0m
+[0m[36m62[0m [0m[36m│[0m player addEventHandler [[0m[33m"NotAnEvent"[0m, {
+   [0m[36m│[0m                         [0m[33m^^^^^^^^^^^^[0m [0m[33munknown event `NotAnEvent`[0m
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `BIS_fnc_spawnGroup`[0m
+   [0m[36m┌─[0m s02_event_this.sqf:15:20
+   [0m[36m│[0m
+[0m[36m15[0m [0m[36m│[0m     [_killer] call [0m[33mBIS_fnc_spawnGroup[0m;
+   [0m[36m│[0m                    [0m[33m^^^^^^^^^^^^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Array[(Object)]
+           expected Array[(Array[(Number), (Number), (Number)])]
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:+]`[0m
+  [0m[36m┌─[0m s02_event_this.sqf:5:5
+  [0m[36m│[0m
+[0m[36m5[0m [0m[36m│[0m     [0m[33m_killer[0m + 1;
+  [0m[36m│[0m     [0m[33m^^^^^^^[0m [0m[33mtype not expected[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: found    Object
+          expected Number, Array, String
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:+]`[0m
+  [0m[36m┌─[0m s02_event_this.sqf:9:5
+  [0m[36m│[0m
+[0m[36m9[0m [0m[36m│[0m     [0m[33m_killer[0m + 1;
+  [0m[36m│[0m     [0m[33m^^^^^^^[0m [0m[33mtype not expected[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: found    Object
+          expected Number, Array, String
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:+]`[0m
+   [0m[36m┌─[0m s02_event_this.sqf:23:5
+   [0m[36m│[0m
+[0m[36m23[0m [0m[36m│[0m     [0m[33m_activated[0m + 1;
+   [0m[36m│[0m     [0m[33m^^^^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Bool
+           expected Number, Array, String
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:setDamage]`[0m
+  [0m[36m┌─[0m s02_event_this.sqf:4:23
+  [0m[36m│[0m
+[0m[36m4[0m [0m[36m│[0m     _killer setDamage [0m[33m"1"[0m;
+  [0m[36m│[0m                       [0m[33m^^^[0m [0m[33mtype not expected[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: found    String
+          expected Number, Array
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:setDamage]`[0m
+   [0m[36m┌─[0m s02_event_this.sqf:19:5
+   [0m[36m│[0m
+[0m[36m19[0m [0m[36m│[0m     [0m[33m_group[0m setDamage 1;
+   [0m[36m│[0m     [0m[33m^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Group
+           expected Object
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:setDamage]`[0m
+   [0m[36m┌─[0m s02_event_this.sqf:27:5
+   [0m[36m│[0m
+[0m[36m27[0m [0m[36m│[0m     [0m[33m_weapon[0m setDamage 1;
+   [0m[36m│[0m     [0m[33m^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    String
+           expected Object
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:setDamage]`[0m
+   [0m[36m┌─[0m s02_event_this.sqf:31:5
+   [0m[36m│[0m
+[0m[36m31[0m [0m[36m│[0m     [0m[33m_weapon[0m setDamage 1;
+   [0m[36m│[0m     [0m[33m^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    String
+           expected Object
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:setDamage]`[0m
+   [0m[36m┌─[0m s02_event_this.sqf:68:12
+   [0m[36m│[0m
+[0m[36m68[0m [0m[36m│[0m     (_this [0m[33mselect[0m 5) setDamage 1; // a bool
+   [0m[36m│[0m            [0m[33m^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Bool
+           expected Object
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[U:count]`[0m
+   [0m[36m┌─[0m s02_event_this.sqf:14:5
+   [0m[36m│[0m
+[0m[36m14[0m [0m[36m│[0m     [0m[33mcount[0m _unit;
+   [0m[36m│[0m     [0m[33m^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Object
+           expected String, Config, HashMap, Array
+
+
+[0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
+   [0m[36m┌─[0m s02_event_this.sqf:60:53
+   [0m[36m│[0m
+[0m[36m60[0m [0m[36m│[0m     { _x params ["_target"]; _target setDamage 1; } [0m[36mforEach[0m _this;
+   [0m[36m│[0m                                                     [0m[36m^^^^^^^[0m [0m[36mforEach loop can use apply[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`

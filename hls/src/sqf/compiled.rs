@@ -24,7 +24,7 @@ impl SqfAnalyzer {
             &source,
             workspace
                 .config()
-                .as_ref()
+                .as_deref()
                 .map_or(&hemtt_common::config::PreprocessorOptions::default(), |f| {
                     f.preprocessor()
                 }),

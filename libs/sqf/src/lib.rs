@@ -12,7 +12,7 @@ use std::{ops::Range, sync::Arc};
 
 pub use self::error::Error;
 
-use analyze::inspector::Issue;
+use analyze::inspector::{Issue, project_functions::FunctionCall};
 use arma3_wiki::model::Version;
 #[doc(no_inline)]
 pub use float_ord::FloatOrd as Scalar;
@@ -48,6 +48,8 @@ pub struct Statements {
     source: Arc<str>,
     span: Range<usize>,
     issues: Vec<Issue>,
+    /// Calls to check once every function of the project is known
+    calls: Vec<FunctionCall>,
 }
 
 impl Statements {
@@ -69,6 +71,11 @@ impl Statements {
     #[must_use]
     pub const fn issues(&self) -> &Vec<Issue> {
         &self.issues
+    }
+
+    #[must_use]
+    pub(crate) const fn calls(&self) -> &Vec<FunctionCall> {
+        &self.calls
     }
 
     #[must_use]

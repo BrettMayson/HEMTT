@@ -2,7 +2,7 @@ use std::{collections::HashMap, ops::Range, rc::Rc, sync::RwLock};
 
 use codespan_reporting::files;
 
-use crate::WorkspacePath;
+use crate::{SourceDatabase, WorkspacePath};
 
 #[derive(Debug, Clone)]
 pub struct WorkspaceFile {
@@ -34,6 +34,10 @@ impl WorkspaceFile {
 #[derive(Default)]
 pub struct WorkspaceFiles {
     cache: RwLock<HashMap<WorkspacePath, WorkspaceFile>>,
+    /// Where to read files from instead of the workspace, so positions are
+    /// computed against the same content that was checked, such as an
+    /// editor's unsaved buffer
+    database: Option<SourceDatabase>,
 }
 
 impl WorkspaceFiles {
@@ -42,6 +46,17 @@ impl WorkspaceFiles {
     pub fn new() -> Self {
         Self {
             cache: RwLock::new(HashMap::with_capacity(1024)),
+            database: None,
+        }
+    }
+
+    /// Read files through `database`, so its overlays are what positions are
+    /// computed against.
+    #[must_use]
+    pub fn with_database(database: SourceDatabase) -> Self {
+        Self {
+            cache: RwLock::new(HashMap::with_capacity(64)),
+            database: Some(database),
         }
     }
 
@@ -54,7 +69,15 @@ impl WorkspaceFiles {
         cache
             .entry(file_id.clone())
             .or_insert_with(|| {
-                let source = file_id.read_to_string().unwrap_or_default();
+                let source = self.database.as_ref().map_or_else(
+                    || file_id.read_to_string().unwrap_or_default(),
+                    |database| {
+                        database.source_for_path(file_id).map_or_else(
+                            |_| String::new(),
+                            |(_, snapshot)| snapshot.content().to_string(),
+                        )
+                    },
+                );
                 let line_starts = source
                     .split('\n')
                     .scan(0, |pos, line| {

@@ -130,4 +130,5 @@ Statements {
     source: "[1,2,3,4,5] select x;       \nsomething select [2,3];     \n[[-1], [1]] select z;       \n",
     span: 0..79,
     issues: [],
+    calls: [],
 }

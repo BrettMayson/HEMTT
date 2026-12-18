@@ -2,105 +2,67 @@ use hemtt_workspace::reporting::Definition;
 use tower_lsp::lsp_types::{
     ParameterInformation, ParameterLabel, SignatureHelp, SignatureHelpParams, SignatureInformation,
 };
-use tracing::warn;
 
-use crate::{files::FileCache, workspace::EditorWorkspaces};
+use crate::{files::FileCache, text};
 
 use super::PreprocessorAnalyzer;
 
-#[derive(Debug, PartialEq, Eq)]
-enum Kind {
-    Config,
-    Sqf,
-}
-
 impl PreprocessorAnalyzer {
-    #[allow(clippy::significant_drop_tightening)]
     pub async fn signature_help(&self, params: &SignatureHelpParams) -> Option<SignatureHelp> {
         let url = &params.text_document_position_params.text_document.uri;
-        let path = url.to_file_path().ok()?;
-        let kind = match path.extension().and_then(|ext| ext.to_str()) {
-            Some("hpp" | "cpp" | "ext") => Kind::Config,
-            Some("sqf") => Kind::Sqf,
-            _ => return None,
-        };
-        let Some(workspace) = EditorWorkspaces::get().guess_workspace_retry(url).await else {
-            warn!("Failed to find workspace for {:?}", url);
-            return None;
-        };
-        let source = workspace.join_url(url).ok()?;
-        let processed = self.processed.get(&if kind == Kind::Config {
-            source.parent()
-        } else {
-            source
-        })?;
-        let text =
-            FileCache::get().text(&params.text_document_position_params.text_document.uri)?;
-        let line = text
-            .lines()
-            .nth(params.text_document_position_params.position.line as usize)?;
-        let line = line
-            .chars()
-            .take(params.text_document_position_params.position.character as usize)
-            .collect::<String>();
-        let left_parens = line.chars().filter(|c| *c == '(').count();
-        let right_parens = line.chars().filter(|c| *c == ')').count();
-        if left_parens == right_parens {
-            return None;
-        }
-        let (name, name_end) = find_name(&line);
+        let text = FileCache::get().text(url)?;
+        let offset = text::offset_at(&text, params.text_document_position_params.position);
+        let line = text::line_before(&text, offset);
+        let (name, name_end) = find_name(line);
         if name.is_empty() {
             return None;
         }
-        let mut arg = line[name_end..].chars().filter(|c| *c == ',').count();
-
-        // special handle ARR_*
-        let re = regex::Regex::new(r"ARR_(\d+)").expect("Failed to compile regex");
-        let mut matches: Vec<_> = re.captures_iter(&line).collect();
-        if name.starts_with("ARR_") {
-            matches.pop();
-        }
-        for m in matches {
-            arg -= m
-                .get(1)
-                .expect("Failed to get capture group")
-                .as_str()
-                .parse::<usize>()
-                .expect("Failed to parse number")
-                - 1;
-        }
-
-        let (_, def) = processed.macros.get(name)?.first()?;
+        let arg = active_argument(&line[name_end..]);
+        let (_, _, entry) = self.lookup(url).await?;
+        let (_, def) = entry.cache.macros.get(name)?.first()?;
         let Definition::Function(def) = def else {
             return None;
         };
+        let args = def
+            .args()
+            .iter()
+            .map(std::string::ToString::to_string)
+            .collect::<Vec<_>>();
         Some(SignatureHelp {
             signatures: vec![SignatureInformation {
-                label: format!(
-                    "{}({})",
-                    name,
-                    def.args()
-                        .iter()
-                        .map(std::string::ToString::to_string)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
+                label: format!("{name}({})", args.join(", ")),
                 documentation: None,
                 parameters: Some(
-                    def.args()
-                        .iter()
-                        .map(|t| ParameterInformation {
-                            label: ParameterLabel::Simple(t.to_string()),
+                    args.into_iter()
+                        .map(|arg| ParameterInformation {
+                            label: ParameterLabel::Simple(arg),
                             documentation: None,
                         })
                         .collect(),
                 ),
-                active_parameter: Some(u32::try_from(arg).expect("Failed to convert usize to u32")),
+                active_parameter: Some(text::to_u32(arg)),
             }],
             active_signature: Some(0),
             active_parameter: None,
         })
     }
+}
+
+/// The index of the argument being typed, from the text after the macro's
+/// `(`. Commas inside nested brackets don't count, so an `ARR_N(...)` call is
+/// the single argument it is written as.
+fn active_argument(args: &str) -> usize {
+    let mut depth = 0usize;
+    let mut arg = 0;
+    for c in args.chars().skip(1) {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => arg += 1,
+            _ => {}
+        }
+    }
+    arg
 }
 
 #[allow(clippy::doc_markdown)]
@@ -133,14 +95,26 @@ pub fn find_name(text: &str) -> (&str, usize) {
         })
         .unwrap_or(0);
     let start = text[..end]
-        .rfind(|c: char| !c.is_alphabetic() && !c.is_ascii_digit() && c != '_')
-        .map_or(0, |i| i + 1);
+        .char_indices()
+        .rev()
+        .find(|(_, c)| !crate::text::is_word_char(*c))
+        .map_or(0, |(i, c)| i + c.len_utf8());
     (&text[start..end], end)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn active_argument_skips_nested_commas() {
+        assert_eq!(active_argument("("), 0);
+        assert_eq!(active_argument("(a, "), 1);
+        assert_eq!(active_argument("(ARR_2(1,2), "), 1);
+        assert_eq!(active_argument("([1,2], {a, b}, c"), 2);
+        // more closers than openers must not underflow
+        assert_eq!(active_argument("(a)), b"), 1);
+    }
 
     #[test]
     fn test_find_name() {
@@ -151,5 +125,8 @@ mod tests {
         assert_eq!(find_name("picture[] = QUOTE(ARR_2(1").0, "ARR_2");
         assert_eq!(find_name("picture[] = QUOTE([ARR_2(1,2)] call").0, "QUOTE");
         assert_eq!(find_name("GVAR(").0, "GVAR");
+        // a multi-byte character before the name must not split the slice
+        assert_eq!(find_name("é(").0, "");
+        assert_eq!(find_name("\"é\" GVAR(").0, "GVAR");
     }
 }

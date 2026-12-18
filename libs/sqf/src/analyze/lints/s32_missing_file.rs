@@ -78,7 +78,7 @@ pub struct CodeS32MissingFile {
 
 impl Code for CodeS32MissingFile {
     fn ident(&self) -> &'static str {
-        "L-C32"
+        "L-S32"
     }
     fn link(&self) -> Option<&str> {
         Some("/lints/sqf.html#file_missing")

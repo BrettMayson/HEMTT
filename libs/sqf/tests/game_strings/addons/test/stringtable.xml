@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project name="Test">
+    <Package name="test">
+        <Key ID="STR_3DEN_mine">
+            <English>Mine</English>
+        </Key>
+    </Package>
+</Project>

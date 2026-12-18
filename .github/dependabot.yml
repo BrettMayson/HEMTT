@@ -15,3 +15,6 @@ updates:
         update-types:
           - "version-update:semver-patch"
           - "version-update:semver-minor"
+      # 3.0.0 only contains a compile error, the crate is no longer maintained
+      - dependency-name: "bincode"
+        versions: ["2.x", "3.x"]

@@ -23,6 +23,10 @@ HEMTT uses a custom version format based on standards in the Arma 3 community. Y
 
 You can additionally configure optional settings for your project.
 
+### Rapify
+
+Configure automatic unit and weapon class registration when processing addon configs. See [Rapify Configuration](./rapify.md).
+
 ### Main Prefix
 
 The `mainprefix` option allows you to set the root prefix for your project, used before the `prefix` option. This is currently only used by [`hemtt launch`](../commands/launch.md).
@@ -132,4 +136,24 @@ You can specify the version of BI Signing to use. The default is `3`. This shoul
 ```toml,fp=.hemtt/project.toml
 [signing]
 version = 3
+```
+
+#### private_key_hash
+
+By default, HEMTT signs every release with a new key, and never stores it. Set `private_key_hash` to sign with a reusable private key instead.
+
+We recommend against this. Reusable keys are a security risk, and take control away from server admins. Read [why you probably don't need one](private-keys.md#you-think-you-need-one-but-you-dont) first.
+
+```toml,fp=.hemtt/project.toml
+[signing]
+private_key_hash = "..." # Printed by `hemtt keys generate`
+```
+
+#### allow_private_key_in_ci
+
+HEMTT refuses to use a reusable private key in CI, unless this is set to `true`. Read [Using a key in CI](private-keys.md#using-a-key-in-ci) first.
+
+```toml,fp=.hemtt/project.toml
+[signing]
+allow_private_key_in_ci = true # Default: false
 ```

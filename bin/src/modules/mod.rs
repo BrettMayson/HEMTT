@@ -15,12 +15,13 @@ pub mod fnl;
 pub mod git;
 pub mod hook;
 pub mod meta;
+pub mod paa;
 pub mod pbo;
 pub(crate) mod sign;
 pub mod summary;
 pub mod tex_headers;
 
-pub use binarize::Binarize;
+pub use binarize::{Binarize, CompatibiltyTool, locate as locate_binarize};
 pub use file_patching::FilePatching;
 pub use files::Files;
 pub use hook::Hooks;

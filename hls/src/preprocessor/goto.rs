@@ -1,73 +1,80 @@
-use hemtt_workspace::{WorkspacePath, reporting::CacheProcessed};
+use hemtt_workspace::{
+    WorkspacePath, position::Position as SourcePosition, reporting::CacheProcessed,
+};
 use tower_lsp::lsp_types::{GotoDefinitionParams, GotoDefinitionResponse, Location, Position};
-use tracing::warn;
-
-use crate::workspace::EditorWorkspaces;
 
 use super::PreprocessorAnalyzer;
 
-#[derive(Debug, PartialEq, Eq)]
-enum Kind {
-    Config,
-    Sqf,
-}
-
 impl PreprocessorAnalyzer {
-    #[allow(clippy::significant_drop_tightening)]
+    /// Jump from a macro use to its `#define`.
     pub async fn goto_definition(
         &self,
         params: &GotoDefinitionParams,
     ) -> Option<GotoDefinitionResponse> {
         let url = &params.text_document_position_params.text_document.uri;
-        let path = url.to_file_path().ok()?;
-        let kind = match path.extension().and_then(|ext| ext.to_str()) {
-            Some("hpp" | "cpp" | "ext") => Kind::Config,
-            Some("sqf") => Kind::Sqf,
-            _ => return None,
-        };
-        let Some(workspace) = EditorWorkspaces::get().guess_workspace_retry(url).await else {
-            warn!("Failed to find workspace for {:?}", url);
-            return None;
-        };
-        let source = workspace.join_url(url).ok()?;
-        #[allow(clippy::redundant_clone)]
-        let processed: dashmap::mapref::one::Ref<'_, WorkspacePath, CacheProcessed> =
-            self.processed.get(&if kind == Kind::Config {
-                source.parent()
-            } else {
-                source.clone()
-            })?;
-        let definition = get_definition(
+        let (workspace, source, entry) = self.lookup(url).await?;
+        let (definition, _) = definition_at(
             &source,
             params.text_document_position_params.position,
-            &processed,
-        );
-        definition.map(|def| {
-            GotoDefinitionResponse::Scalar(Location {
-                uri: workspace.to_url(def.0.path()),
-                range: def.0.to_lsp(),
-            })
-        })
+            &entry.cache,
+        )?;
+        Some(GotoDefinitionResponse::Scalar(Location {
+            uri: workspace.to_url(definition.path()),
+            range: definition.to_lsp(),
+        }))
     }
 }
 
-pub fn get_definition<'a>(
+/// The definition of the macro used at `position` in `source`, and the
+/// position of that use.
+pub fn definition_at<'a>(
     source: &WorkspacePath,
     position: Position,
     processed: &'a CacheProcessed,
-) -> Option<(
-    &'a hemtt_workspace::position::Position,
-    &'a Vec<hemtt_workspace::position::Position>,
-)> {
-    processed.usage.iter().find(|def| {
-        def.1.iter().any(|usage| {
-            if usage.path().as_str() != source.as_str() {
-                return false;
-            }
-            usage.start().1.0 - 1 <= position.line as usize
-                && usage.end().1.0 > position.line as usize
-                && usage.start().1.1 <= position.character as usize
-                && usage.end().1.1 >= position.character as usize
-        })
+) -> Option<(&'a SourcePosition, &'a SourcePosition)> {
+    processed.usage.iter().find_map(|(definition, usages)| {
+        usages
+            .iter()
+            .find(|usage| {
+                usage.path().as_str() == source.as_str()
+                    && usage.start().to_lsp() <= position
+                    && position <= usage.end().to_lsp()
+            })
+            .map(|usage| (definition, usage))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use hemtt_preprocessor::Processor;
+    use tower_lsp::lsp_types::Position;
+
+    use super::definition_at;
+    use crate::{sources::SourceSync, workspace::tests::fixture};
+
+    #[test]
+    fn finds_macro_definition_from_use() {
+        let workspace = fixture("project");
+        let source = workspace
+            .root()
+            .join("addons/valid/macros.sqf")
+            .expect("join");
+        let processed = Processor::run_with_sources(
+            &source,
+            &hemtt_common::config::PreprocessorOptions::default(),
+            &SourceSync::get().database(),
+        )
+        .expect("preprocesses")
+        .cache();
+        // `FUNC` in `[] call FUNC(missing);`
+        let (definition, usage) =
+            definition_at(&source, Position::new(1, 10), &processed).expect("on FUNC");
+        assert_eq!(
+            definition.path().as_str(),
+            "/addons/valid/script_component.hpp"
+        );
+        assert_eq!(definition.start().line(), 4);
+        assert_eq!(usage.to_lsp().start, Position::new(1, 8));
+        assert!(definition_at(&source, Position::new(1, 2), &processed).is_none());
+    }
 }

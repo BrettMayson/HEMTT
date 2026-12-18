@@ -8,4 +8,4 @@ target/
 languages-src
 build.rs
 Cargo.toml
-.eslintrc.js
+eslint.config.mjs

@@ -96,7 +96,9 @@ jobs:
       - name: Package
         run: |
           cd hls
-          npm install
+          npm ci
+          npx tsc --noEmit
+          npm run lint
           npm install -g @vscode/vsce
           vsce package
       - name: Upload

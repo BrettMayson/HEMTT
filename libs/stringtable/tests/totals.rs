@@ -16,3 +16,17 @@ fn totals_ace_arsenal() {
     assert_eq!(arsenal.name(), "Arsenal");
     insta::assert_debug_snapshot!(arsenal.totals());
 }
+
+#[test]
+fn totals_exclude_empty() {
+    let stringtable =
+        Project::read(WorkspacePath::slim_file("tests/totals_empty.xml").unwrap()).unwrap();
+    let totals = stringtable.packages().first().unwrap().totals();
+
+    assert_eq!(totals.total(), 4);
+    assert_eq!(totals.english(), 4);
+    // "empty" is not translated, "allowed" is empty by design
+    assert_eq!(totals.portuguese(), 2);
+    // "nested_empty" is not translated, containers are counted the same way
+    assert_eq!(totals.german(), 2);
+}
