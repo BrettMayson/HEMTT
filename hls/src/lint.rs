@@ -95,12 +95,7 @@ pub struct Fix {
 
 impl Fix {
     fn of(diag: &hemtt_workspace::reporting::Diagnostic) -> Option<Self> {
-        let [suggestion] = diag.suggestions.as_slice() else {
-            return None;
-        };
-        let [label] = diag.labels.as_slice() else {
-            return None;
-        };
+        let (label, suggestion) = fixable(diag)?;
         let (_, snapshot) = SourceSync::get()
             .database()
             .source_for_path(label.file())
@@ -114,6 +109,20 @@ impl Fix {
             original,
         })
     }
+}
+
+/// The label a diagnostic's only suggestion replaces: its only primary one.
+/// Secondary labels, such as where a value is used, are context and aren't
+/// shown as diagnostics of their own.
+fn fixable(
+    diag: &hemtt_workspace::reporting::Diagnostic,
+) -> Option<(&hemtt_workspace::reporting::Label, &String)> {
+    let [suggestion] = diag.suggestions.as_slice() else {
+        return None;
+    };
+    let mut primary = diag.labels.iter().filter(|label| label.is_primary());
+    let label = primary.next()?;
+    primary.next().is_none().then_some((label, suggestion))
 }
 
 /// One run of a check, so the results of an older run that finishes late
@@ -176,4 +185,31 @@ pub fn addon_name(source: &WorkspacePath) -> Option<&str> {
         return None;
     }
     parts.next().filter(|name| !name.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use hemtt_workspace::reporting::{Diagnostic, Label};
+
+    use super::fixable;
+    use crate::workspace::tests::fixture;
+
+    #[test]
+    fn fixes_the_primary_label() {
+        let file = fixture("project")
+            .root()
+            .join("addons/valid/script.sqf")
+            .expect("join");
+        let fixed = |diag: &Diagnostic| fixable(diag).map(|(label, _)| label.range().clone());
+        let diag = Diagnostic::new("L-S60", "x")
+            .with_label(Label::primary(file.clone(), 10..16))
+            .with_suggestion("\"BLUE\"");
+        assert_eq!(fixed(&diag), Some(10..16));
+        // where the value is used
+        let diag = diag.with_label(Label::secondary(file.clone(), 30..35));
+        assert_eq!(fixed(&diag), Some(10..16));
+        // which one is meant can't be told
+        let diag = diag.with_label(Label::primary(file, 40..45));
+        assert_eq!(fixed(&diag), None);
+    }
 }
