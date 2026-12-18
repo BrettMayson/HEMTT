@@ -568,6 +568,7 @@ impl Processed {
             usage: self.usage.clone(),
             warnings: self.warnings.clone(),
             no_rapify: self.no_rapify,
+            uses_debug_macro: self.uses_debug_macro,
             expansions: self.expansions.clone(),
         };
 
