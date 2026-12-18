@@ -8,6 +8,7 @@ pub mod rename;
 
 pub use locals::is_private_name;
 mod signature;
+pub mod values;
 
 use std::{
     collections::HashMap,
