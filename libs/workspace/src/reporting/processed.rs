@@ -566,7 +566,7 @@ impl Processed {
             macros: self.macros.clone(),
             #[cfg(feature = "lsp")]
             usage: self.usage.clone(),
-            warnings: self.warnings.clone(),
+            warnings: Vec::new(),
             no_rapify: self.no_rapify,
             uses_debug_macro: self.uses_debug_macro,
             expansions: self.expansions.clone(),
