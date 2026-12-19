@@ -21,7 +21,7 @@ impl Lint<LintData> for LintS76DeleteEach {
         "Checks for deleting objects one by one, when a single command can delete all of them"
     }
     fn documentation(&self) -> &'static str {
-        r#"### Example
+        r"### Example
 
 **Incorrect**
 ```sqf
@@ -39,7 +39,7 @@ deleteVehicleCrew _vehicle;
 `deleteVehicle` can delete an array of objects since Arma 3 2.18, and `deleteVehicleCrew` the whole crew since 2.06.
 
 This is only reported when the `requiredVersion` of the addon is at least that version.
-"#
+"
     }
     fn default_config(&self) -> LintConfig {
         LintConfig::help()
