@@ -254,6 +254,24 @@ pub type UsedFunctions = Vec<(String, Position, Mapping, Mapping, WorkspacePath)
 pub type DefinedFunctions = HashSet<(String, Arc<str>)>;
 pub type MagazineWellInfo = (Vec<String>, Vec<(String, Arc<dyn Code>)>);
 
+/// A place in a file
+pub type SourceSpan = (WorkspacePath, Range<usize>);
+
+#[derive(Debug, Clone, Default)]
+/// The addons a config defines and requires, and the classes it uses
+///
+/// Names are in lowercase
+pub struct ConfigDependencies {
+    /// The folder `CfgPatches` is in
+    pub folder: Option<WorkspacePath>,
+    /// The classes in `CfgPatches`, with what they require
+    pub patches: Vec<(String, Vec<(String, SourceSpan)>)>,
+    /// Classes with a body, and the class at the root of the config they are in
+    pub defined: HashSet<(String, String)>,
+    /// External classes, and the class at the root of the config they are in
+    pub external: Vec<((String, String), SourceSpan)>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct BuildData {
     required_version: Arc<RwLock<Option<RequiredVersion>>>,
@@ -261,6 +279,7 @@ pub struct BuildData {
     functions_defined: Arc<Mutex<DefinedFunctions>>,
     functions_used: Arc<Mutex<UsedFunctions>>,
     magazine_well_info: Arc<Mutex<MagazineWellInfo>>,
+    config_dependencies: Arc<Mutex<Vec<ConfigDependencies>>>,
 }
 
 impl BuildData {
@@ -272,6 +291,7 @@ impl BuildData {
             functions_defined: Arc::new(Mutex::new(HashSet::new())),
             functions_used: Arc::new(Mutex::new(Vec::new())),
             magazine_well_info: Arc::new(Mutex::new((Vec::new(), Vec::new()))),
+            config_dependencies: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
@@ -320,6 +340,11 @@ impl BuildData {
     /// Fetches the `MagazineWellInfos` (tuple of missing mag and error)
     pub fn magazine_well_info(&self) -> Arc<Mutex<MagazineWellInfo>> {
         self.magazine_well_info.clone()
+    }
+    #[must_use]
+    /// Fetches the dependencies of each config in the addon
+    pub fn config_dependencies(&self) -> Arc<Mutex<Vec<ConfigDependencies>>> {
+        self.config_dependencies.clone()
     }
 }
 
