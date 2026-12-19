@@ -15,7 +15,7 @@ use crate::{BinaryCommand, Expression, Statement, Statements};
 ///
 /// Nesting puts the next condition inside the scope of the one before it, so it would see those
 /// variables, or be skipped when the scope is left.
-const SCOPE_COMMANDS: [&str; 11] = [
+const SCOPE_COMMANDS: [&str; 14] = [
     "params",
     "private",
     "import",
