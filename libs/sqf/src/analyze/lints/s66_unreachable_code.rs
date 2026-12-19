@@ -3,7 +3,7 @@ use std::{ops::Range, sync::Arc};
 use hemtt_common::config::{LintConfig, ProjectConfig, RuntimeArguments};
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
-    reporting::{Code, Codes, Diagnostic, Processed, Severity},
+    reporting::{Code, Codes, Diagnostic, Label, Processed, Severity},
 };
 
 use crate::{analyze::LintData, BinaryCommand, Expression, NularCommand, Statement, Statements, UnaryCommand};
@@ -126,6 +126,7 @@ fn report(
     };
     Some(Arc::new(CodeS66UnreachableCode::new(
         span,
+        unreachable(processed, content[index].span().end, target.span().end),
         command,
         processed,
         config.severity(),
@@ -215,6 +216,28 @@ fn leaves_loop(statement: &Statement) -> Option<&'static str> {
     }
 }
 
+/// All the code from after the command that leaves to the end of the block, for editors to fade out.
+///
+/// `None` if it isn't written in one place, like when a macro expands to a part of it.
+fn unreachable(processed: &Processed, from: usize, to: usize) -> Option<Label> {
+    let code = processed.extract(&(from..to));
+    // what is left of the statement that leaves
+    let rest = code.split_once(';')?.1;
+    let start = to - rest.trim_start().chars().count();
+    let end = start + rest.trim().chars().count();
+    if start == end {
+        return None;
+    }
+    let first = processed.mapping(start)?;
+    let last = processed.mapping(end - 1)?;
+    let range = first.original_start()..last.original_end();
+    if first.source() != last.source() || range.is_empty() {
+        return None;
+    }
+    let (file, _) = processed.source(first.source())?;
+    Some(Label::primary(file.clone(), range))
+}
+
 /// The command that always leaves the scope the statement is in
 fn leaves_scope(before: &[Statement], statement: &Statement) -> Option<&'static str> {
     let Statement::Expression(expression, _) = statement else {
@@ -269,6 +292,7 @@ fn find(name: &str, commands: &[&'static str]) -> Option<&'static str> {
 #[allow(clippy::module_name_repetitions)]
 pub struct CodeS66UnreachableCode {
     span: Range<usize>,
+    unreachable: Option<Label>,
     command: &'static str,
     severity: Severity,
     diagnostic: Option<Diagnostic>,
@@ -302,12 +326,14 @@ impl CodeS66UnreachableCode {
     #[must_use]
     pub fn new(
         span: Range<usize>,
+        unreachable: Option<Label>,
         command: &'static str,
         processed: &Processed,
         severity: Severity,
     ) -> Self {
         Self {
             span,
+            unreachable,
             command,
             severity,
             diagnostic: None,
@@ -315,7 +341,11 @@ impl CodeS66UnreachableCode {
         .generate_processed(processed)
     }
     fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
+        let diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
+        self.diagnostic = match self.unreachable.take() {
+            Some(label) => diagnostic.map(|diagnostic| diagnostic.with_unnecessary(label)),
+            None => diagnostic,
+        };
         self
     }
 }

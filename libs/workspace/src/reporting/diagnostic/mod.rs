@@ -26,6 +26,8 @@ pub struct Diagnostic {
     pub notes: Vec<String>,
     pub help: Vec<String>,
     pub suggestions: Vec<String>,
+    /// Code that does nothing and can be removed, editors fade it out
+    pub unnecessary: Vec<Label>,
     /// If the suggestion can replace the code that is labelled
     pub can_replace: bool,
 }
@@ -42,6 +44,7 @@ impl Diagnostic {
             notes: Vec::new(),
             help: Vec::new(),
             suggestions: Vec::new(),
+            unnecessary: Vec::new(),
             can_replace: true,
         }
     }
@@ -214,6 +217,26 @@ impl Diagnostic {
         self
     }
 
+    /// Fade out code in editors, for code that does nothing and can be removed.
+    /// When it is more than what is labelled, the rest is only faded and not underlined.
+    #[must_use]
+    pub fn with_unnecessary(mut self, label: Label) -> Self {
+        self.unnecessary.push(label);
+        self
+    }
+
+    /// Fade out what is labelled in editors, for code that does nothing and can be removed
+    #[must_use]
+    pub fn set_unnecessary(mut self) -> Self {
+        self.unnecessary = self
+            .labels
+            .iter()
+            .filter(|label| label.is_primary())
+            .cloned()
+            .collect();
+        self
+    }
+
     fn to_codespan(&self) -> codespan_reporting::diagnostic::Diagnostic<&WorkspacePath> {
         codespan_reporting::diagnostic::Diagnostic::new(self.severity)
             .with_code(
@@ -330,7 +353,7 @@ impl Diagnostic {
         &self,
         files: &WorkspaceFiles,
     ) -> Vec<(WorkspacePath, tower_lsp::lsp_types::Diagnostic)> {
-        use tower_lsp::lsp_types::Url;
+        use tower_lsp::lsp_types::{DiagnosticSeverity, DiagnosticTag, Url};
 
         let mut diags = Vec::new();
         // One diagnostic per primary label. A secondary label is context for
@@ -347,27 +370,7 @@ impl Diagnostic {
             if has_primary && label.style != LabelStyle::Primary {
                 continue;
             }
-            let start = label.span.start;
-            let end = label.span.end;
-            let start_line_index = files.line_index(&label.file, start).unwrap_or(0);
-            let end_line_index = files.line_index(&label.file, end).unwrap_or(0);
-            #[allow(clippy::cast_possible_truncation)]
-            let range = tower_lsp::lsp_types::Range {
-                start: tower_lsp::lsp_types::Position {
-                    line: start_line_index as u32,
-                    character: files
-                        .column_number(&label.file, start_line_index, start)
-                        .unwrap_or(1) as u32
-                        - 1,
-                },
-                end: tower_lsp::lsp_types::Position {
-                    line: end_line_index as u32,
-                    character: files
-                        .column_number(&label.file, end_line_index, end)
-                        .unwrap_or(1) as u32
-                        - 1,
-                },
-            };
+            let range = lsp_range(files, label);
             diags.push((
                 label.file().clone(),
                 tower_lsp::lsp_types::Diagnostic {
@@ -379,13 +382,41 @@ impl Diagnostic {
                     source: Some("hemtt".to_string()),
                     message: self.lsp_message(label),
                     related_information: None,
-                    tags: None,
+                    tags: self
+                        .unnecessary
+                        .iter()
+                        .any(|other| other.file == label.file && other.span == label.span)
+                        .then(|| vec![DiagnosticTag::UNNECESSARY]),
                     code_description: self.link.as_ref().and_then(|link| {
                         Url::parse(&format!("https://hemtt.dev{link}")).map_or(None, |href| {
                             Some(tower_lsp::lsp_types::CodeDescription { href })
                         })
                     }),
                     data: None,
+                },
+            ));
+        }
+        for label in &self.unnecessary {
+            let range = lsp_range(files, label);
+            if diags
+                .iter()
+                .any(|(file, diag)| *file == label.file && diag.range == range)
+            {
+                continue;
+            }
+            // editors only fade hints, anything more severe is also underlined
+            diags.push((
+                label.file().clone(),
+                tower_lsp::lsp_types::Diagnostic {
+                    range,
+                    severity: Some(DiagnosticSeverity::HINT),
+                    code: Some(tower_lsp::lsp_types::NumberOrString::String(
+                        self.code.clone(),
+                    )),
+                    source: Some("hemtt".to_string()),
+                    message: self.message.clone(),
+                    tags: Some(vec![DiagnosticTag::UNNECESSARY]),
+                    ..tower_lsp::lsp_types::Diagnostic::default()
                 },
             ));
         }
@@ -402,6 +433,22 @@ fn is_cut_by_macro(start: &Mapping, end: &Mapping, last: Option<&Mapping>) -> bo
                     && start.source() == last.source()
                     && start.original_start() == last.original_start()))
     })
+}
+
+#[cfg(feature = "lsp")]
+fn lsp_range(files: &WorkspaceFiles, label: &Label) -> tower_lsp::lsp_types::Range {
+    let position = |offset| {
+        let line = files.line_index(&label.file, offset).unwrap_or(0);
+        #[allow(clippy::cast_possible_truncation)]
+        tower_lsp::lsp_types::Position {
+            line: line as u32,
+            character: files.column_number(&label.file, line, offset).unwrap_or(1) as u32 - 1,
+        }
+    };
+    tower_lsp::lsp_types::Range {
+        start: position(label.span.start),
+        end: position(label.span.end),
+    }
 }
 
 #[cfg(feature = "lsp")]
@@ -480,6 +527,38 @@ mod tests {
         assert_eq!(lsp.len(), 1, "{lsp:?}");
         assert_eq!(lsp[0].1.range.start.line, 1, "should be the primary label");
         assert_eq!(lsp[0].1.message, "redefining macro");
+    }
+
+    /// The warning stays on the first statement, all of what is unreachable is only faded
+    #[test]
+    fn unnecessary_code_is_faded() {
+        use tower_lsp::lsp_types::{DiagnosticSeverity, DiagnosticTag, Position};
+        let path = file("throw 1;\nhint 1;\nhint 2;\n");
+        let diag = Diagnostic::new("L-S66", "code is never reached")
+            .set_severity(Severity::Warning)
+            .with_label(Label::primary(path.clone(), 9..15))
+            .with_unnecessary(Label::primary(path, 9..24));
+        let lsp = diag.to_lsp(&WorkspaceFiles::new());
+        assert_eq!(lsp.len(), 2, "{lsp:?}");
+        assert_eq!(lsp[0].1.severity, Some(DiagnosticSeverity::WARNING));
+        assert_eq!(lsp[0].1.tags, None);
+        assert_eq!(lsp[1].1.severity, Some(DiagnosticSeverity::HINT));
+        assert_eq!(lsp[1].1.tags, Some(vec![DiagnosticTag::UNNECESSARY]));
+        assert_eq!(lsp[1].1.range.start, Position::new(1, 0));
+        assert_eq!(lsp[1].1.range.end, Position::new(2, 7));
+    }
+
+    /// Nothing to add when all of it is already labelled
+    #[test]
+    fn unnecessary_label_is_tagged() {
+        use tower_lsp::lsp_types::DiagnosticTag;
+        let path = file("private _a = 1;\n");
+        let diag = Diagnostic::new("L-S14", "Unused variable `_a`")
+            .with_label(Label::primary(path, 8..10))
+            .set_unnecessary();
+        let lsp = diag.to_lsp(&WorkspaceFiles::new());
+        assert_eq!(lsp.len(), 1, "{lsp:?}");
+        assert_eq!(lsp[0].1.tags, Some(vec![DiagnosticTag::UNNECESSARY]));
     }
 
     /// The editor only shows the message, so the help and notes the terminal
