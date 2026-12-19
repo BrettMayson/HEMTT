@@ -13,6 +13,21 @@ pub struct WorkspaceFile {
 }
 
 impl WorkspaceFile {
+    fn new(source: String) -> Self {
+        let line_starts = source
+            .split('\n')
+            .scan(0, |pos, line| {
+                let start = *pos;
+                *pos += line.len() + 1;
+                Some(start)
+            })
+            .collect();
+        Self {
+            source: source.into(),
+            line_starts,
+        }
+    }
+
     fn line_start(&self, line_index: usize) -> Result<usize, files::Error> {
         use std::cmp::Ordering;
 
@@ -60,6 +75,23 @@ impl WorkspaceFiles {
         }
     }
 
+    /// Use `sources` for these files, instead of what is in the workspace now
+    ///
+    /// # Panics
+    /// Panics if the cache is poisoned
+    #[must_use]
+    pub fn with_sources(self, sources: &HashMap<WorkspacePath, String>) -> Self {
+        self.cache
+            .write()
+            .expect("failed to lock workspace files cache")
+            .extend(
+                sources
+                    .iter()
+                    .map(|(path, source)| (path.clone(), WorkspaceFile::new(source.clone()))),
+            );
+        self
+    }
+
     /// Get the file corresponding to the given id.
     fn get(&self, file_id: &WorkspacePath) -> WorkspaceFile {
         let mut cache = self
@@ -69,7 +101,7 @@ impl WorkspaceFiles {
         cache
             .entry(file_id.clone())
             .or_insert_with(|| {
-                let source = self.database.as_ref().map_or_else(
+                WorkspaceFile::new(self.database.as_ref().map_or_else(
                     || file_id.read_to_string().unwrap_or_default(),
                     |database| {
                         database.source_for_path(file_id).map_or_else(
@@ -77,19 +109,7 @@ impl WorkspaceFiles {
                             |(_, snapshot)| snapshot.content().to_string(),
                         )
                     },
-                );
-                let line_starts = source
-                    .split('\n')
-                    .scan(0, |pos, line| {
-                        let start = *pos;
-                        *pos += line.len() + 1;
-                        Some(start)
-                    })
-                    .collect();
-                WorkspaceFile {
-                    source: source.into(),
-                    line_starts,
-                }
+                ))
             })
             .clone()
     }

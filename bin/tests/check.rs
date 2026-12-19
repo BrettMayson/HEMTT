@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{fixture, run, write};
+use common::{cba_project, fixture, run, write};
 use hemtt::Error;
 use hemtt_test::directory::TemporaryDirectory;
 use sealed_test::prelude::*;
@@ -255,4 +255,19 @@ fn explicit_config_lint() {
     for i in 0..8 {
         explicit.prints(&format!("external class External{i} is never used"));
     }
+}
+
+/// Files other than `config.cpp` are replaced by their rapified version, the
+/// report should show what was checked
+#[sealed_test]
+fn shows_the_source_of_rapified_files() {
+    let _directory = cba_project();
+    write(
+        "addons/main/data/box.rvmat",
+        "ambient[] = {1, 1, 1, 1};\nspecularPower = \"10 + 10\";\n",
+    );
+    run(&["check"])
+        .prints("L-C12")
+        .prints("box.rvmat:2:18")
+        .prints("10 + 10");
 }
