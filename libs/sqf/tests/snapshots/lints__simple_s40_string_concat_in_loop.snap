@@ -28,10 +28,23 @@ expression: "lint(stringify! (s40_string_concat_in_loop), true).0"
   [0m[36m=[0m [33mhelp[0m: use an array of fragments and `joinString` after the loop
 
 
-[0m[1m[38;5;14mhelp[L-S42][0m[1m: Use `for .. from .. to .. do` instead of `for [{{}},{{}},{{}}]`[0m
+[0m[1m[38;5;14mhelp[L-S40][0m[1m: String concatenation inside a loop can become slow; use an array and joinString instead[0m
+   [0m[36m┌─[0m s40_string_concat_in_loop.sqf:34:5
+   [0m[36m│[0m
+[0m[36m32[0m [0m[36m│[0m private _fractions = "";
+   [0m[36m│[0m [0m[36m-----------------------[0m [0m[36maccumulator declaration[0m
+[0m[36m33[0m [0m[36m│[0m for [{ _i = 0 }, { _i < 5000 }, { _i = _i + 0.5 }] do {
+[0m[36m34[0m [0m[36m│[0m     [0m[36m_fractions = _fractions + "123"[0m;
+   [0m[36m│[0m     [0m[36m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[36mstring concatenation in loop[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: If the array being iterated is large, this can become slow
+   [0m[36m=[0m [33mhelp[0m: use an array of fragments and `joinString` after the loop
+
+
+[0m[1m[38;5;14mhelp[L-S42][0m[1m: Use `for .. from .. to .. do` instead of `for [{},{},{}]`[0m
   [0m[36m┌─[0m s40_string_concat_in_loop.sqf:7:1
   [0m[36m│[0m
 [0m[36m7[0m [0m[36m│[0m [0m[36mfor [{ _i = 0 }, { _i < 10000 }, { _i = _i + 1 }] do[0m {
   [0m[36m│[0m [0m[36m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[36muse `for .. from .. to .. do`[0m
   [0m[36m│[0m
-  [0m[36m=[0m [32mtry[0m: for _i from 0 to 10000 do
+  [0m[36m=[0m [32mtry[0m: for "_i" from 0 to 9999 do

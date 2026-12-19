@@ -27,3 +27,9 @@ private _addonsList = "";
 (entities "all") apply {
     _addonsList = _addonsList + format["%1, ", unitAddons typeOf _x];
 };
+
+// a step smaller than 1
+private _fractions = "";
+for [{ _i = 0 }, { _i < 5000 }, { _i = _i + 0.5 }] do {
+    _fractions = _fractions + "123";
+};
