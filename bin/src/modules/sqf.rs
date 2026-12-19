@@ -54,6 +54,7 @@ impl Module for SQFCompiler {
     fn pre_build(&self, ctx: &Context) -> Result<Report, Error> {
         let mut report = Report::new();
         let mut entries = Vec::new();
+        let mut quoted_sqf = Vec::new();
         for addon in ctx.addons() {
             let addon = Arc::new(addon.clone());
             let patterns = SqfcPatterns::new(&addon)?;
@@ -70,6 +71,16 @@ impl Module for SQFCompiler {
                     entries.push((addon.clone(), entry, mode));
                 }
             }
+            quoted_sqf.extend(
+                addon
+                    .build_data()
+                    .quoted_code()
+                    .lock()
+                    .expect("mutex")
+                    .iter()
+                    .cloned()
+                    .map(|code| (addon.clone(), code)),
+            );
         }
         let database = self
             .database
@@ -179,6 +190,36 @@ impl Module for SQFCompiler {
             .collect::<Result<Vec<_>, Error>>()?;
         let mut project_functions = ProjectFunctions::default();
         for (new_report, functions) in reports {
+            report.merge(new_report);
+            project_functions.extend(functions);
+        }
+
+        trace!("Processing {} quoted sqf", quoted_sqf.len());
+        let qc_reports = quoted_sqf
+            .par_iter()
+            .map(|(addon, processed)| {
+                let mut report = Report::new();
+                let Some(source) = processed.source(0) else {
+                    return (report, ProjectFunctions::default());
+                };
+                let checked = hemtt_sqf::check::check(
+                    processed,
+                    Some(ctx.config()),
+                    addon,
+                    &source.0,
+                    database.clone(),
+                    Some(manager.clone()),
+                );
+                let mut functions = ProjectFunctions::default();
+                if let Some(mut sqf_report) = checked.report {
+                    functions = sqf_report.take_project_functions();
+                    sqf_report.push_to_addon(addon);
+                }
+                report.extend(checked.codes);
+                (report, functions)
+            })
+            .collect::<Vec<_>>();
+        for (new_report, functions) in qc_reports {
             report.merge(new_report);
             project_functions.extend(functions);
         }
