@@ -151,6 +151,10 @@ fn functions(file: &Statements) -> Vec<Function> {
 
 /// Where the brackets before a position are opened, as the span of code starts after its `{`
 fn opening(source: &str, start: usize) -> usize {
+    // positions are in characters, they are only the same as bytes in ASCII
+    if !source.is_ascii() {
+        return start;
+    }
     let Some(before) = source.get(..start) else {
         return start;
     };
