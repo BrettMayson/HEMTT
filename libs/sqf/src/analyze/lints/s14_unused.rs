@@ -47,7 +47,7 @@ private _z = 5; // and never used
 
 Checks for variables that are never used.
 
-Variables that are in the source but not in the code that is left after preprocessing, like in `TRACE_1("",_z)` without debug mode, are not reported.
+Variables that are in the source but not in the code that is left after preprocessing, like in `TRACE_1("",_z)` without debug mode, are not reported. Neither are variables that are mentioned in a string, which could be code, like the condition of `configProperties`.
 
 ### Ignoring False Positives
 
@@ -94,6 +94,7 @@ impl LintRunner<LintData> for Runner {
             .option("check_calls")
             .and_then(toml::Value::as_bool)
             .unwrap_or_else(|| runtime.is_pedantic());
+        let code_in_strings = code_in_strings(target);
         let last_call = if check_calls { None } else { last_call(target) };
         let mut errors: Codes = Vec::new();
         for issue in target.issues() {
@@ -115,6 +116,11 @@ impl LintRunner<LintData> for Runner {
                     _ => range.end,
                 };
                 if last_call.is_some_and(|call| call > set_at)
+                    // `_x` in a string is set by the command that runs it
+                    || !var.eq_ignore_ascii_case("_x")
+                        && code_in_strings
+                            .iter()
+                            .any(|code| !mentions(code, var).is_empty())
                     || removed_by_preprocessor(processed, var, range.start)
                 {
                     continue;
@@ -147,6 +153,25 @@ fn last_call(statements: &Statements) -> Option<usize> {
             _ => None,
         })
         .max()
+}
+
+/// Strings that may be code, like the condition of `configProperties`.
+///
+/// Only the name of a variable is not code, that is how `params` and `private` declare them.
+fn code_in_strings(statements: &Statements) -> Vec<Arc<str>> {
+    statements
+        .walk_expressions()
+        .into_iter()
+        .filter_map(|expression| match expression {
+            Expression::String(content, _, _)
+                if content.contains('_')
+                    && content.contains(|c: char| !c.is_ascii_alphanumeric() && c != '_') =>
+            {
+                Some(content.clone())
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// If the file mentions the variable more often than the code that is left after preprocessing.

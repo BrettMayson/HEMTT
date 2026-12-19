@@ -563,11 +563,16 @@ impl Inspector<'_> {
             let GameValue::Code(Some(expression)) = possible else {
                 continue;
             };
-            let Expression::Code(_) = expression else {
+            let Expression::Code(statements) = expression else {
                 continue;
             };
-            // just skip because it will often use a _x
+            // Not evaluated because it will often use a _x, but what it mentions is used
             self.code_used(expression);
+            for mentioned in statements.walk_expressions() {
+                if let Expression::Variable(var, span) = mentioned {
+                    let _ = self.var_retrieve(var, span, true);
+                }
+            }
         }
         IndexSet::from([GameValue::String(None)])
     }
