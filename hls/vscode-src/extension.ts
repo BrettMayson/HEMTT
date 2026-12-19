@@ -64,7 +64,7 @@ export async function activate(context: vscode.ExtensionContext) {
       // changes made outside the editor (a `git checkout`, a project config
       // edit) are rechecked too
       fileEvents: [
-        vscode.workspace.createFileSystemWatcher("**/*.{sqf,hpp,cpp,h,inc,ext}"),
+        vscode.workspace.createFileSystemWatcher("**/*.{sqf,fsm,hpp,cpp,h,inc,ext}"),
         vscode.workspace.createFileSystemWatcher("**/.hemtt/**"),
       ],
     },

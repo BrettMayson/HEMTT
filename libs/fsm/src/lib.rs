@@ -5,107 +5,118 @@
 
 use std::{ops::Range, sync::Arc};
 
+use hemtt_common::config::{PreprocessorOptions, ProjectConfig};
 use hemtt_config::{Class, Config, Item, Property, Str, Value};
-use hemtt_sqf::{analyze::LintData, parser::database::Database};
+use hemtt_preprocessor::Processor;
+use hemtt_sqf::{
+    analyze::{LintData, SqfReport},
+    parser::database::Database,
+};
 use hemtt_workspace::{
     SourceDatabase, WorkspacePath,
     addons::Addon,
     lint::LintManager,
-    reporting::{Code, Diagnostic, Processed, Severity},
+    reporting::{Code, Codes, CodesExt, Diagnostic, Processed, Severity},
 };
-
-use crate::{context::Context, error::Error, report::Report};
+use tracing::debug;
 
 /// Properties of states and links that contain SQF
 const CODE: [&str; 4] = ["init", "precondition", "condition", "action"];
 
+#[must_use]
 pub fn is_fsm(path: &WorkspacePath) -> bool {
     path.extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("fsm"))
 }
 
+#[derive(Default)]
+/// The result of checking an FSM
+pub struct Checked {
+    pub codes: Codes,
+    /// For each piece of SQF in the FSM
+    pub reports: Vec<SqfReport>,
+    /// The files that were included, also if it failed
+    pub included: Vec<WorkspacePath>,
+}
+
 /// Check an FSM, and the SQF in it
 ///
 /// # Errors
-/// [`Error`] if the file can't be read
+/// [`hemtt_preprocessor::Error`] if a file can't be read
 pub fn check(
-    ctx: &Context,
-    addon: &Arc<Addon>,
     entry: &WorkspacePath,
+    project: Option<&ProjectConfig>,
+    sources: &SourceDatabase,
+    addon: &Arc<Addon>,
     database: &Arc<Database>,
-    manager: &Arc<LintManager<LintData>>,
-) -> Result<Report, Error> {
-    let mut report = Report::new();
+    manager: Option<&Arc<LintManager<LintData>>>,
+) -> Result<Checked, hemtt_preprocessor::Error> {
+    let mut checked = Checked::default();
     // Can be rapified by another tool
-    let Ok(source) = entry.read_to_string() else {
-        debug!("skipping {}, it is not text", entry);
-        return Ok(report);
-    };
-    if source.starts_with("\0raP") {
-        return Ok(report);
-    }
-    let processed = match hemtt_preprocessor::Processor::run_with_sources(
-        entry,
-        ctx.config().preprocessor(),
-        ctx.sources(),
-    ) {
-        Ok(processed) => processed,
-        Err((_, hemtt_preprocessor::Error::Code(code))) => {
-            report.push(code);
-            return Ok(report);
+    let source = match sources.source_for_path(entry) {
+        Ok((_, source)) if !source.content().starts_with("\0raP") => source,
+        _ => {
+            debug!("skipping {}, it is not text", entry);
+            return Ok(checked);
         }
-        Err((_, e)) => return Err(e.into()),
     };
+    let source = source.content();
+    let default = PreprocessorOptions::default();
+    let options = project.map_or(&default, ProjectConfig::preprocessor);
+    let processed = match Processor::run_with_sources(entry, options, sources) {
+        Ok(processed) => processed,
+        Err((included, hemtt_preprocessor::Error::Code(code))) => {
+            checked.codes.push(code);
+            checked.included = included;
+            return Ok(checked);
+        }
+        Err((_, e)) => return Err(e),
+    };
+    checked.included.clone_from(processed.included_files());
     // The lints for configs don't apply to these
     let config = match hemtt_config::parse(None, &processed) {
         Ok(config) => config,
         Err(errors) => {
-            report.extend(errors);
-            return Ok(report);
+            checked.codes.extend(errors);
+            return Ok(checked);
         }
     };
-    report.extend(config.errors().into_iter().cloned().collect());
-    if report.failed() {
-        return Ok(report);
+    checked.codes.extend(config.errors().into_iter().cloned());
+    if checked.codes.failed() {
+        return Ok(checked);
     }
     let Some(fsm) = class(&config.config().0, "FSM") else {
-        return Ok(report);
+        return Ok(checked);
     };
-    check_states(fsm, &processed, &mut report);
+    check_states(fsm, &processed, &mut checked.codes);
     for code in code_strings(config.config()) {
         let Some(range) = original_range(code, entry, &processed) else {
             continue;
         };
-        let Some(sqf) = only(&source, range) else {
+        let Some(sqf) = only(source, range) else {
             continue;
         };
         let sources = SourceDatabase::new();
         sources.set_overlay(sources.file_id(entry), sqf, 0);
-        let processed = match hemtt_preprocessor::Processor::run_with_sources(
-            entry,
-            ctx.config().preprocessor(),
-            &sources,
-        ) {
+        let processed = match Processor::run_with_sources(entry, options, &sources) {
             Ok(processed) => processed,
             Err((_, hemtt_preprocessor::Error::Code(code))) => {
-                report.push(code);
+                checked.codes.push(code);
                 continue;
             }
-            Err((_, e)) => return Err(e.into()),
+            Err((_, e)) => return Err(e),
         };
-        let checked = hemtt_sqf::check::check_fragment(
+        let fragment = hemtt_sqf::check::check_fragment(
             &processed,
-            Some(ctx.config()),
+            project,
             addon,
             database.clone(),
-            Some(manager.clone()),
+            manager.cloned(),
         );
-        report.extend(checked.codes);
-        if let Some(sqf_report) = checked.report {
-            sqf_report.push_to_addon(addon);
-        }
+        checked.codes.extend(fragment.codes);
+        checked.reports.extend(fragment.report);
     }
-    Ok(report)
+    Ok(checked)
 }
 
 fn class<'a>(properties: &'a [Property], name: &str) -> Option<&'a [Property]> {
@@ -140,7 +151,7 @@ fn string<'a>(properties: &'a [Property], key: &str) -> Option<&'a Str> {
 }
 
 /// Check that the states used by links, `initState` and `finalStates[]` exist
-fn check_states(fsm: &[Property], processed: &Processed, report: &mut Report) {
+fn check_states(fsm: &[Property], processed: &Processed, codes: &mut Codes) {
     let states: Vec<(&str, &[Property])> =
         class(fsm, "States").into_iter().flat_map(classes).collect();
     let mut used: Vec<&Str> = Vec::new();
@@ -171,7 +182,7 @@ fn check_states(fsm: &[Property], processed: &Processed, report: &mut Report) {
                 .iter()
                 .any(|name| name.eq_ignore_ascii_case(state.value()))
         {
-            report.push(Arc::new(UnknownState::new(state, &names, processed)));
+            codes.push(Arc::new(UnknownState::new(state, &names, processed)));
         }
     }
 }

@@ -1595,6 +1595,7 @@ dependencies = [
  "glob",
  "hemtt-common",
  "hemtt-config",
+ "hemtt-fsm",
  "hemtt-p3d",
  "hemtt-paa",
  "hemtt-pbo",
@@ -1719,6 +1720,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "hemtt-fsm"
+version = "1.24.0"
+dependencies = [
+ "hemtt-common",
+ "hemtt-config",
+ "hemtt-preprocessor",
+ "hemtt-sqf",
+ "hemtt-workspace",
+ "tracing",
+]
+
+[[package]]
 name = "hemtt-language-server"
 version = "1.24.0"
 dependencies = [
@@ -1728,6 +1741,7 @@ dependencies = [
  "fs-err",
  "hemtt-common",
  "hemtt-config",
+ "hemtt-fsm",
  "hemtt-p3d",
  "hemtt-paa",
  "hemtt-preprocessor",
