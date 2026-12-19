@@ -47,7 +47,7 @@ impl Report {
                 .append(true)
                 .open(".hemttout/ci_annotations.txt")?,
         );
-        let workspace_files = WorkspaceFiles::new().with_sources(&self.sources);
+        let workspace_files = self.files();
         let mut wrote = 0;
         for code in self
             .helps(WithIncludes::No)
@@ -72,7 +72,8 @@ impl Report {
         Ok(())
     }
     /// Get all reported codes (warnings, errors, helps) (including includes based on env var)
-    fn codes_reported(&self) -> Vec<Arc<dyn Code>> {
+    #[must_use]
+    pub fn codes_reported(&self) -> Vec<Arc<dyn Code>> {
         let with_includes = if std::env::var("HEMTT_REPORT_WITH_INCLUDES") == Ok("true".to_string())
         {
             WithIncludes::Yes
@@ -88,12 +89,23 @@ impl Report {
     }
 
     pub fn write_to_stdout(&self) {
-        let workspace_files = WorkspaceFiles::new().with_sources(&self.sources);
+        let workspace_files = self.files();
         for code in self.codes_reported() {
             if let Some(diag) = code.diagnostic() {
                 eprintln!("{}", diag.to_string(&workspace_files));
             }
         }
+    }
+
+    #[must_use]
+    /// The files as they were when they were checked
+    pub fn files(&self) -> WorkspaceFiles {
+        WorkspaceFiles::new().with_sources(&self.sources)
+    }
+
+    /// Only keep the codes that match
+    pub fn retain(&mut self, keep: impl FnMut(&Arc<dyn Code>) -> bool) {
+        self.codes.retain(keep);
     }
 
     pub fn merge(&mut self, other: Self) {
