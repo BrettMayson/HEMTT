@@ -67,6 +67,9 @@ impl Code for CodeStringtableUnknownLanguage {
     fn ident(&self) -> &'static str {
         "L-L05"
     }
+    fn link(&self) -> Option<&str> {
+        Some("/lints/stringtables.html#unknown_language")
+    }
     fn severity(&self) -> Severity {
         self.severity
     }

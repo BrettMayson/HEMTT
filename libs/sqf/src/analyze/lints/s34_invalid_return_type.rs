@@ -106,7 +106,7 @@ impl Code for CodeS34InvalidReturnType {
         "L-S34"
     }
     fn link(&self) -> Option<&str> {
-        Some("/analysis/sqf.html#invalid_return_type")
+        Some("/lints/sqf.html#invalid_return_type")
     }
     fn message(&self) -> String {
         self.variant.message("")

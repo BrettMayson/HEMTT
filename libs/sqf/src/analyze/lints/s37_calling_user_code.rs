@@ -100,7 +100,7 @@ impl Code for CodeS37CallingUserCode {
         "L-S37"
     }
     fn link(&self) -> Option<&str> {
-        Some("/analysis/sqf.html#calling_user_code")
+        Some("/lints/sqf.html#calling_user_code")
     }
     fn message(&self) -> String {
         "Calling user code".to_string()

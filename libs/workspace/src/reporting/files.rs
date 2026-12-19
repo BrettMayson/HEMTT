@@ -92,6 +92,20 @@ impl WorkspaceFiles {
         self
     }
 
+    #[must_use]
+    /// The content of a file, empty if it can't be read
+    pub fn content(&self, path: &WorkspacePath) -> Rc<str> {
+        self.get(path).source
+    }
+
+    #[must_use]
+    /// The line of the file that contains the offset
+    pub fn line_at(&self, path: &WorkspacePath, offset: usize) -> Option<String> {
+        let source = self.get(path).source;
+        let start = source.get(..offset)?.rfind('\n').map_or(0, |line| line + 1);
+        source.get(start..)?.lines().next().map(str::to_string)
+    }
+
     /// Get the file corresponding to the given id.
     fn get(&self, file_id: &WorkspacePath) -> WorkspaceFile {
         let mut cache = self

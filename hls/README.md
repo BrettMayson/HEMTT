@@ -17,6 +17,7 @@ This is the official extension of [HEMTT](https://hemtt.dev), the open source bu
 - Completion for SQF commands, your project's functions, and macros
 - Documentation from the Arma 3 wiki when hovering over commands and BIS functions, and the header comment for your own functions
 - Signature help for commands and macros
+- Parameter names in front of the arguments of calls to your functions, BIS functions, and the functions of CBA, ACE3 and others
 - Syntax highlighting for SQF, configs, and other Arma file types
 
 ### Find your way around a project
