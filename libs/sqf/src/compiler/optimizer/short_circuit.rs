@@ -27,6 +27,9 @@ const SCOPE_COMMANDS: [&str; 11] = [
     "continue",
     "continuewith",
     "scopename",
+    "throw",
+    "try",
+    "catch",
 ];
 
 impl Expression {
