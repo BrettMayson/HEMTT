@@ -81,7 +81,7 @@ impl Code for CodeS32MissingFile {
         "L-S32"
     }
     fn link(&self) -> Option<&str> {
-        Some("/lints/sqf.html#file_missing")
+        Some("/lints/sqf.html#missing_file")
     }
     fn severity(&self) -> Severity {
         self.severity

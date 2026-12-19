@@ -128,7 +128,7 @@ impl Code for CodeS14Unused {
         "L-S14"
     }
     fn link(&self) -> Option<&str> {
-        Some("/analysis/sqf.html#unused")
+        Some("/lints/sqf.html#unused")
     }
     fn message(&self) -> String {
         format!("Unused variable `{}`", self.variable)
