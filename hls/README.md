@@ -23,6 +23,7 @@ This is the official extension of [HEMTT](https://hemtt.dev), the open source bu
 
 - Go to the definition of functions, macros, and private variables
 - Find every use of a function or global variable across the project, in any form: `FUNC`, `EFUNC`, `GVAR`, `QGVAR`, or the full name
+- See what calls a function, and what it calls, with the call hierarchy
 - Rename private variables
 - Search for functions, and see an outline of config classes, functions, and macros
 - Clickable links for includes and paths
