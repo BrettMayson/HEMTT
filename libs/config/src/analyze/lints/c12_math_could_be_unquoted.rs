@@ -80,6 +80,10 @@ impl LintRunner<LintData> for Runner {
         let Some(processed) = processed else {
             return vec![];
         };
+        // HEMTT doesn't rapify them, so it can't evaluate the math
+        if processed.sources().first().is_some_and(|(path, _)| crate::files::is_model_config(path)) {
+            return vec![];
+        }
         let Property::Entry { name, value, .. } = target else {
             return vec![];
         };

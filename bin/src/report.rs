@@ -1,10 +1,14 @@
 use std::{
+    collections::HashMap,
     fs::OpenOptions,
     io::{BufWriter, Write},
     sync::Arc,
 };
 
-use hemtt_workspace::reporting::{Code, Codes, Severity, WorkspaceFiles};
+use hemtt_workspace::{
+    WorkspacePath,
+    reporting::{Code, Codes, Severity, WorkspaceFiles},
+};
 
 use crate::Error;
 
@@ -12,6 +16,8 @@ use crate::Error;
 pub struct Report {
     codes: Codes,
     error_on_all: bool,
+    /// Files that were replaced after they were checked
+    sources: HashMap<WorkspacePath, String>,
 }
 
 impl Report {
@@ -20,6 +26,7 @@ impl Report {
         Self {
             codes: Vec::new(),
             error_on_all: false,
+            sources: HashMap::new(),
         }
     }
 
@@ -40,7 +47,7 @@ impl Report {
                 .append(true)
                 .open(".hemttout/ci_annotations.txt")?,
         );
-        let workspace_files = WorkspaceFiles::new();
+        let workspace_files = self.files();
         let mut wrote = 0;
         for code in self
             .helps(WithIncludes::No)
@@ -65,7 +72,8 @@ impl Report {
         Ok(())
     }
     /// Get all reported codes (warnings, errors, helps) (including includes based on env var)
-    fn codes_reported(&self) -> Vec<Arc<dyn Code>> {
+    #[must_use]
+    pub fn codes_reported(&self) -> Vec<Arc<dyn Code>> {
         let with_includes = if std::env::var("HEMTT_REPORT_WITH_INCLUDES") == Ok("true".to_string())
         {
             WithIncludes::Yes
@@ -81,7 +89,7 @@ impl Report {
     }
 
     pub fn write_to_stdout(&self) {
-        let workspace_files = WorkspaceFiles::new();
+        let workspace_files = self.files();
         for code in self.codes_reported() {
             if let Some(diag) = code.diagnostic() {
                 eprintln!("{}", diag.to_string(&workspace_files));
@@ -89,8 +97,32 @@ impl Report {
         }
     }
 
+    #[must_use]
+    /// The files as they were when they were checked
+    pub fn files(&self) -> WorkspaceFiles {
+        WorkspaceFiles::new().with_sources(&self.sources)
+    }
+
+    /// Only keep the codes that match
+    pub fn retain(&mut self, keep: impl FnMut(&Arc<dyn Code>) -> bool) {
+        self.codes.retain(keep);
+    }
+
     pub fn merge(&mut self, other: Self) {
         self.codes.extend(other.codes);
+        self.sources.extend(other.sources);
+    }
+
+    /// Keep the content of a file that is about to be replaced, so the codes
+    /// for it still show what was checked
+    pub fn keep_source(&mut self, path: WorkspacePath, source: String) {
+        self.sources.insert(path, source);
+    }
+
+    #[must_use]
+    /// Returns `true` if nothing was reported
+    pub const fn is_empty(&self) -> bool {
+        self.codes.is_empty()
     }
 
     pub fn push(&mut self, warning: Arc<dyn Code>) {
