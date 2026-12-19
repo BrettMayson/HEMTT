@@ -1595,6 +1595,7 @@ dependencies = [
  "glob",
  "hemtt-common",
  "hemtt-config",
+ "hemtt-format",
  "hemtt-p3d",
  "hemtt-paa",
  "hemtt-pbo",
@@ -1679,6 +1680,7 @@ dependencies = [
  "fs-err",
  "gag",
  "git2",
+ "glob",
  "regex",
  "rustversion",
  "serde",
@@ -1719,6 +1721,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "hemtt-format"
+version = "1.24.0"
+dependencies = [
+ "fs-err",
+ "insta",
+ "paste",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "hemtt-language-server"
 version = "1.24.0"
 dependencies = [
@@ -1728,6 +1740,7 @@ dependencies = [
  "fs-err",
  "hemtt-common",
  "hemtt-config",
+ "hemtt-format",
  "hemtt-p3d",
  "hemtt-paa",
  "hemtt-preprocessor",
