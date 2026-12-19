@@ -335,6 +335,13 @@ impl LaunchArgs {
             ..Default::default()
         }
     }
+
+    #[must_use]
+    /// Use the files in the PBOs, also if the profile turns on file patching
+    pub const fn without_file_patching(mut self) -> Self {
+        self.no_filepatching = true;
+        self
+    }
 }
 
 /// Execute the launch command
