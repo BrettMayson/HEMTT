@@ -87,7 +87,7 @@ impl Code for CodeS54BranchTypesMismatch {
         "L-S54"
     }
     fn link(&self) -> Option<&str> {
-        Some("/analysis/sqf.html#branch_types_mismatch")
+        Some("/lints/sqf.html#branch_types_mismatch")
     }
     fn message(&self) -> String {
         format!("Branch types mismatch in command `{}`", self.command)
