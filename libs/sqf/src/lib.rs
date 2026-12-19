@@ -17,7 +17,7 @@ use arma3_wiki::model::Version;
 #[doc(no_inline)]
 pub use float_ord::FloatOrd as Scalar;
 use hemtt_workspace::WorkspacePath;
-use parser::database::Database;
+use parser::{code_strings::CodeString, database::Database};
 
 #[must_use]
 /// Is this a `.sqf` file that can be compiled and linted on its own?
@@ -50,6 +50,8 @@ pub struct Statements {
     issues: Vec<Issue>,
     /// Calls to check once every function of the project is known
     calls: Vec<FunctionCall>,
+    /// The code in strings, only for the statements of a whole file
+    code_strings: Vec<CodeString>,
 }
 
 impl Statements {
@@ -76,6 +78,14 @@ impl Statements {
     #[must_use]
     pub(crate) const fn calls(&self) -> &Vec<FunctionCall> {
         &self.calls
+    }
+
+    #[must_use]
+    /// Strings that are run as code by the command they are passed to
+    ///
+    /// Only the statements of a whole file have them
+    pub const fn code_strings(&self) -> &Vec<CodeString> {
+        &self.code_strings
     }
 
     #[must_use]

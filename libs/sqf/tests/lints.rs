@@ -106,6 +106,8 @@ lint!(s61_number_out_of_range, false);
 lint!(s62_impossible_comparison, true);
 lint!(s63_argument_required_version, false);
 lint!(s64_position_mismatch, false);
+lint!(s77_code_string_syntax, true);
+lint!(s77_code_in_strings, false);
 
 #[test]
 fn test_s29_function_undefined() {
