@@ -104,3 +104,72 @@ fn c16_files_outside_the_project_are_ignored() {
     );
     run(&["check"]).does_not_print("L-C16");
 }
+
+// L-C24
+
+/// Writes the config of an addon, with the addons it requires
+fn addon_config(addon: &str, name: &str, required: &str, body: &str) {
+    write(
+        format!("addons/{addon}/config.cpp"),
+        format!(
+            "class CfgPatches {{\n    class {name} {{\n        units[] = {{}};\n        weapons[] = {{}};\n        requiredVersion = 2.10;\n        requiredAddons[] = {{{required}}};\n    }};\n}};\n{body}"
+        ),
+    );
+}
+
+const USES_MAIN: &str = "class CfgVehicles {\n    class test_box;\n    class test_crate;\n    class test_red_box: test_box {};\n    class test_red_crate: test_crate {};\n};\n";
+const DEFINES: &str = "class CfgVehicles {\n    class test_box {};\n    class test_crate {};\n};\n";
+
+#[sealed_test]
+fn c24_missing_required_addon() {
+    let _directory = project();
+    addon_config("main", "test_main", "", DEFINES);
+    addon_config("secondary", "test_secondary", "\"A3_Data_F\"", USES_MAIN);
+    let result = run(&["check"]);
+    result
+        .prints("`test_box` is from `test_main`, which is not a required addon")
+        .prints("1 other class is from the same addon")
+        .prints("add `test_main` to `requiredAddons[]`");
+    assert_eq!(result.output.matches("warning[L-C24]").count(), 1);
+}
+
+#[sealed_test]
+fn c24_required_through_another_addon() {
+    let _directory = project();
+    write("addons/third/$PBOPREFIX$", "y\\test\\addons\\third");
+    addon_config("main", "test_main", "", DEFINES);
+    addon_config("third", "test_third", "\"test_main\"", "");
+    addon_config("secondary", "test_secondary", "\"Test_Third\"", USES_MAIN);
+    run(&["check"]).does_not_print("L-C24");
+}
+
+#[sealed_test]
+fn c24_unknown_required_addon() {
+    let _directory = project();
+    addon_config("main", "test_main", "\"CBA_main\"", "");
+    addon_config("secondary", "test_secondary", "\"test_mian\"", "");
+    run(&["check"])
+        .prints("required addon `test_mian` does not exist in the project")
+        .prints("did you mean `test_main`?")
+        .does_not_print("cba_main");
+}
+
+#[sealed_test]
+fn c24_circular_required_addons() {
+    let _directory = project();
+    addon_config("main", "test_main", "\"test_secondary\"", "");
+    addon_config("secondary", "test_secondary", "\"test_main\"", "");
+    let result = run(&["check"]);
+    result
+        .prints("addons require each other")
+        .prints("test_main -> test_secondary -> test_main");
+    assert_eq!(result.output.matches("warning[L-C24]").count(), 1);
+}
+
+#[sealed_test]
+fn c24_config_in_subfolder() {
+    let _directory = project();
+    addon_config("main", "test_main", "", DEFINES);
+    addon_config("main/sub", "test_main_sub", "", USES_MAIN);
+    run(&["check"]).does_not_print("L-C24");
+}
