@@ -100,4 +100,15 @@ impl P3D {
         }
         dependencies.into_iter().collect()
     }
+
+    /// The models used as proxies in any LOD, sorted and without duplicates
+    #[must_use]
+    pub fn proxies(&self) -> Vec<String> {
+        self.lods
+            .iter()
+            .flat_map(LOD::proxies)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    }
 }
