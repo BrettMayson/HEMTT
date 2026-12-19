@@ -377,14 +377,20 @@ fn write_line(
     let mut column = moved.0;
     let mut before: Vec<Token> = Vec::new();
     let mut space = "";
-    for token in line {
+    let padded = spacing::padded(line, language);
+    let mut previous_padded = false;
+    for (token, is_padded) in line.iter().zip(padded) {
         if token.kind == Kind::Space {
             space = token.text;
             column += space.chars().count();
             continue;
         }
         if !before.is_empty() {
-            let wanted = spacing::between(&before, space, token, language, in_value);
+            let wanted = if previous_padded || (is_padded && token.is("}")) {
+                " ".to_string()
+            } else {
+                spacing::between(&before, space, token, language, in_value)
+            };
             let is_aligned = wanted == " "
                 && space.len() > 1
                 && near.contains(&Column::new(column, before.last(), token));
@@ -397,6 +403,7 @@ fn write_line(
         }
         column += token.text.chars().count();
         before.push(*token);
+        previous_padded = is_padded && token.is("{");
         space = "";
     }
 }

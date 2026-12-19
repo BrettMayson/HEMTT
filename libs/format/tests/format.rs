@@ -71,6 +71,7 @@ files!(
     SQF,
     align,
     arrays,
+    braces,
     cba,
     comments,
     continuation,

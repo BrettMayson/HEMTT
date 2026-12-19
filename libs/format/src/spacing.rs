@@ -57,6 +57,35 @@ pub fn between(
     }
 }
 
+/// For each token of a line, if it is a brace of a block in that line that has spaces inside.
+///
+/// When only one of the two braces has a space, the other one gets it too.
+pub fn padded(line: &[Token], language: Language) -> Vec<bool> {
+    let mut padded = vec![false; line.len()];
+    if matches!(language, Language::Config) {
+        // The space could become a part of a value without quotes
+        return padded;
+    }
+    let is_space = |index: usize| line[index].kind == Kind::Space;
+    let mut open = Vec::new();
+    for (index, token) in line.iter().enumerate() {
+        if token.is("{") {
+            open.push(index);
+        } else if token.is("}")
+            && let Some(start) = open.pop()
+        {
+            let is_empty = line[start + 1..index]
+                .iter()
+                .all(|token| token.kind == Kind::Space);
+            if !is_empty && (is_space(start + 1) || is_space(index - 1)) {
+                padded[start] = true;
+                padded[index] = true;
+            }
+        }
+    }
+    padded
+}
+
 enum Space {
     Yes,
     No,
@@ -74,7 +103,7 @@ fn common(previous: &Token, next: &Token) -> Option<Space> {
     if previous.is("{") && next.is("}") {
         return Some(Space::No);
     }
-    // `{_x}` and `{ _x }` are both fine
+    // `{_x}` and `{ _x }` are both fine, `padded` is for `{_x }`
     if previous.is("{") || next.is("}") {
         return Some(Space::AsIs);
     }
