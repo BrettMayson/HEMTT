@@ -49,6 +49,8 @@ impl CodeString {
 pub(crate) enum Runs {
     /// In the loop of the command, it can use the variables of the code around it
     Now,
+    /// Once, before the command returns, it can use the variables of the code around it
+    Once,
     /// At some other time, with only these local variables
     Later(&'static [&'static str]),
     /// The command has its own handling, like event handlers
@@ -104,7 +106,8 @@ pub(crate) fn code_arguments(expression: &Expression) -> Vec<(&Expression, Runs)
         ("setwaypointstatements", Some(_)) => at(&[0, 1], Runs::Later(&[])),
         ("settriggerstatements", Some(_)) => at(&[0, 1, 2], Runs::Later(&[])),
         // `type createUnit [position, group, init]`, the other syntax has an array in its place
-        ("createunit", Some(_)) | ("menusetaction", None) => at(&[2], Runs::Later(&[])),
+        ("createunit", Some(_)) => at(&[2], Runs::Once),
+        ("menusetaction", None) => at(&[2], Runs::Later(&[])),
         ("addaction", Some(_)) => {
             let mut arguments = at(&[7], Runs::Later(ACTION));
             // the script can also be a path

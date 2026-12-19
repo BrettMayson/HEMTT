@@ -609,6 +609,9 @@ impl Inspector<'_> {
                         true,
                     );
                 }
+                Runs::Once => {
+                    let _ = self.cmd_generic_call(&IndexSet::from([code]), None, false);
+                }
                 Runs::Later(variables) => {
                     let variables = variables
                         .iter()

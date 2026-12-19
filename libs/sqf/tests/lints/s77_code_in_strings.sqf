@@ -18,7 +18,9 @@ private _text = call compile "name _unit + _missing";
 hint _text;
 call compile _text;
 "hint str this" call compile "hint _this";
-type1 createUnit [[0, 0, 0], group1, "this setVariable ['a', _class]"];
+
+// runs before createUnit returns, so it can use the variables around it
+type1 createUnit [[0, 0, 0], group1, "this setVariable ['a', _class]; this setVariable ['b', _missing]"];
 
 // something that has a suggestion
 onMapSingleClick "if (_shift) then {_pos} else {_alt}; private _a = if (_shift) then {1} else {""a""}";
