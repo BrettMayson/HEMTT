@@ -26,7 +26,7 @@ use hemtt_common::{config::RuntimeArguments, version::Version};
 
 use hemtt_common::config::ProjectConfig;
 use hemtt_workspace::{
-    addons::{Addon, DefinedFunctions, Localizations, MagazineWellInfo},
+    addons::{Addon, ConfigDependencies, DefinedFunctions, Localizations, MagazineWellInfo},
     lint::LintManager,
     reporting::{Code, Codes, Processed, Severity},
 };
@@ -66,7 +66,8 @@ pub fn parse(
             )?;
             let lint_data = LintData::default();
             let codes = config.analyze(&lint_data, project, processed, &manager);
-            let (localized, functions_defined, magazine_well_info) = lint_data.unpack();
+            let (localized, functions_defined, magazine_well_info, dependencies) =
+                lint_data.unpack();
             Ok(ConfigReport {
                 codes,
                 patches: config.get_patches(),
@@ -74,6 +75,7 @@ pub fn parse(
                 config,
                 functions_defined,
                 magazine_well_info,
+                dependencies,
             })
         },
     )
@@ -87,6 +89,7 @@ pub struct ConfigReport {
     localized: Localizations,
     functions_defined: DefinedFunctions,
     magazine_well_info: MagazineWellInfo,
+    dependencies: ConfigDependencies,
 }
 
 impl ConfigReport {
@@ -173,6 +176,9 @@ impl ConfigReport {
         {
             lock.0.extend(magazines);
             lock.1.extend(magwell_codes);
+        }
+        if let Ok(mut lock) = build_data.config_dependencies().lock() {
+            lock.push(self.dependencies);
         }
     }
 
