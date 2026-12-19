@@ -7,6 +7,7 @@ use crate::{
     error::Error,
     executor::Executor,
     modules::{Binarize, Rapifier, pbo::Collapse},
+    output::Format,
     report::Report,
 };
 
@@ -18,6 +19,57 @@ use crate::{
 /// write files to disk, saving time and resources.
 ///
 /// This is ideal for CI/CD pipelines and quick validation during development.
+///
+/// ## Output for other programs
+///
+/// With `--format`, only the report is written to stdout, and everything else goes to stderr.
+///
+/// ```bash
+/// hemtt check --format json
+/// hemtt check --format sarif > hemtt.sarif
+/// ```
+///
+/// `json` is made for scripts and [AI agents](../ai-agents.md):
+///
+/// ```json
+/// {
+///   "version": 1,
+///   "success": true,
+///   "errors": 0,
+///   "warnings": 0,
+///   "helps": 1,
+///   "reports": [
+///     {
+///       "code": "L-S04",
+///       "severity": "help",
+///       "message": "`foreach` does not match the wiki's case",
+///       "file": "addons/main/functions/fnc_heal.sqf",
+///       "line": 3,
+///       "column": 3,
+///       "end_line": 3,
+///       "end_column": 10,
+///       "label": "non-standard command case",
+///       "help": [],
+///       "notes": [],
+///       "suggestions": ["forEach"],
+///       "related": [],
+///       "url": "https://hemtt.dev/lints/sqf.html#command_case"
+///     }
+///   ]
+/// }
+/// ```
+///
+/// `suggestions` can replace the code from `column` to `end_column`. There is no `file` when a report isn't about one place.
+///
+/// `sarif` is a [standard format](https://sarifweb.azurewebsites.net/) that other tools can read. On GitHub, it can be shown on pull requests and in the Security tab:
+///
+/// ```yaml
+/// - run: hemtt check --format sarif > hemtt.sarif
+/// - uses: github/codeql-action/upload-sarif@v4
+///   if: always()
+///   with:
+///     sarif_file: hemtt.sarif
+/// ```
 ///
 /// ## Baseline
 ///
@@ -37,6 +89,10 @@ use crate::{
 pub struct Command {
     #[clap(flatten)]
     pub(crate) check: CheckArgs,
+
+    #[arg(long, value_enum, default_value_t)]
+    /// How to write the report
+    format: Format,
 
     #[arg(long, value_name = "FILE", conflicts_with = "baseline_file")]
     /// Write all help and warning messages to a file
@@ -72,6 +128,13 @@ pub struct CheckArgs {
     /// Can be used multiple times.
     /// Example: `hemtt check -L S14 -L unused_external`
     lints: Vec<String>,
+}
+
+impl Command {
+    #[must_use]
+    pub const fn format(&self) -> Format {
+        self.format
+    }
 }
 
 /// Execute the check command

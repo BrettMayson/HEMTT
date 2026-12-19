@@ -59,6 +59,8 @@ rust-embed = "8.14.0"
 semver = "1.0.28"
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
+strip-ansi-escapes = "0.2.1"
+codespan-reporting = { workspace = true }
 sha-1 = { workspace = true }
 state = "0.6.0"
 steamworks = { version = "0.13.1" }
