@@ -350,7 +350,8 @@ impl CodeC14UnusedExternal {
         let Some(name) = self.class.name().cloned() else {
             return self;
         };
-        self.diagnostic = Diagnostic::from_code_processed(&self, name.span, processed);
+        self.diagnostic = Diagnostic::from_code_processed(&self, name.span, processed)
+            .map(Diagnostic::set_unnecessary);
         self
     }
 }
