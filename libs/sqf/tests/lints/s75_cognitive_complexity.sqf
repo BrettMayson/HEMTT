@@ -8,7 +8,7 @@
                         hint "null";
                     } else {
                         if (player in _x && isServer || hasInterface) exitWith {};
-                        waitUntil {scriptDone (_x select 0)};
+                        waitUntil {sleep 1; scriptDone (_x select 0)};
                     };
                 };
             };
@@ -24,7 +24,7 @@
                         hint "null";
                     } else {
                         if (player in _x && isServer || hasInterface) exitWith {};
-                        waitUntil {scriptDone (_x select 0)};
+                        waitUntil {sleep 1; scriptDone (_x select 0)};
                     };
                 };
             };
