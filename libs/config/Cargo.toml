@@ -13,6 +13,7 @@ bench = false
 
 [dependencies]
 hemtt-common = { path = "../common" }
+hemtt-preprocessor = { path = "../preprocessor" }
 hemtt-workspace = { path = "../workspace" }
 
 automod = { workspace = true }
@@ -30,7 +31,6 @@ tracing = { workspace = true }
 serde = { workspace = true, features = ["derive"], optional = true }
 
 [dev-dependencies]
-hemtt-preprocessor = { path = "../preprocessor" }
 insta = { workspace = true }
 paste = { workspace = true }
 serde_json = { workspace = true }
