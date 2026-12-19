@@ -26,6 +26,7 @@ The extension downloads the HEMTT language server by itself, for Windows (x64), 
 - Documentation from the Arma 3 wiki when hovering over commands and BIS functions
 - Function headers and macro definitions on hover
 - Signature help for commands and macros
+- Format SQF and configs, with the same rules as [`hemtt format`](commands/format.md)
 - Syntax highlighting for SQF, configs, and other Arma file types
 
 ### Navigating

@@ -78,6 +78,8 @@ enum Commands {
     Dev(commands::dev::Command),
     Doctor(commands::doctor::Command),
     Explain(commands::explain::Command),
+    #[clap(alias = "fmt")]
+    Format(commands::format::Command),
     Launch(commands::launch::Command),
     License(commands::license::Command),
     Link(commands::link::Command),
@@ -137,6 +139,7 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
                 | Commands::Value(_)
                 | Commands::Doctor(_)
                 | Commands::Explain(_)
+                | Commands::Format(_)
         )
     );
 
@@ -183,6 +186,7 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
         Commands::Dev(cmd) => commands::dev::execute(cmd, &[], false).map(|(r, _)| r),
         Commands::Doctor(cmd) => commands::doctor::execute(cmd),
         Commands::Explain(cmd) => commands::explain::execute(cmd),
+        Commands::Format(cmd) => commands::format::execute(cmd),
         Commands::Launch(cmd) => commands::launch::execute(cmd),
         Commands::License(cmd) => commands::license::execute(cmd),
         Commands::Link(cmd) => commands::link::execute(cmd),

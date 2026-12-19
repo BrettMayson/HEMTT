@@ -207,6 +207,12 @@ impl Database {
     }
 
     #[must_use]
+    /// If a name is a command, including the ones the parser handles itself, like `max` and `and`
+    pub fn is_command_name(&self, name: &str) -> bool {
+        is_in(BINARY_COMMANDS_SPECIAL, name) || self.has_command(name)
+    }
+
+    #[must_use]
     pub fn has_command(&self, command: &str) -> bool {
         let command = command.to_ascii_lowercase();
         self.nular_commands.contains(&command)
