@@ -12,7 +12,7 @@ use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 
 use crate::{context::Context, error::Error, progress::progress_bar, report::Report};
 
-use super::{Module, fsm};
+use super::Module;
 
 #[derive(Default)]
 pub struct SQFCompiler {
@@ -60,7 +60,7 @@ impl Module for SQFCompiler {
             let patterns = SqfcPatterns::new(&addon)?;
             for entry in ctx.workspace_path().join(addon.folder())?.walk_dir()? {
                 if entry.is_file()? {
-                    if fsm::is_fsm(&entry) {
+                    if hemtt_fsm::is_fsm(&entry) {
                         fsms.push((addon.clone(), entry));
                         continue;
                     }
@@ -192,7 +192,22 @@ impl Module for SQFCompiler {
 
         let reports = fsms
             .par_iter()
-            .map(|(addon, entry)| fsm::check(ctx, addon, entry, &database, &manager))
+            .map(|(addon, entry)| {
+                let checked = hemtt_fsm::check(
+                    entry,
+                    Some(ctx.config()),
+                    ctx.sources(),
+                    addon,
+                    &database,
+                    Some(&manager),
+                )?;
+                let mut report = Report::new();
+                report.extend(checked.codes);
+                for sqf_report in checked.reports {
+                    sqf_report.push_to_addon(addon);
+                }
+                Ok::<_, Error>(report)
+            })
             .collect::<Result<Vec<_>, Error>>()?;
         for new_report in reports {
             report.merge(new_report);

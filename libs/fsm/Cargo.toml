@@ -1,0 +1,21 @@
+[package]
+name = "hemtt-fsm"
+version.workspace = true
+edition.workspace = true
+description = "Checks FSM files for hemtt"
+license = "GPL-2.0"
+
+[lints]
+workspace = true
+
+[lib]
+bench = false
+
+[dependencies]
+hemtt-common = { path = "../common" }
+hemtt-config = { path = "../config" }
+hemtt-preprocessor = { path = "../preprocessor" }
+hemtt-sqf = { path = "../sqf" }
+hemtt-workspace = { path = "../workspace" }
+
+tracing = { workspace = true }
