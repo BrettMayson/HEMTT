@@ -93,6 +93,9 @@ impl Code for CodeStringtableNewlineInTag {
     fn ident(&self) -> &'static str {
         "L-L03"
     }
+    fn link(&self) -> Option<&str> {
+        Some("/lints/stringtables.html#no_newlines_in_tags")
+    }
 
     fn severity(&self) -> Severity {
         self.severity

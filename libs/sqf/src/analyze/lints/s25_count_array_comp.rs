@@ -97,7 +97,7 @@ impl Code for CodeS25CountArrayComp {
     }
 
     fn link(&self) -> Option<&str> {
-        Some("/analysis/sqf.html#count_array_comp")
+        Some("/lints/sqf.html#count_array_comp")
     }
 
     fn message(&self) -> String {

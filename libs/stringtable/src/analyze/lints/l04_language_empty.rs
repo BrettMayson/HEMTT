@@ -89,6 +89,9 @@ impl Code for CodeStringtableLanguageEmpty {
     fn ident(&self) -> &'static str {
         "L-L04"
     }
+    fn link(&self) -> Option<&str> {
+        Some("/lints/stringtables.html#language_empty")
+    }
     fn severity(&self) -> Severity {
         self.severity
     }
