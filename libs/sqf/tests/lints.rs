@@ -106,6 +106,9 @@ lint!(s61_number_out_of_range, false);
 lint!(s62_impossible_comparison, true);
 lint!(s63_argument_required_version, false);
 lint!(s64_position_mismatch, false);
+lint!(s66_unreachable_code, true);
+lint!(s67_self_comparison, true);
+lint!(s68_division_by_zero, true);
 lint!(s76_delete_each, true);
 
 #[test]
