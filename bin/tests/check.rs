@@ -272,6 +272,43 @@ fn shows_the_source_of_rapified_files() {
         .prints("10 + 10");
 }
 
+/// Files of the game are only known when the P drive is required
+#[sealed_test]
+fn missing_game_files() {
+    let _directory = cba_project();
+    let mut pbo = hemtt_pbo::WritablePbo::new();
+    pbo.add_file("data\\tst_real.paa", std::io::Cursor::new(vec![1]))
+        .unwrap();
+    fs_err::create_dir_all("arma3/Addons").unwrap();
+    pbo.write(
+        &mut fs_err::File::create("arma3/Addons/ui_f.pbo").unwrap(),
+        true,
+    )
+    .unwrap();
+    write(
+        "addons/main/functions/fnc_files.sqf",
+        r#"[
+    "\a3\ui_f\data\tst_fake.paa",
+    "a3\ui_f\data\TST_REAL.paa",
+    "\a3\tst_unknown\data\tst_other.paa"
+]
+"#,
+    );
+    run(&["check"]).does_not_print("tst_fake").succeeds();
+
+    let project = common::read(".hemtt/project.toml");
+    write(
+        ".hemtt/project.toml",
+        format!("{project}\n[hemtt.check]\npdrive = \"require\"\n"),
+    );
+    run(&["check"])
+        .prints("L-S32")
+        .prints(r"file '\a3\ui_f\data\tst_fake.paa' was not found in the game")
+        .does_not_print("TST_REAL")
+        .does_not_print("tst_other")
+        .succeeds();
+}
+
 const NOT: &str = "hint str !(_this == 1);\n";
 
 #[sealed_test]
