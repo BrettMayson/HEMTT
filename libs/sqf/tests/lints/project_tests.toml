@@ -69,3 +69,6 @@ options.ignore = [
 options.ignore = [
     "MyModEvent",
 ]
+
+[lints.sqf.local_argument]
+enabled = true
