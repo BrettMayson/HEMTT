@@ -106,6 +106,7 @@ lint!(s61_number_out_of_range, false);
 lint!(s62_impossible_comparison, true);
 lint!(s63_argument_required_version, false);
 lint!(s64_position_mismatch, false);
+lint!(s76_delete_each, true);
 
 #[test]
 fn test_s29_function_undefined() {
@@ -151,6 +152,13 @@ fn lint(file: &str, ignore_inspector: bool) -> (String, SqfReport) {
             config,
             start..start + 7,
         );
+    }
+
+    if file.starts_with("s76") {
+        let config = workspace.join("s63_config.hpp").unwrap();
+        addon
+            .build_data()
+            .set_required_version(Version::new(2, 18, 0, None), config, 0..1);
     }
 
     let config_path_full = std::path::PathBuf::from(ROOT).join("project_tests.toml");
