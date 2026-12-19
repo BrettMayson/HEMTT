@@ -308,3 +308,92 @@ fn missing_game_files() {
         .does_not_print("tst_other")
         .succeeds();
 }
+
+const NOT: &str = "hint str !(_this == 1);\n";
+
+#[sealed_test]
+fn baseline_hides_what_is_known() {
+    let _directory = clean_workspace();
+    write("addons/main/old.sqf", format!("{NOT}{NOT}"));
+    run(&["check", "--baseline-write", "baseline.json"])
+        .prints("Wrote a baseline with 2 reports")
+        .does_not_print("L-S19")
+        .succeeds();
+    run(&["check", "-e", "--baseline-file", "baseline.json"])
+        .prints("2 of 2 reports are in the baseline")
+        .does_not_print("L-S19")
+        .succeeds();
+
+    // Moved to other lines
+    write(
+        "addons/main/old.sqf",
+        format!("hint 'new';\n\nif (true) then {{\n    {NOT}}};\n{NOT}"),
+    );
+    run(&["check", "-e", "--baseline-file", "baseline.json"])
+        .does_not_print("L-S19")
+        .succeeds();
+
+    // One more of the same
+    write("addons/main/old.sqf", format!("{NOT}{NOT}{NOT}"));
+    let result = run(&["check", "-e", "--baseline-file", "baseline.json"]);
+    assert!(matches!(result.fails(), Error::ReportFailed));
+    assert_eq!(result.output.matches("[L-S19]").count(), 1);
+
+    // In another file
+    write("addons/main/old.sqf", format!("{NOT}{NOT}"));
+    write("addons/main/new.sqf", NOT);
+    let result = run(&["check", "--baseline-file", "baseline.json"]);
+    result.prints("new.sqf:1:10").does_not_print("BCCW1");
+    assert_eq!(result.output.matches("[L-S19]").count(), 1);
+}
+
+#[sealed_test]
+fn baseline_is_stale() {
+    let _directory = clean_workspace();
+    write("addons/main/old.sqf", format!("{NOT}{NOT}"));
+    run(&["check", "--baseline-write", "baseline.json"]).succeeds();
+    write("addons/main/old.sqf", "hint 'fixed';\n");
+    run(&["check", "--baseline-file", "baseline.json"])
+        .prints("warning[BCCW1]")
+        .prints("2 reports in the baseline no longer exist:")
+        .prints("addons/main/old.sqf: L-S19 Unneeded Not (2 times)")
+        .succeeds();
+    run(&["check", "-e", "--baseline-file", "baseline.json"]).fails();
+}
+
+/// The checks stop after an error, so what comes after is not known
+#[sealed_test]
+fn baseline_with_errors() {
+    let _directory = clean_workspace();
+    write("addons/main/old.sqf", NOT);
+    run(&["check", "--baseline-write", "baseline.json"]).succeeds();
+    write("addons/main/old.sqf", "private _a = ;\n");
+    run(&["check", "--baseline-file", "baseline.json"])
+        .prints("error[SPE2]")
+        .does_not_print("BCCW1")
+        .fails();
+    let before = common::read("baseline.json");
+    run(&["check", "--baseline-write", "baseline.json"])
+        .prints("The baseline was not written")
+        .prints("error[SPE2]")
+        .fails();
+    assert_eq!(before, common::read("baseline.json"));
+}
+
+#[sealed_test]
+fn baseline_is_not_valid() {
+    let _directory = clean_workspace();
+    run(&["check", "--baseline-file", "missing.json"]).fails();
+    write("baseline.json", "{}");
+    assert!(matches!(
+        run(&["check", "--baseline-file", "baseline.json"]).fails(),
+        Error::Baseline(..)
+    ));
+    write("baseline.json", r#"{"version": 99, "entries": []}"#);
+    assert!(
+        run(&["check", "--baseline-file", "baseline.json"])
+            .fails()
+            .to_string()
+            .contains("version 99 is not supported")
+    );
+}
