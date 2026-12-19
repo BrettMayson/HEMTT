@@ -173,3 +173,22 @@ fn c24_config_in_subfolder() {
     addon_config("main/sub", "test_main_sub", "", USES_MAIN);
     run(&["check"]).does_not_print("L-C24");
 }
+
+// L-S76
+
+#[sealed_test]
+fn s76_delete_each_needs_the_version() {
+    let _directory = project();
+    write(
+        "addons/main/delete.sqf",
+        "params [\"_objects\", \"_vehicle\"];\n{ deleteVehicle _x } forEach _objects;\n{ _vehicle deleteVehicleCrew _x } forEach crew _vehicle;\n",
+    );
+    main_config("2.16", "");
+    run(&["check"])
+        .prints("`deleteVehicleCrew` can delete all")
+        .does_not_print("`deleteVehicle` can delete all");
+    main_config("2.18", "");
+    run(&["check"])
+        .prints(": deleteVehicle _objects")
+        .prints(": deleteVehicleCrew _vehicle");
+}
