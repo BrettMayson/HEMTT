@@ -11,8 +11,10 @@ pub mod check;
 pub mod display;
 pub mod files;
 mod model;
+mod model_config;
 pub mod parse;
 pub mod rapify;
+mod resolved;
 
 pub use model::*;
 
