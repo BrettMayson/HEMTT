@@ -47,7 +47,7 @@ pub struct Target {
 }
 
 impl Target {
-    fn new(kind: Kind, addon: &str, name: &str) -> Self {
+    pub fn new(kind: Kind, addon: &str, name: &str) -> Self {
         Self {
             kind,
             addon: addon.to_lowercase(),
@@ -187,6 +187,31 @@ pub fn references(
     target: &Target,
 ) -> Vec<Location> {
     let mut locations = Vec::new();
+    for file in files_with(workspace, project, target) {
+        let url = workspace.to_url(&file.path);
+        let index = LineIndex::new(&file.text);
+        locations.extend(file.ranges.iter().map(|range| Location {
+            uri: url.clone(),
+            range: index.range(range),
+        }));
+    }
+    locations
+}
+
+/// A file a name is written in, and where
+pub struct FileWith {
+    pub path: WorkspacePath,
+    pub text: String,
+    pub ranges: Vec<Range<usize>>,
+}
+
+/// Every file of the project's addons that `target` is written in.
+pub fn files_with(
+    workspace: &EditorWorkspace,
+    project: &Project,
+    target: &Target,
+) -> Vec<FileWith> {
+    let mut found = Vec::new();
     for folder in ["addons", "optionals"] {
         let mut files = Vec::new();
         source_files(&workspace.root_disk().join(folder), &mut files);
@@ -198,29 +223,24 @@ pub fn references(
             let Ok(path) = workspace.root().join(&relative) else {
                 continue;
             };
-            let url = workspace.to_url(&path);
             let Some(text) = FileCache::get()
-                .text(&url)
+                .text(&workspace.to_url(&path))
                 .or_else(|| fs_err::read_to_string(&file).ok())
             else {
                 continue;
             };
             let context = project.context(lint::addon_name(&path));
-            let found = find(&text, &context)
+            let ranges = find(&text, &context)
                 .into_iter()
                 .filter(|(t, _)| t == target)
+                .map(|(_, range)| range)
                 .collect::<Vec<_>>();
-            if found.is_empty() {
-                continue;
+            if !ranges.is_empty() {
+                found.push(FileWith { path, text, ranges });
             }
-            let index = LineIndex::new(&text);
-            locations.extend(found.into_iter().map(|(_, range)| Location {
-                uri: url.clone(),
-                range: index.range(&range),
-            }));
         }
     }
-    locations
+    found
 }
 
 /// The name under the cursor in `url`, and what's needed to look it up.
