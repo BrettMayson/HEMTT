@@ -138,6 +138,19 @@ pub fn rapify(
         configreport.push_to_addon(addon);
         return Ok(report);
     }
+    if let Some(rules) = hemtt_config::remote_exec::rules(configreport.config()) {
+        let mission = path
+            .filename()
+            .eq_ignore_ascii_case("description.ext")
+            .then(|| path.parent());
+        addon
+            .build_data()
+            .remote_exec()
+            .lock()
+            .expect("not poisoned")
+            .rules
+            .push((mission, rules));
+    }
     let mut config = configreport.config().clone();
     let out = if std::path::Path::new(&path.filename())
         .extension()

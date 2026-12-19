@@ -16,6 +16,7 @@ use hemtt_workspace::{
     addons::{Addon, DefinedFunctions, Localizations, UsedFunctions},
     lint::LintManager,
     lint_manager,
+    remote_exec::RemoteExecCall,
     reporting::{Code, Codes, Processed, TomlLintCode},
 };
 use lints::s02_event_handlers::{
@@ -70,6 +71,7 @@ pub fn analyze(
         localizations: Arc::default(),
         functions_used: Arc::default(),
         functions_defined: Arc::default(),
+        remote_exec_calls: Arc::default(),
         project_functions: ProjectFunctions::default(),
     };
     let project_functions = ProjectFunctions::from_file(
@@ -79,6 +81,8 @@ pub fn analyze(
         &lint_data.database,
     );
     let codes = statements.analyze(&lint_data, project, processed, &manager);
+    let remote_exec_calls =
+        std::mem::take(&mut *lint_data.remote_exec_calls.lock().expect("not poisoned"));
     let (localizations, functions_used, functions_defined) = lint_data.unpack();
     (
         codes,
@@ -86,6 +90,7 @@ pub fn analyze(
             localizations,
             functions_used,
             functions_defined,
+            remote_exec_calls,
             project_functions,
         }),
     )
@@ -196,6 +201,7 @@ pub struct LintData {
     pub(crate) localizations: Arc<Mutex<Localizations>>,
     pub(crate) functions_used: Arc<Mutex<UsedFunctions>>,
     pub(crate) functions_defined: Arc<Mutex<DefinedFunctions>>,
+    pub(crate) remote_exec_calls: Arc<Mutex<Vec<RemoteExecCall>>>,
     /// Headers and calls of the whole project, empty while checking a single file
     pub(crate) project_functions: ProjectFunctions,
 }
@@ -222,6 +228,7 @@ pub struct SqfReport {
     localizations: Localizations,
     functions_used: UsedFunctions,
     functions_defined: DefinedFunctions,
+    remote_exec_calls: Vec<RemoteExecCall>,
     project_functions: ProjectFunctions,
 }
 
@@ -248,6 +255,11 @@ impl SqfReport {
             && let Ok(mut lock) = build_data.functions_defined().lock()
         {
             lock.extend(self.functions_defined);
+        }
+        if !self.remote_exec_calls.is_empty()
+            && let Ok(mut lock) = build_data.remote_exec().lock()
+        {
+            lock.calls.extend(self.remote_exec_calls);
         }
     }
 
@@ -430,6 +442,7 @@ pub fn lint_all(
         localizations: Arc::new(Mutex::new(vec![])),
         functions_used: Arc::new(Mutex::new(vec![])),
         functions_defined: Arc::new(Mutex::new(HashSet::new())),
+        remote_exec_calls: Arc::default(),
         project_functions,
     };
 

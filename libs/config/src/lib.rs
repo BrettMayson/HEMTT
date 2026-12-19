@@ -13,6 +13,7 @@ pub mod files;
 mod model;
 pub mod parse;
 pub mod rapify;
+pub mod remote_exec;
 
 pub use model::*;
 
