@@ -1,10 +1,12 @@
 { deleteVehicle _x } forEach _objects;
-{ deleteVehicle _x } forEach (units _group + [_vehicle]);
+_objects apply { deleteVehicle _x };
+(units _group + [_vehicle]) apply { deleteVehicle _x };
 { _vehicle deleteVehicleCrew _x } forEach crew _vehicle;
+crew _vehicle apply { _vehicle deleteVehicleCrew _x };
 
 // fine
-{ deleteVehicle _x; _count = _count + 1 } forEach _objects;
-{ deleteVehicle (_x select 0) } forEach _objects;
-{ _vehicle deleteVehicleCrew _x } forEach crew _other;
-{ _vehicle deleteVehicleCrew _x } forEach _dead;
+_objects apply { deleteVehicle _x; _count = _count + 1 };
+_objects apply { deleteVehicle (_x select 0) };
+crew _other apply { _vehicle deleteVehicleCrew _x };
+_dead apply { _vehicle deleteVehicleCrew _x };
 deleteVehicle _objects;

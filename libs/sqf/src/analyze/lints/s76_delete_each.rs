@@ -26,7 +26,7 @@ impl Lint<LintData> for LintS76DeleteEach {
 **Incorrect**
 ```sqf
 { deleteVehicle _x } forEach _objects;
-{ _vehicle deleteVehicleCrew _x } forEach crew _vehicle;
+crew _vehicle apply { _vehicle deleteVehicleCrew _x };
 ```
 **Correct**
 ```sqf
@@ -64,32 +64,9 @@ impl LintRunner<LintData> for Runner {
         let Some(processed) = processed else {
             return Vec::new();
         };
-        // { } forEach array
-        let Expression::BinaryCommand(BinaryCommand::Named(name), code, array, _) = target else {
+        let Some((command, argument)) = single_command(target, data) else {
             return Vec::new();
         };
-        if !name.eq_ignore_ascii_case("forEach") {
-            return Vec::new();
-        }
-        let Expression::Code(code) = &**code else {
-            return Vec::new();
-        };
-        let [Statement::Expression(delete, _)] = code.content() else {
-            return Vec::new();
-        };
-        let Some((command, since, argument)) = replacement(delete, array) else {
-            return Vec::new();
-        };
-        let Some((required, _, _)) = data
-            .addon
-            .as_ref()
-            .and_then(|addon| addon.build_data().required_version())
-        else {
-            return Vec::new();
-        };
-        if (required.major(), required.minor()) < since {
-            return Vec::new();
-        }
         vec![Arc::new(CodeS76DeleteEach::new(
             target.full_span(),
             command,
@@ -98,6 +75,34 @@ impl LintRunner<LintData> for Runner {
             config.severity(),
         ))]
     }
+}
+
+/// The command that does the same as a whole loop, and its argument.
+///
+/// `None` if the addon can be used with a version of the game that doesn't have it.
+pub(super) fn single_command<'a>(
+    expression: &'a Expression,
+    data: &LintData,
+) -> Option<(&'static str, &'a Expression)> {
+    let Expression::BinaryCommand(BinaryCommand::Named(name), left, right, _) = expression else {
+        return None;
+    };
+    let (code, array) = if name.eq_ignore_ascii_case("forEach") {
+        (left, right)
+    } else if name.eq_ignore_ascii_case("apply") {
+        (right, left)
+    } else {
+        return None;
+    };
+    let Expression::Code(code) = &**code else {
+        return None;
+    };
+    let [Statement::Expression(delete, _)] = code.content() else {
+        return None;
+    };
+    let (command, since, argument) = replacement(delete, array)?;
+    let (required, _, _) = data.addon.as_ref()?.build_data().required_version()?;
+    ((required.major(), required.minor()) >= since).then_some((command, argument))
 }
 
 /// The command that deletes all of it, the version it can do that since, and its argument
