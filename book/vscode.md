@@ -16,7 +16,7 @@ The extension downloads the HEMTT language server by itself, for Windows (x64), 
 
 ### Checking
 
-- Errors and [lints](lints/index.md) for SQF and configs, shown as you type
+- Errors and [lints](lints/index.md) for SQF and configs, shown as you type. Code that never runs, and variables that are never used, are faded
 - Quick fixes for lints that have a suggestion
 - Files changed outside of the editor, such as by `git checkout`, are checked again
 
