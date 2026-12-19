@@ -1,7 +1,7 @@
 use std::{ops::Range, sync::Arc};
 
 use hemtt_common::config::{LintConfig, ProjectConfig};
-use hemtt_workspace::{lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Applicability, Code, Codes, Diagnostic, Processed, Severity}, WorkspacePath};
+use hemtt_workspace::{lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Processed, Severity}, WorkspacePath};
 
 use crate::{analyze::LintData, Expression};
 
@@ -141,10 +141,6 @@ impl Code for CodeS04CommandCase {
 
     fn label_message(&self) -> String {
         "non-standard command case".to_string()
-    }
-
-    fn applicability(&self) -> Applicability {
-        Applicability::Always
     }
 
     fn suggestion(&self) -> Option<String> {

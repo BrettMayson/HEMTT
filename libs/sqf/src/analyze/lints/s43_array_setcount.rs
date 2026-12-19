@@ -3,7 +3,7 @@ use std::{ops::Range, sync::Arc};
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
-    reporting::{Applicability, Code, Codes, Diagnostic, Processed, Severity},
+    reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
 use crate::{
@@ -143,10 +143,6 @@ impl Code for CodeS43ArraySetcount {
 
     fn label_message(&self) -> String {
         "array append can use pushBack".to_string()
-    }
-
-    fn applicability(&self) -> Applicability {
-        Applicability::Always
     }
 
     fn suggestion(&self) -> Option<String> {

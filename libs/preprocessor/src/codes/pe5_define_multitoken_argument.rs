@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use hemtt_workspace::reporting::{Applicability, Code, Diagnostic, Label, Token};
+use hemtt_workspace::reporting::{Code, Diagnostic, Label, Token};
 
 use crate::Error;
 
@@ -41,8 +41,8 @@ impl Code for DefineMissingComma {
         Some("define arguments must be separated by a comma".to_string())
     }
 
-    fn applicability(&self) -> Applicability {
-        Applicability::Example
+    fn can_replace(&self) -> bool {
+        false
     }
 
     fn suggestion(&self) -> Option<String> {

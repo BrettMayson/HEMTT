@@ -2,7 +2,7 @@ use std::{ops::Range, sync::Arc};
 
 use float_ord::FloatOrd;
 use hemtt_common::config::LintConfig;
-use hemtt_workspace::{lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Applicability, Code, Diagnostic, Processed, Severity}};
+use hemtt_workspace::{lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Diagnostic, Processed, Severity}};
 
 use crate::{analyze::LintData, Expression, NularCommand, UnaryCommand};
 
@@ -152,10 +152,6 @@ impl Code for CodeS03StaticTypename {
 
     fn label_message(&self) -> String {
         "`typeName` on a constant".to_string()
-    }
-
-    fn applicability(&self) -> Applicability {
-        Applicability::Always
     }
 
     fn suggestion(&self) -> Option<String> {

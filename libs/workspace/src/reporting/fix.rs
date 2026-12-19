@@ -5,18 +5,6 @@ use std::ops::Range;
 use super::{Diagnostic, WorkspaceFiles};
 use crate::WorkspacePath;
 
-/// How a suggestion can be used
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub enum Applicability {
-    /// It does the same as the code it replaces, and can be applied without looking at it
-    Always,
-    /// It can replace the code, but might not be what is meant, or not do exactly the same
-    #[default]
-    Maybe,
-    /// It shows what to write, and can't replace the code
-    Example,
-}
-
 /// Code to replace, and what to replace it with
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fix {
@@ -25,14 +13,13 @@ pub struct Fix {
     pub range: Range<usize>,
     pub original: String,
     pub replacement: String,
-    pub applicability: Applicability,
 }
 
 impl Fix {
     #[must_use]
     /// The fix for a diagnostic, if its suggestion can replace the code it is for
     pub fn of(diagnostic: &Diagnostic, files: &WorkspaceFiles) -> Option<Self> {
-        if diagnostic.applicability == Applicability::Example {
+        if !diagnostic.can_replace {
             return None;
         }
         let [replacement] = diagnostic.suggestions.as_slice() else {
@@ -55,7 +42,6 @@ impl Fix {
             range,
             original,
             replacement: replacement.clone(),
-            applicability: diagnostic.applicability,
         })
     }
 }

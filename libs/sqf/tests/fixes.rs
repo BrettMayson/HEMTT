@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
-//! Editors and `hemtt check --fix` replace code with the suggestions of lints
+//! Editors can replace code with the suggestions of lints
 
 use std::{collections::BTreeSet, io::Write, sync::Arc};
 
