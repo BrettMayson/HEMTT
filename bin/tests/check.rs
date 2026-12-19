@@ -360,3 +360,84 @@ fn baseline_is_not_valid() {
             .contains("version 99 is not supported")
     );
 }
+
+// `--format`
+
+/// The report is on one line, after the logs
+fn report(result: &common::Run) -> serde_json::Value {
+    let line = result
+        .output
+        .lines()
+        .find(|line| line.starts_with('{'))
+        .expect("a report");
+    serde_json::from_str(line).expect("valid JSON")
+}
+
+#[sealed_test]
+fn format_json() {
+    let _directory = clean_workspace();
+    write(
+        "addons/main/case.sqf",
+        "systemChat \"ü\"; {} foreach [1];\n",
+    );
+    let result = run(&["check", "--format", "json"]);
+    let json = report(result.succeeds());
+    assert_eq!(json["version"], 1);
+    assert_eq!(json["success"], true);
+    assert_eq!(json["errors"], 0);
+    let entry = json["reports"]
+        .as_array()
+        .expect("an array")
+        .iter()
+        .find(|entry| entry["code"] == "L-S04")
+        .expect("L-S04 is reported");
+    assert_eq!(entry["severity"], "help");
+    assert_eq!(entry["file"], "addons/main/case.sqf");
+    assert_eq!(entry["line"], 1);
+    // in characters
+    assert_eq!(entry["column"], 20);
+    assert_eq!(entry["end_column"], 27);
+    assert_eq!(entry["suggestions"][0], "forEach");
+    // the report for people isn't there as well
+    result.does_not_print("help[L-S04]");
+}
+
+#[sealed_test]
+fn format_json_failure() {
+    let _directory = clean_workspace();
+    write("addons/main/broken.sqf", "private _x = ;\n");
+    let result = run(&["check", "--format", "json"]);
+    result.fails();
+    let json = report(&result);
+    assert_eq!(json["success"], false);
+    assert_ne!(json["errors"], 0);
+}
+
+#[sealed_test]
+fn format_sarif() {
+    let _directory = clean_workspace();
+    write("addons/main/my case.sqf", "{} foreach [1];\n");
+    let sarif = report(run(&["check", "--format", "sarif"]).succeeds());
+    assert_eq!(sarif["version"], "2.1.0");
+    let run = &sarif["runs"][0];
+    let result = run["results"]
+        .as_array()
+        .expect("an array")
+        .iter()
+        .find(|result| result["ruleId"] == "L-S04")
+        .expect("L-S04 is reported");
+    assert_eq!(result["level"], "note");
+    let location = &result["locations"][0]["physicalLocation"];
+    assert_eq!(
+        location["artifactLocation"]["uri"],
+        "addons/main/my%20case.sqf"
+    );
+    assert_eq!(location["region"]["startColumn"], 4);
+    let rule = run["tool"]["driver"]["rules"]
+        .as_array()
+        .expect("an array")
+        .iter()
+        .find(|rule| rule["id"] == "L-S04")
+        .expect("the lint is described");
+    assert_eq!(rule["name"], "command_case");
+}
