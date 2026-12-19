@@ -12,6 +12,7 @@ pub mod display;
 pub mod files;
 mod model;
 mod model_config;
+mod models;
 pub mod parse;
 pub mod rapify;
 mod resolved;
