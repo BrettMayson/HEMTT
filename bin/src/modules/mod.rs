@@ -3,6 +3,7 @@ use crate::{context::Context, error::Error, report::Report};
 mod binarize;
 mod file_patching;
 mod files;
+mod fsm;
 mod new;
 mod pboprefix;
 mod rapifier;

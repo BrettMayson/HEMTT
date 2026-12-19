@@ -12,7 +12,7 @@ use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 
 use crate::{context::Context, error::Error, progress::progress_bar, report::Report};
 
-use super::Module;
+use super::{Module, fsm};
 
 #[derive(Default)]
 pub struct SQFCompiler {
@@ -54,11 +54,16 @@ impl Module for SQFCompiler {
     fn pre_build(&self, ctx: &Context) -> Result<Report, Error> {
         let mut report = Report::new();
         let mut entries = Vec::new();
+        let mut fsms = Vec::new();
         for addon in ctx.addons() {
             let addon = Arc::new(addon.clone());
             let patterns = SqfcPatterns::new(&addon)?;
             for entry in ctx.workspace_path().join(addon.folder())?.walk_dir()? {
                 if entry.is_file()? {
+                    if fsm::is_fsm(&entry) {
+                        fsms.push((addon.clone(), entry));
+                        continue;
+                    }
                     if !hemtt_sqf::is_compilation_unit(&entry) {
                         continue;
                     }
@@ -184,6 +189,17 @@ impl Module for SQFCompiler {
         }
         progress.finish_and_clear();
         info!("Compiled {} sqf files", entries.len());
+
+        let reports = fsms
+            .par_iter()
+            .map(|(addon, entry)| fsm::check(ctx, addon, entry, &database, &manager))
+            .collect::<Result<Vec<_>, Error>>()?;
+        for new_report in reports {
+            report.merge(new_report);
+        }
+        if !fsms.is_empty() {
+            info!("Checked {} fsm files", fsms.len());
+        }
 
         report.extend(lint_all(
             Some(ctx.config()),
