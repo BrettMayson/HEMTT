@@ -136,11 +136,11 @@ impl Baseline {
 
     /// Remove everything from the report that is in the baseline, and report
     /// what is in the baseline but isn't reported anymore
-    pub fn apply(self, report: &mut Report) {
+    pub fn apply(&self, report: &mut Report) {
         let mut remaining: BTreeMap<Key, usize> = self
             .entries
-            .into_iter()
-            .map(|entry| (entry.key, entry.count))
+            .iter()
+            .map(|entry| (entry.key.clone(), entry.count))
             .collect();
         let files = report.files();
         let mut hidden = 0;

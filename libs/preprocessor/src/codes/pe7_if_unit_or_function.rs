@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use hemtt_workspace::reporting::{Code, Diagnostic, Label, Token};
+use hemtt_workspace::reporting::{Applicability, Code, Diagnostic, Label, Token};
 
 use crate::{defines::Defines, Error};
 
@@ -48,6 +48,10 @@ impl Code for IfUnitOrFunction {
                     .join("`, `")
             ))
         }
+    }
+
+    fn applicability(&self) -> Applicability {
+        Applicability::Example
     }
 
     fn suggestion(&self) -> Option<String> {

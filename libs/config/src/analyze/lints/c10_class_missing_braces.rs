@@ -3,7 +3,7 @@ use std::{ops::Range, sync::Arc};
 use hemtt_common::config::{LintConfig, ProjectConfig};
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
-    reporting::{Code, Diagnostic, Processed},
+    reporting::{Applicability, Code, Diagnostic, Processed},
 };
 
 use crate::{analyze::LintData, Class, Property};
@@ -106,6 +106,10 @@ impl Code for Code10ClassMissingBraces {
 
     fn label_message(&self) -> String {
         "missing braces".to_string()
+    }
+
+    fn applicability(&self) -> Applicability {
+        Applicability::Always
     }
 
     fn suggestion(&self) -> Option<String> {

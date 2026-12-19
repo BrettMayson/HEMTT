@@ -3,7 +3,7 @@ use std::{ops::Range, sync::Arc};
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
-    reporting::{Code, Codes, Diagnostic, Processed, Severity},
+    reporting::{Applicability, Code, Codes, Diagnostic, Processed, Severity},
 };
 
 use crate::{analyze::LintData, BinaryCommand, Expression, UnaryCommand};
@@ -136,6 +136,10 @@ impl Code for CodeS27SelectCount {
 
     fn label_message(&self) -> String {
         String::new()
+    }
+
+    fn applicability(&self) -> Applicability {
+        Applicability::Always
     }
 
     fn suggestion(&self) -> Option<String> {

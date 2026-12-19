@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use hemtt_common::config::{LintConfig, ProjectConfig};
 use hemtt_workspace::{
-    lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Processed, Severity},
+    lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Applicability, Code, Codes, Diagnostic, Processed, Severity},
 };
 
 use crate::{analyze::LintData, Class, Config, Property};
@@ -153,6 +153,10 @@ impl Code for CodeC19StandardCase {
 
     fn label_message(&self) -> String {
         format!("should be `{}`", self.correct_case)
+    }
+
+    fn applicability(&self) -> Applicability {
+        Applicability::Always
     }
 
     fn suggestion(&self) -> Option<String> {

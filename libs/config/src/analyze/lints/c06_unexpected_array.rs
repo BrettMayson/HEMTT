@@ -3,7 +3,7 @@ use std::sync::Arc;
 use hemtt_common::config::{LintConfig, ProjectConfig};
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
-    reporting::{Code, Diagnostic, Label, Processed},
+    reporting::{Applicability, Code, Diagnostic, Label, Processed},
 };
 
 use crate::{analyze::LintData, Property, Value};
@@ -109,6 +109,10 @@ impl Code for Code06UnexpectedArray {
 
     fn help(&self) -> Option<String> {
         Some("add [] to the property".to_string())
+    }
+
+    fn applicability(&self) -> Applicability {
+        Applicability::Always
     }
 
     fn suggestion(&self) -> Option<String> {

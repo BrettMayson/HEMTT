@@ -3,7 +3,7 @@ use std::{collections::HashMap, sync::Arc};
 use hemtt_common::config::{LintConfig, ProjectConfig};
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
-    reporting::{Code, Codes, Diagnostic, Label, Processed, Severity},
+    reporting::{Applicability, Code, Codes, Diagnostic, Label, Processed, Severity},
 };
 
 use crate::{analyze::LintData, Class, Property};
@@ -146,6 +146,10 @@ impl Code for Code05ExternalParentCase {
 
     fn help(&self) -> Option<String> {
         Some("change the parent case to match the parent definition".to_string())
+    }
+
+    fn applicability(&self) -> Applicability {
+        Applicability::Always
     }
 
     fn suggestion(&self) -> Option<String> {

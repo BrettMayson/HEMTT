@@ -2,7 +2,7 @@ use std::{ops::Range, sync::Arc};
 
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
-    lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Label, Processed, Severity, get_span_info},
+    lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Applicability, Code, Codes, Diagnostic, Label, Processed, Severity, get_span_info},
 };
 
 use crate::{
@@ -142,6 +142,10 @@ impl Code for CodeS38DirectPrivate {
 
     fn label_message(&self) -> String {
         "declaration followed by assignment".to_string()
+    }
+
+    fn applicability(&self) -> Applicability {
+        Applicability::Example
     }
 
     fn suggestion(&self) -> Option<String> {

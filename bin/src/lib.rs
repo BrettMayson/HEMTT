@@ -10,6 +10,7 @@ pub mod context;
 pub mod controller;
 pub mod error;
 pub mod executor;
+pub mod fix;
 pub mod link;
 pub mod logging;
 pub mod modules;

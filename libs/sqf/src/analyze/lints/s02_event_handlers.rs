@@ -3,7 +3,7 @@ use std::{ops::Range, sync::Arc};
 use arma3_wiki::model::{EventHandlerNamespace, ParsedEventHandler, Version};
 use hemtt_common::{config::{LintConfig, ProjectConfig}, similar_values};
 use hemtt_workspace::{
-    addons::Addon, lint::{AnyLintRunner, Lint, LintGroupRunner}, reporting::{Code, Codes, Diagnostic, Label, Processed, Severity}, WorkspacePath
+    addons::Addon, lint::{AnyLintRunner, Lint, LintGroupRunner}, reporting::{Applicability, Code, Codes, Diagnostic, Label, Processed, Severity}, WorkspacePath
 };
 
 use crate::{analyze::{extract_constant, inspector::event_handlers::{find_events, has_known_parameters}, LintData}, parser::database::Database, BinaryCommand, Expression, Statement, Statements, UnaryCommand};
@@ -643,6 +643,10 @@ impl Code for CodeS02IncorrectCommand {
 
     fn label_message(&self) -> String {
         format!("not supported by command `{}`", self.command)
+    }
+
+    fn applicability(&self) -> Applicability {
+        Applicability::Example
     }
 
     fn suggestion(&self) -> Option<String> {

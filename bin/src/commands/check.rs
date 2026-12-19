@@ -19,6 +19,21 @@ use crate::{
 ///
 /// This is ideal for CI/CD pipelines and quick validation during development.
 ///
+/// ## Fixes
+///
+/// Many reports have a suggestion, shown after `try:`. They can be applied to your files:
+///
+/// ```bash
+/// hemtt check --fix
+/// ```
+///
+/// `--fix` only applies suggestions that do the same as the code they replace, like the case of a command.
+/// `--fix-all` applies all that can replace the code. Look at the changes before you keep them, as they might
+/// not be what you meant, or do something else in rare cases.
+///
+/// Code with comments in it is not changed. When there are more errors after applying suggestions, the last changes are undone.
+/// What is left is reported as usual. Use it together with `-L` or `--pedantic` to fix more.
+///
 /// ## Baseline
 ///
 /// A project can have warnings that are not going to be fixed soon. With a baseline, only new ones are shown.
@@ -49,6 +64,13 @@ pub struct Command {
     /// The file is made with `--baseline-write`.
     baseline_file: Option<PathBuf>,
 
+    #[arg(long, action = clap::ArgAction::SetTrue, conflicts_with = "baseline_write")]
+    /// Apply suggestions that do the same as the code they replace
+    fix: bool,
+    #[arg(long, action = clap::ArgAction::SetTrue, conflicts_with_all = ["fix", "baseline_write"])]
+    /// Apply all suggestions, also if they might do something else
+    fix_all: bool,
+
     #[clap(flatten)]
     global: crate::GlobalArgs,
 }
@@ -74,6 +96,9 @@ pub struct CheckArgs {
     lints: Vec<String>,
 }
 
+/// Applying a suggestion can make another one possible
+const MAX_PASSES: usize = 10;
+
 /// Execute the check command
 ///
 /// # Errors
@@ -86,6 +111,57 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
         .map(Baseline::read)
         .transpose()?;
 
+    let mut report = check(cmd)?;
+    if let Some(baseline) = &baseline {
+        baseline.apply(&mut report);
+    }
+    if cmd.fix || cmd.fix_all {
+        let mut count = 0;
+        for _ in 0..MAX_PASSES {
+            let applied = crate::fix::apply(&report, cmd.fix_all)?;
+            if applied.count() == 0 {
+                break;
+            }
+            let mut fixed = match check(cmd) {
+                Ok(fixed) => fixed,
+                Err(e) => {
+                    applied.undo()?;
+                    return Err(e);
+                }
+            };
+            if fixed.errors().len() > report.errors().len() {
+                error!("There are more errors after applying suggestions, they were undone");
+                applied.undo()?;
+                break;
+            }
+            if let Some(baseline) = &baseline {
+                baseline.apply(&mut fixed);
+            }
+            count += applied.count();
+            report = fixed;
+        }
+        info!("Applied {count} suggestions");
+    }
+    if let Some(path) = &cmd.baseline_write {
+        if report.failed() {
+            // The checks stop after an error, so it would not be complete
+            error!("The baseline was not written, fix the errors first");
+        } else {
+            let baseline = Baseline::from_report(&report);
+            baseline.write(path)?;
+            info!(
+                "Wrote a baseline with {} reports to {}",
+                baseline.len(),
+                path.display()
+            );
+            return Ok(Report::new());
+        }
+    }
+    Ok(report.with_error_on_all(cmd.check.error_on_all))
+}
+
+/// Run the checks, without anything that is done with the report
+fn check(cmd: &Command) -> Result<Report, Error> {
     let mut ctx = Context::new(
         Some("check"),
         crate::context::PreservePrevious::Remove,
@@ -129,24 +205,5 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
     executor.check();
     executor.build(false);
 
-    let mut report = executor.run()?;
-    if let Some(baseline) = baseline {
-        baseline.apply(&mut report);
-    }
-    if let Some(path) = &cmd.baseline_write {
-        if report.failed() {
-            // The checks stop after an error, so it would not be complete
-            error!("The baseline was not written, fix the errors first");
-        } else {
-            let baseline = Baseline::from_report(&report);
-            baseline.write(path)?;
-            info!(
-                "Wrote a baseline with {} reports to {}",
-                baseline.len(),
-                path.display()
-            );
-            return Ok(Report::new());
-        }
-    }
-    Ok(report.with_error_on_all(cmd.check.error_on_all))
+    executor.run()
 }

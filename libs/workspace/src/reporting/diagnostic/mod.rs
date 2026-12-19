@@ -11,7 +11,7 @@ use crate::WorkspacePath;
 use self::annotation::Annotation;
 pub use self::label::Label;
 
-use super::{Code, WorkspaceFiles};
+use super::{Applicability, Code, Mapping, WorkspaceFiles};
 
 mod annotation;
 mod label;
@@ -26,6 +26,8 @@ pub struct Diagnostic {
     pub notes: Vec<String>,
     pub help: Vec<String>,
     pub suggestions: Vec<String>,
+    /// If the suggestion can replace the code that is labelled
+    pub applicability: Applicability,
 }
 
 impl Diagnostic {
@@ -40,11 +42,13 @@ impl Diagnostic {
             notes: Vec::new(),
             help: Vec::new(),
             suggestions: Vec::new(),
+            applicability: Applicability::default(),
         }
     }
 
     pub fn from_code(code: &impl Code) -> Self {
         let mut diag = Self::new(code.ident(), code.message()).set_severity(code.severity());
+        diag.applicability = code.applicability();
         diag.link = code.link().map(std::string::ToString::to_string);
         if let Some(note) = code.note() {
             diag.notes.push(note);
@@ -79,6 +83,15 @@ impl Diagnostic {
             )
             .with_message(code.label_message()),
         );
+        // the label is what uses the macro, and the suggestion is for what is in it
+        diag.applicability = if processed
+            .mapping(span.start)
+            .is_some_and(Mapping::was_macro)
+        {
+            Applicability::Example
+        } else {
+            code.applicability()
+        };
         diag.link = code.link().map(std::string::ToString::to_string);
         if let Some(note) = code.note() {
             diag.notes.push(note);
@@ -114,6 +127,15 @@ impl Diagnostic {
             )
             .with_message(code.label_message()),
         );
+        diag.applicability = if is_cut_by_macro(
+            map_start,
+            map_end,
+            processed.mapping(span.end.saturating_sub(1)),
+        ) {
+            Applicability::Example
+        } else {
+            code.applicability()
+        };
         diag.link = code.link().map(std::string::ToString::to_string);
         if let Some(note) = code.note() {
             diag.notes.push(note);
@@ -376,6 +398,17 @@ impl Diagnostic {
         }
         diags
     }
+}
+
+/// If all of the code comes from one macro, or the label stops before the macro that the code ends in
+fn is_cut_by_macro(start: &Mapping, end: &Mapping, last: Option<&Mapping>) -> bool {
+    last.is_some_and(|last| {
+        last.was_macro()
+            && (end.original_start() <= last.original_start()
+                || (start.was_macro()
+                    && start.source() == last.source()
+                    && start.original_start() == last.original_start()))
+    })
 }
 
 #[cfg(feature = "lsp")]
