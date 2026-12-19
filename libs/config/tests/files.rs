@@ -61,3 +61,22 @@ fn honours_exclude() {
     let files = names(checkable(&workspace(), &addon()).unwrap());
     assert!(!files.iter().any(|i| i == "skipped.rvmat"), "{files:?}");
 }
+
+/// Used by binarize, so it is checked but never rapified
+#[test]
+fn model_configs_are_checked() {
+    let workspace = hemtt_workspace::Workspace::builder()
+        .physical(&std::path::PathBuf::from("tests/models"), LayerType::Source)
+        .finish(None, false, &hemtt_common::config::PDriveOption::Disallow)
+        .unwrap();
+    let path = workspace.join("addons/main/data/model.cfg").unwrap();
+    assert!(!can_rapify(&path).unwrap());
+    let addon = Addon::new(
+        &std::path::PathBuf::from("tests/models"),
+        "main".to_string(),
+        hemtt_workspace::addons::Location::Addons,
+    )
+    .unwrap();
+    let files = names(checkable(&workspace, &addon).unwrap());
+    assert_eq!(files, ["model.cfg"]);
+}
