@@ -105,6 +105,91 @@ fn c16_files_outside_the_project_are_ignored() {
     run(&["check"]).does_not_print("L-C16");
 }
 
+// FSM
+
+fn fsm(to: &str, init: &str) -> String {
+    format!(
+        r#"class FSM
+{{
+  fsmName = "test";
+  class States
+  {{
+    class Init
+    {{
+      name = "Init";
+      init = /*%FSM<STATEINIT""">*/"{init}"/*%FSM</STATEINIT""">*/;
+      class Links
+      {{
+        class done
+        {{
+          priority = 1.000000;
+          to="{to}";
+          condition=/*%FSM<CONDITION""">*/"_started"/*%FSM</CONDITION""">*/;
+          action="";
+        }};
+      }};
+    }};
+    class End
+    {{
+      name = "End";
+      init = "";
+    }};
+  }};
+  initState="Init";
+  finalStates[] = {{ "End" }};
+}};
+"#
+    )
+}
+
+#[sealed_test]
+fn fsm_without_issues() {
+    let _directory = project();
+    main_config("2.10", "");
+    write(
+        "addons/main/test.fsm",
+        fsm(
+            "end",
+            r#"// start" \n "_started = [""a""""b""] call compile ""true"";"#,
+        ),
+    );
+    run(&["check"])
+        .prints("Checked 1 fsm files")
+        .does_not_print("test.fsm:")
+        .succeeds();
+}
+
+#[sealed_test]
+fn fsm_unknown_state() {
+    let _directory = project();
+    main_config("2.10", "");
+    write("addons/main/test.fsm", fsm("Edn", ""));
+    run(&["check"])
+        .prints("BFE1")
+        .prints("state `Edn` does not exist in the FSM")
+        .prints("test.fsm:15:15")
+        .succeeds();
+}
+
+#[sealed_test]
+fn fsm_sqf_lints() {
+    let _directory = project();
+    main_config("2.10", "");
+    write(
+        "addons/main/test.fsm",
+        fsm("End", r#"_a = ""x"";" \n "_b = !(_a == ""y"");"#),
+    );
+    run(&["check"]).prints("L-S19").prints("test.fsm:9:59");
+}
+
+#[sealed_test]
+fn fsm_sqf_syntax_error() {
+    let _directory = project();
+    main_config("2.10", "");
+    write("addons/main/test.fsm", fsm("End", "_a = [1, 2;"));
+    run(&["check"]).prints("SPE").prints("test.fsm:9:").fails();
+}
+
 // L-C24
 
 /// Writes the config of an addon, with the addons it requires

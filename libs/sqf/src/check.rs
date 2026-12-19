@@ -16,7 +16,7 @@ use hemtt_workspace::{
 
 use crate::{
     Statements,
-    analyze::{LintData, SqfReport, analyze, analyze_toml},
+    analyze::{LintData, SqfReport, analyze, analyze_toml, inspector::Issue},
     parser::{ParserError, database::Database},
 };
 
@@ -92,6 +92,56 @@ pub fn check(
             }
         }
         Err(ParserError::LexingError(errors)) => {
+            codes.extend(errors);
+            Checked {
+                codes,
+                statements: None,
+                report: None,
+            }
+        }
+    }
+}
+
+#[must_use]
+/// Check SQF that shares its variables with other code, such as a state of an FSM.
+///
+/// The other code is not known, so nothing is reported about which variables
+/// are defined or used.
+pub fn check_fragment(
+    processed: &Processed,
+    project: Option<&ProjectConfig>,
+    addon: &Arc<Addon>,
+    database: Arc<Database>,
+    manager: Option<Arc<LintManager<LintData>>>,
+) -> Checked {
+    let mut codes: Codes = processed.warnings().to_vec();
+    match crate::parser::run(&database, processed) {
+        Ok(mut statements) => {
+            statements.issues.retain(|issue| {
+                !matches!(
+                    issue,
+                    Issue::Undefined(..)
+                        | Issue::Unused(..)
+                        | Issue::Shadowed(..)
+                        | Issue::NotPrivate(..)
+                )
+            });
+            let (lints, report) = analyze(
+                &statements,
+                project,
+                processed,
+                addon.clone(),
+                database,
+                manager,
+            );
+            codes.extend(lints);
+            Checked {
+                codes,
+                statements: Some(statements),
+                report,
+            }
+        }
+        Err(ParserError::ParsingError(errors) | ParserError::LexingError(errors)) => {
             codes.extend(errors);
             Checked {
                 codes,
