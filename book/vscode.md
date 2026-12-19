@@ -34,6 +34,7 @@ The extension downloads the HEMTT language server by itself, for Windows (x64), 
 - Go to definition for functions, macros, and private variables
 - Find all references to functions and global variables in the project, in any form: `FUNC`, `EFUNC`, `GVAR`, `QGVAR`, or the full name
 - Call hierarchy: what calls a function, and what it calls
+- How often each function is used, above its file and its `PREP`
 - Rename private variables
 - Search for functions, and an outline of config classes, functions, and macros
 - Links for includes and paths

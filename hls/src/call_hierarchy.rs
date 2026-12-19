@@ -105,7 +105,7 @@ fn callees(
 }
 
 /// The function that is in a file
-fn target_of(path: &WorkspacePath) -> Option<Target> {
+pub fn target_of(path: &WorkspacePath) -> Option<Target> {
     let file_name = path.filename().to_lowercase();
     let name = file_name.strip_prefix("fnc_")?.strip_suffix(".sqf")?;
     let is_function = path.parent().filename().eq_ignore_ascii_case("functions");
@@ -136,7 +136,7 @@ fn item(workspace: &EditorWorkspace, path: &WorkspacePath) -> CallHierarchyItem 
     }
 }
 
-fn comments(path: &WorkspacePath, text: &str) -> Vec<Range<usize>> {
+pub fn comments(path: &WorkspacePath, text: &str) -> Vec<Range<usize>> {
     let language = Language::from_path(path.as_str()).unwrap_or(Language::Sqf);
     lexer::lex(text, language)
         .into_iter()
@@ -151,7 +151,7 @@ fn comments(path: &WorkspacePath, text: &str) -> Vec<Range<usize>> {
 }
 
 /// Not the example in a header, and not where the function is made
-fn is_use(text: &str, comments: &[Range<usize>], range: &Range<usize>) -> bool {
+pub fn is_use(text: &str, comments: &[Range<usize>], range: &Range<usize>) -> bool {
     !text[range.clone()].starts_with("PREP")
         && !text[range.clone()].starts_with("DFUNC")
         && !comments
