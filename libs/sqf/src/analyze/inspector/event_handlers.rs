@@ -90,7 +90,16 @@ impl Inspector<'_> {
         };
         let mut vars = vars.to_vec();
         vars.push(("_this", this));
-        self.external_new_scope(code, &vars);
+        let code = code
+            .iter()
+            .map(|(value, span)| {
+                let parsed = self
+                    .code_of_string(value)
+                    .map(|code| GameValue::Code(Some(code)));
+                (parsed.unwrap_or_else(|| value.clone()), span.clone())
+            })
+            .collect();
+        self.external_new_scope(&code, &vars);
     }
 
     /// The array in `_this`, with the type of every parameter

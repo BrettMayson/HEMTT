@@ -16,7 +16,7 @@ use hemtt_workspace::{
     addons::{Addon, DefinedFunctions, Localizations, UsedFunctions},
     lint::LintManager,
     lint_manager,
-    reporting::{Code, Codes, Processed, TomlLintCode},
+    reporting::{Code, Codes, Diagnostic, Processed, Severity, TomlLintCode},
 };
 use lints::s02_event_handlers::{
     EventHandlerRunner, LintS02EventIncorrectCommand, LintS02EventInsufficientVersion,
@@ -27,7 +27,7 @@ use inspector::project_functions::ProjectFunctions;
 
 use crate::{
     BinaryCommand, Expression, NularCommand, Statement, Statements, UnaryCommand,
-    parser::database::Database,
+    parser::{code_strings::CodeString, database::Database},
 };
 
 lint_manager!(
@@ -298,7 +298,56 @@ impl Analyze for Statements {
         for statement in self.content() {
             codes.extend(statement.analyze(data, project, processed, manager));
         }
+        for code in self.code_strings().iter().filter_map(CodeString::code) {
+            codes.extend(
+                code.analyze(data, project, processed, manager)
+                    .into_iter()
+                    .map(|code| Arc::new(CodeInString(code)) as Arc<dyn Code>),
+            );
+        }
         codes
+    }
+}
+
+/// A report for code in a string
+///
+/// What it suggests would need different quotes, so it can't be applied as a fix
+struct CodeInString(Arc<dyn Code>);
+
+impl Code for CodeInString {
+    fn token(&self) -> Option<&hemtt_workspace::reporting::Token> {
+        self.0.token()
+    }
+    fn include(&self) -> bool {
+        self.0.include()
+    }
+    fn ident(&self) -> &'static str {
+        self.0.ident()
+    }
+    fn link(&self) -> Option<&str> {
+        self.0.link()
+    }
+    fn message(&self) -> String {
+        self.0.message()
+    }
+    fn label_message(&self) -> String {
+        self.0.label_message()
+    }
+    fn severity(&self) -> Severity {
+        self.0.severity()
+    }
+    fn help(&self) -> Option<String> {
+        self.0.help()
+    }
+    fn note(&self) -> Option<String> {
+        self.0.note()
+    }
+    fn diagnostic(&self) -> Option<Diagnostic> {
+        let mut diagnostic = self.0.diagnostic()?;
+        for suggestion in std::mem::take(&mut diagnostic.suggestions) {
+            diagnostic.help.push(format!("use `{suggestion}`"));
+        }
+        Some(diagnostic)
     }
 }
 
