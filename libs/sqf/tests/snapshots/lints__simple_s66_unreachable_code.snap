@@ -1,0 +1,47 @@
+---
+source: libs/sqf/tests/lints.rs
+expression: "lint(stringify! (s66_unreachable_code), true).0"
+---
+[0m[1m[38;5;11mwarning[L-S66][0m[1m: code is never reached[0m
+  [0m[36m┌─[0m s66_unreachable_code.sqf:3:5
+  [0m[36m│[0m
+[0m[36m3[0m [0m[36m│[0m     [0m[33mhint "unreachable"[0m;
+  [0m[36m│[0m     [0m[33m^^^^^^^^^^^^^^^^^^[0m [0m[33mnever runs[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: `throw` always leaves the scope before this
+
+
+[0m[1m[38;5;11mwarning[L-S66][0m[1m: code is never reached[0m
+  [0m[36m┌─[0m s66_unreachable_code.sqf:9:9
+  [0m[36m│[0m
+[0m[36m9[0m [0m[36m│[0m         [0m[33mhint "unreachable"[0m;
+  [0m[36m│[0m         [0m[33m^^^^^^^^^^^^^^^^^^[0m [0m[33mnever runs[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: `continue` always leaves the scope before this
+
+
+[0m[1m[38;5;11mwarning[L-S66][0m[1m: code is never reached[0m
+   [0m[36m┌─[0m s66_unreachable_code.sqf:17:5
+   [0m[36m│[0m
+[0m[36m17[0m [0m[36m│[0m     [0m[33mprivate _unreachable = 1[0m;
+   [0m[36m│[0m     [0m[33m^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[33mnever runs[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: `breakOut` always leaves the scope before this
+
+
+[0m[1m[38;5;11mwarning[L-S66][0m[1m: code is never reached[0m
+   [0m[36m┌─[0m s66_unreachable_code.sqf:21:5
+   [0m[36m│[0m
+[0m[36m21[0m [0m[36m│[0m     [0m[33m2[0m
+   [0m[36m│[0m     [0m[33m^[0m [0m[33mnever runs[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: `if (true) exitWith` always leaves the scope before this
+
+
+[0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
+   [0m[36m┌─[0m s66_unreachable_code.sqf:13:3
+   [0m[36m│[0m
+[0m[36m13[0m [0m[36m│[0m } [0m[36mforEach[0m [true, false];
+   [0m[36m│[0m   [0m[36m^^^^^^^[0m [0m[36mforEach loop can use apply[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`
