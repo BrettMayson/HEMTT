@@ -304,6 +304,10 @@ impl Inspector<'_> {
                 self.error_insert(Issue::CallingUserCode {
                     span: source.span(),
                     var: var.clone(),
+                    saved: matches!(
+                        possible,
+                        GameValue::Flag(FlagType::FromProfilenamespace(..))
+                    ),
                 });
             }
             let GameValue::Code(Some(expression)) = possible else {
