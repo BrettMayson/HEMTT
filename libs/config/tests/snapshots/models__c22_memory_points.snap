@@ -1,0 +1,29 @@
+---
+source: libs/config/tests/models.rs
+expression: "lint_with_model(config, None, lods, \"L-C22\")"
+---
+[0m[1m[38;5;11mwarning[L-C22][0m[1m: memory point `pos drver` does not exist in `box.p3d`[0m
+  [0m[36m┌─[0m abe/addons/main/config.cpp:5:35
+  [0m[36m│[0m
+[0m[36m5[0m [0m[36m│[0m         memoryPointsGetInDriver = [0m[33m"pos drver"[0m;
+  [0m[36m│[0m                                   [0m[33m^^^^^^^^^^^[0m [0m[33mnot in the Memory LOD[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [33mhelp[0m: did you mean `pos driver`?
+
+
+[0m[1m[38;5;11mwarning[L-C22][0m[1m: memory point `pos crgo` does not exist in `box.p3d`[0m
+  [0m[36m┌─[0m abe/addons/main/config.cpp:7:50
+  [0m[36m│[0m
+[0m[36m7[0m [0m[36m│[0m         memoryPointsGetInCargo[] = {"pos cargo", [0m[33m"pos crgo"[0m};
+  [0m[36m│[0m                                                  [0m[33m^^^^^^^^^^[0m [0m[33mnot in the Memory LOD[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [33mhelp[0m: did you mean `pos cargo`?
+
+
+[0m[1m[38;5;11mwarning[L-C22][0m[1m: memory point `gunnervew` does not exist in `box.p3d`[0m
+   [0m[36m┌─[0m abe/addons/main/config.cpp:11:43
+   [0m[36m│[0m
+[0m[36m11[0m [0m[36m│[0m                 memoryPointGunnerOptics = [0m[33m"gunnervew"[0m;
+   [0m[36m│[0m                                           [0m[33m^^^^^^^^^^^[0m [0m[33mnot in the Memory LOD[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: did you mean `gunnerview`?

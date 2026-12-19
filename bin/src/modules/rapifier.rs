@@ -138,6 +138,10 @@ pub fn rapify(
         configreport.push_to_addon(addon);
         return Ok(report);
     }
+    if hemtt_config::files::is_model_config(path) {
+        configreport.push_to_addon(addon);
+        return Ok(report);
+    }
     if let Some(rules) = hemtt_config::remote_exec::rules(configreport.config()) {
         let mission = path
             .filename()

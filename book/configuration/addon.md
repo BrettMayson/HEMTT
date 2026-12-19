@@ -64,6 +64,8 @@ exclude = [
 ]
 ```
 
+`model.cfg` files are checked the same way, but they are never rapified. They can be excluded from the checks with `rapify.exclude` too.
+
 ## sqfc
 
 HEMTT compiles SQF to SQFC (compiled SQF) for faster loading. Files listed here are still linted, but their SQFC is not included in the PBO, so the game uses the plain SQF.
