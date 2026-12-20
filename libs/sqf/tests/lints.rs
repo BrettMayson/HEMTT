@@ -110,6 +110,7 @@ lint!(s66_unreachable_code, true);
 lint!(s67_self_comparison, true);
 lint!(s68_division_by_zero, true);
 lint!(s76_delete_each, true);
+lint!(s78_network_in_loop, true);
 
 #[test]
 fn test_s29_function_undefined() {
