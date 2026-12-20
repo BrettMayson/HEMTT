@@ -1703,6 +1703,7 @@ dependencies = [
  "fs-err",
  "glob",
  "hemtt-common",
+ "hemtt-paa",
  "hemtt-p3d",
  "hemtt-preprocessor",
  "hemtt-workspace",
