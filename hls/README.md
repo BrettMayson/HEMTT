@@ -17,12 +17,15 @@ This is the official extension of [HEMTT](https://hemtt.dev), the open source bu
 - Completion for SQF commands, your project's functions, and macros
 - Documentation from the Arma 3 wiki when hovering over commands and BIS functions, and the header comment for your own functions
 - Signature help for commands and macros
+- Parameter names in front of the arguments of calls to your functions, BIS functions, and the functions of CBA, ACE3 and others
 - Syntax highlighting for SQF, configs, and other Arma file types
 
 ### Find your way around a project
 
 - Go to the definition of functions, macros, and private variables
 - Find every use of a function or global variable across the project, in any form: `FUNC`, `EFUNC`, `GVAR`, `QGVAR`, or the full name
+- See what calls a function, and what it calls, with the call hierarchy
+- See how often a function is used, above its file and its `PREP`
 - Rename private variables
 - Search for functions, and see an outline of config classes, functions, and macros
 - Clickable links for includes and paths

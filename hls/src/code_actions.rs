@@ -27,8 +27,8 @@ pub fn code_actions(params: &CodeActionParams) -> Vec<CodeActionOrCommand> {
 fn quick_fix(url: &Url, text: &str, diagnostic: &Diagnostic) -> Option<CodeAction> {
     let fix: Fix = serde_json::from_value(diagnostic.data.clone()?).ok()?;
     // the code has changed since it was checked, the fix no longer fits it
-    let start = text::offset_at(text, diagnostic.range.start);
-    let end = text::offset_at(text, diagnostic.range.end);
+    let start = text::offset_at(text, fix.range.start);
+    let end = text::offset_at(text, fix.range.end);
     if text.get(start..end)? != fix.original {
         return None;
     }
@@ -40,7 +40,7 @@ fn quick_fix(url: &Url, text: &str, diagnostic: &Diagnostic) -> Option<CodeActio
             changes: Some(HashMap::from([(
                 url.clone(),
                 vec![TextEdit {
-                    range: diagnostic.range,
+                    range: fix.range,
                     new_text: fix.replacement,
                 }],
             )])),
@@ -71,9 +71,11 @@ mod tests {
     use crate::lint::Fix;
 
     fn diagnostic(start: u32, end: u32, original: &str, replacement: &str) -> Diagnostic {
+        let range = Range::new(Position::new(0, start), Position::new(0, end));
         Diagnostic {
-            range: Range::new(Position::new(0, start), Position::new(0, end)),
+            range,
             data: serde_json::to_value(Fix {
+                range,
                 replacement: replacement.to_string(),
                 original: original.to_string(),
             })

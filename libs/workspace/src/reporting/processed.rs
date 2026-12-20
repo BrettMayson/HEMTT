@@ -390,6 +390,16 @@ impl Processed {
     }
 
     #[must_use]
+    /// The file that was preprocessed, and not one of those it includes
+    ///
+    /// `None` if nothing in the output is from that file
+    pub fn entry(&self) -> Option<&(WorkspacePath, String)> {
+        self.sources
+            .iter()
+            .find(|(path, _)| !self.included_files.contains(path))
+    }
+
+    #[must_use]
     /// Get the sources for arianne
     pub fn sources_adrianne(&self) -> Vec<(String, String)> {
         self.sources
