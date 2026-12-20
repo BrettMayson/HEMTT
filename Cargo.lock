@@ -1857,6 +1857,7 @@ dependencies = [
  "chumsky",
  "float-ord",
  "fs-err",
+ "glob",
  "hemtt-common",
  "hemtt-lzo",
  "hemtt-preprocessor",
