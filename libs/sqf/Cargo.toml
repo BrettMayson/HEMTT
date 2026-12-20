@@ -12,6 +12,7 @@ workspace = true
 bench = false
 
 [dependencies]
+glob = { workspace = true }
 hemtt-common = { path = "../common" }
 hemtt-lzo = { path = "../lzo", optional = true }
 hemtt-workspace = { path = "../workspace" }

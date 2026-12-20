@@ -20,7 +20,9 @@ use crate::sources::SourceSync;
 use crate::workspace::EditorWorkspaces;
 
 mod audio;
+mod call_hierarchy;
 mod code_actions;
+mod code_lens;
 mod color;
 mod completion;
 mod config;
@@ -118,6 +120,10 @@ impl LanguageServer for Backend {
                     trigger_characters: Some(strings(&["(", ",", "\\", "_", "\""])),
                     ..CompletionOptions::default()
                 }),
+                call_hierarchy_provider: Some(CallHierarchyServerCapability::Simple(true)),
+                code_lens_provider: Some(CodeLensOptions {
+                    resolve_provider: Some(true),
+                }),
                 definition_provider: Some(OneOf::Left(true)),
                 references_provider: Some(OneOf::Left(true)),
                 document_highlight_provider: Some(OneOf::Left(true)),
@@ -131,6 +137,7 @@ impl LanguageServer for Backend {
                     resolve_provider: Some(false),
                     work_done_progress_options: WorkDoneProgressOptions::default(),
                 }),
+                inlay_hint_provider: Some(OneOf::Left(true)),
                 folding_range_provider: Some(FoldingRangeProviderCapability::Simple(true)),
                 selection_range_provider: Some(SelectionRangeProviderCapability::Simple(true)),
                 code_action_provider: Some(CodeActionProviderCapability::Options(
@@ -323,6 +330,36 @@ impl LanguageServer for Backend {
         Ok(globals::references_at(url, position, include_declaration).await)
     }
 
+    async fn prepare_call_hierarchy(
+        &self,
+        params: CallHierarchyPrepareParams,
+    ) -> Result<Option<Vec<CallHierarchyItem>>> {
+        let params = params.text_document_position_params;
+        Ok(call_hierarchy::prepare(&params.text_document.uri, params.position).await)
+    }
+
+    async fn incoming_calls(
+        &self,
+        params: CallHierarchyIncomingCallsParams,
+    ) -> Result<Option<Vec<CallHierarchyIncomingCall>>> {
+        Ok(call_hierarchy::incoming(&params.item))
+    }
+
+    async fn outgoing_calls(
+        &self,
+        params: CallHierarchyOutgoingCallsParams,
+    ) -> Result<Option<Vec<CallHierarchyOutgoingCall>>> {
+        Ok(call_hierarchy::outgoing(&params.item))
+    }
+
+    async fn code_lens(&self, params: CodeLensParams) -> Result<Option<Vec<CodeLens>>> {
+        Ok(code_lens::code_lenses(&params.text_document.uri).await)
+    }
+
+    async fn code_lens_resolve(&self, lens: CodeLens) -> Result<CodeLens> {
+        Ok(code_lens::resolve(lens))
+    }
+
     async fn document_highlight(
         &self,
         params: DocumentHighlightParams,
@@ -373,6 +410,12 @@ impl LanguageServer for Backend {
 
     async fn document_link(&self, params: DocumentLinkParams) -> Result<Option<Vec<DocumentLink>>> {
         Ok(links::document_links(&params.text_document.uri).await)
+    }
+
+    async fn inlay_hint(&self, params: InlayHintParams) -> Result<Option<Vec<InlayHint>>> {
+        Ok(SqfAnalyzer::get()
+            .inlay_hints(&params.text_document.uri, params.range)
+            .await)
     }
 
     async fn folding_range(&self, params: FoldingRangeParams) -> Result<Option<Vec<FoldingRange>>> {

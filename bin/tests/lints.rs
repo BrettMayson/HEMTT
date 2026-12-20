@@ -105,6 +105,91 @@ fn c16_files_outside_the_project_are_ignored() {
     run(&["check"]).does_not_print("L-C16");
 }
 
+// FSM
+
+fn fsm(to: &str, init: &str) -> String {
+    format!(
+        r#"class FSM
+{{
+  fsmName = "test";
+  class States
+  {{
+    class Init
+    {{
+      name = "Init";
+      init = /*%FSM<STATEINIT""">*/"{init}"/*%FSM</STATEINIT""">*/;
+      class Links
+      {{
+        class done
+        {{
+          priority = 1.000000;
+          to="{to}";
+          condition=/*%FSM<CONDITION""">*/"_started"/*%FSM</CONDITION""">*/;
+          action="";
+        }};
+      }};
+    }};
+    class End
+    {{
+      name = "End";
+      init = "";
+    }};
+  }};
+  initState="Init";
+  finalStates[] = {{ "End" }};
+}};
+"#
+    )
+}
+
+#[sealed_test]
+fn fsm_without_issues() {
+    let _directory = project();
+    main_config("2.10", "");
+    write(
+        "addons/main/test.fsm",
+        fsm(
+            "end",
+            r#"// start" \n "_started = [""a""""b""] call compile ""true"";"#,
+        ),
+    );
+    run(&["check"])
+        .prints("Checked 1 fsm files")
+        .does_not_print("test.fsm:")
+        .succeeds();
+}
+
+#[sealed_test]
+fn fsm_unknown_state() {
+    let _directory = project();
+    main_config("2.10", "");
+    write("addons/main/test.fsm", fsm("Edn", ""));
+    run(&["check"])
+        .prints("BFE1")
+        .prints("state `Edn` does not exist in the FSM")
+        .prints("test.fsm:15:15")
+        .succeeds();
+}
+
+#[sealed_test]
+fn fsm_sqf_lints() {
+    let _directory = project();
+    main_config("2.10", "");
+    write(
+        "addons/main/test.fsm",
+        fsm("End", r#"_a = ""x"";" \n "_b = !(_a == ""y"");"#),
+    );
+    run(&["check"]).prints("L-S19").prints("test.fsm:9:59");
+}
+
+#[sealed_test]
+fn fsm_sqf_syntax_error() {
+    let _directory = project();
+    main_config("2.10", "");
+    write("addons/main/test.fsm", fsm("End", "_a = [1, 2;"));
+    run(&["check"]).prints("SPE").prints("test.fsm:9:").fails();
+}
+
 // L-C24
 
 /// Writes the config of an addon, with the addons it requires
@@ -172,4 +257,130 @@ fn c24_config_in_subfolder() {
     addon_config("main", "test_main", "", DEFINES);
     addon_config("main/sub", "test_main_sub", "", USES_MAIN);
     run(&["check"]).does_not_print("L-C24");
+}
+
+// L-S79
+
+const FUNCTION_CONFIG: &str = "class Extended_PreInit_EventHandlers {\n    class test_main {\n        init = \"call compileScript ['y\\test\\addons\\main\\XEH_preInit.sqf']\";\n    };\n};\n";
+
+/// Define functions the way CBA does, and write a file for each
+fn functions(names: &[(&str, &str)]) {
+    let mut prep = String::new();
+    for (name, content) in names {
+        use std::fmt::Write;
+        writeln!(
+            prep,
+            "[\"y\\test\\addons\\main\\functions\\fnc_{name}.sqf\", \"test_main_fnc_{name}\"] call CBA_fnc_compileFunction;"
+        )
+        .expect("can write to a string");
+        write(format!("addons/main/functions/fnc_{name}.sqf"), *content);
+    }
+    write("addons/main/XEH_preInit.sqf", prep);
+}
+
+#[sealed_test]
+fn s79_function_unused() {
+    let _directory = project();
+    main_config(
+        "2.10",
+        &format!("{FUNCTION_CONFIG}class Button {{ action = \"call test_main_fnc_config\"; }};\n"),
+    );
+    functions(&[
+        ("nothing", "systemChat \"nothing uses this\";\n"),
+        (
+            "itself",
+            "if (random 1 > 0.5) then {call test_main_fnc_itself};\n",
+        ),
+        ("code", "systemChat \"used in code\";\n"),
+        ("string", "systemChat \"used in a string\";\n"),
+        ("config", "systemChat \"used in a config\";\n"),
+        ("debug", "systemChat \"used in debug code\";\n"),
+        ("comment", "systemChat \"used in a comment\";\n"),
+        (
+            "public",
+            "/*\n * Public: Yes\n */\nsystemChat \"for others\";\n",
+        ),
+        ("fsm", "systemChat \"used in an FSM\";\n"),
+    ]);
+    write(
+        "addons/secondary/init.sqf",
+        "#define EFUNC(addon,name) test_##addon##_fnc_##name\ncall EFUNC(main,code);\n[\"event\", \"test_main_fnc_string\"] call CBA_fnc_addEventHandler;\n#ifdef DEBUG_MODE_FULL\ncall EFUNC(main,debug);\n#endif\n// call EFUNC(main,comment);\n",
+    );
+    write(
+        "addons/main/ai.fsm",
+        "action = \"call test_main_fnc_fsm\";\n",
+    );
+    let result = run(&["check", "--pedantic"]);
+    assert_eq!(result.output.matches("help[L-S79]").count(), 3);
+    result
+        .prints("function `test_main_fnc_nothing` is never used")
+        .prints("function `test_main_fnc_itself` is never used")
+        .prints("function `test_main_fnc_comment` is never used");
+    run(&["check"]).does_not_print("L-S79");
+}
+
+#[sealed_test]
+fn s79_cfg_functions() {
+    let _directory = project();
+    main_config(
+        "2.10",
+        "class CfgFunctions { class test { class main { file = \"y\\test\\addons\\main\\functions\"; class nothing {}; class early { preInit = 1; }; }; }; };\n",
+    );
+    write(
+        "addons/main/functions/fn_nothing.sqf",
+        "systemChat \"a\";\n",
+    );
+    write("addons/main/functions/fn_early.sqf", "systemChat \"b\";\n");
+    run(&["check", "--pedantic"])
+        .prints("function `test_fnc_nothing` is never used")
+        .does_not_print("test_fnc_early");
+    write(
+        ".hemtt/lints.toml",
+        "[sqf.function_unused]\noptions.ignore = [\"test_fnc_N*\"]\n",
+    );
+    run(&["check", "--pedantic"]).does_not_print("L-S79");
+}
+
+// L-S76
+
+#[sealed_test]
+fn s76_delete_each_needs_the_version() {
+    let _directory = project();
+    write(
+        "addons/main/delete.sqf",
+        "params [\"_objects\", \"_vehicle\"];\n{ deleteVehicle _x } forEach _objects;\n{ _vehicle deleteVehicleCrew _x } forEach crew _vehicle;\n",
+    );
+    main_config("2.16", "");
+    run(&["check"])
+        .prints("`deleteVehicleCrew` can delete all")
+        .does_not_print("`deleteVehicle` can delete all");
+    main_config("2.18", "");
+    run(&["check"])
+        .prints(": deleteVehicle _objects")
+        .prints(": deleteVehicleCrew _vehicle");
+}
+
+// L-S74
+
+#[sealed_test]
+fn s74_check_all() {
+    let _directory = project();
+    main_config("2.10", "");
+    write(
+        "addons/main/local.sqf",
+        "cursorObject setFuel 1;\nvehicle player setFuel 1;\n{ _x allowDamage false } forEach (allUnits - [player]);\n",
+    );
+    run(&["check"])
+        .prints("help[L-S74]")
+        .prints("`cursorObject` can be remote")
+        .does_not_print("`vehicle player` can be remote")
+        .does_not_print("`allUnits` can be remote");
+    write(
+        ".hemtt/lints.toml",
+        "[sqf.local_argument]\noptions.check_all = true\n",
+    );
+    run(&["check"])
+        .prints("`cursorObject` can be remote")
+        .prints("`vehicle player` can be remote")
+        .prints("`allUnits` can be remote");
 }
