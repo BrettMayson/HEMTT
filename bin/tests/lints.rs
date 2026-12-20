@@ -359,3 +359,28 @@ fn s76_delete_each_needs_the_version() {
         .prints(": deleteVehicle _objects")
         .prints(": deleteVehicleCrew _vehicle");
 }
+
+// L-S74
+
+#[sealed_test]
+fn s74_check_all() {
+    let _directory = project();
+    main_config("2.10", "");
+    write(
+        "addons/main/local.sqf",
+        "cursorObject setFuel 1;\nvehicle player setFuel 1;\n{ _x allowDamage false } forEach (allUnits - [player]);\n",
+    );
+    run(&["check"])
+        .prints("help[L-S74]")
+        .prints("`cursorObject` can be remote")
+        .does_not_print("`vehicle player` can be remote")
+        .does_not_print("`allUnits` can be remote");
+    write(
+        ".hemtt/lints.toml",
+        "[sqf.local_argument]\noptions.check_all = true\n",
+    );
+    run(&["check"])
+        .prints("`cursorObject` can be remote")
+        .prints("`vehicle player` can be remote")
+        .prints("`allUnits` can be remote");
+}
