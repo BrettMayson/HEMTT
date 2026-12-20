@@ -254,6 +254,7 @@ fn s79_cfg_functions() {
         "[sqf.function_unused]\noptions.ignore = [\"test_fnc_N*\"]\n",
     );
     run(&["check", "--pedantic"]).does_not_print("L-S79");
+}
 
 // L-S76
 
