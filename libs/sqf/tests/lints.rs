@@ -114,6 +114,7 @@ lint!(s70_wait_until, true);
 lint!(s71_function_length, true);
 lint!(s74_local_argument, true);
 lint!(s74_local_argument_checked, true);
+lint!(s75_cognitive_complexity, true);
 lint!(s76_delete_each, true);
 lint!(s78_network_in_loop, true);
 

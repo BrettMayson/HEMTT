@@ -1,0 +1,47 @@
+---
+source: libs/sqf/tests/lints.rs
+expression: "lint(stringify! (s75_cognitive_complexity), true).0"
+---
+[0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
+   [0m[36m┌─[0m s75_cognitive_complexity.sqf:15:11
+   [0m[36m│[0m
+[0m[36m15[0m [0m[36m│[0m         } [0m[36mforEach[0m (_x getVariable ["abe_groups", []]);
+   [0m[36m│[0m           [0m[36m^^^^^^^[0m [0m[36mforEach loop can use apply[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`
+
+
+[0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
+   [0m[36m┌─[0m s75_cognitive_complexity.sqf:17:3
+   [0m[36m│[0m
+[0m[36m17[0m [0m[36m│[0m } [0m[36mforEach[0m allUnits;
+   [0m[36m│[0m   [0m[36m^^^^^^^[0m [0m[36mforEach loop can use apply[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`
+
+
+[0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
+   [0m[36m┌─[0m s75_cognitive_complexity.sqf:31:11
+   [0m[36m│[0m
+[0m[36m31[0m [0m[36m│[0m         } [0m[36mforEach[0m (_x getVariable ["abe_groups", []]);
+   [0m[36m│[0m           [0m[36m^^^^^^^[0m [0m[36mforEach loop can use apply[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`
+
+
+[0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
+   [0m[36m┌─[0m s75_cognitive_complexity.sqf:33:3
+   [0m[36m│[0m
+[0m[36m33[0m [0m[36m│[0m } [0m[36mforEach[0m vehicles;
+   [0m[36m│[0m   [0m[36m^^^^^^^[0m [0m[36mforEach loop can use apply[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`
+
+
+[0m[1m[38;5;14mhelp[L-S75][0m[1m: function has a cognitive complexity of 76[0m
+  [0m[36m┌─[0m s75_cognitive_complexity.sqf:2:1
+  [0m[36m│[0m
+[0m[36m2[0m [0m[36m│[0m [0m[36m{[0m
+  [0m[36m│[0m [0m[36m^[0m [0m[36mmore than 70[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [33mhelp[0m: leave early with `exitWith` or `continue`, or move nested code into functions
