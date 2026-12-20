@@ -2,6 +2,15 @@
 source: libs/sqf/tests/lints.rs
 expression: "lint(stringify! (s78_network_in_loop), true).0"
 ---
+[0m[1m[38;5;11mwarning[L-S69][0m[1m: loop never waits or stops[0m
+   [0m[36m┌─[0m s78_network_in_loop.sqf:36:1
+   [0m[36m│[0m
+[0m[36m36[0m [0m[36m│[0m [0m[33mwhile {true[0m} do { publicVariable "points"; };
+   [0m[36m│[0m [0m[33m^^^^^^^^^^^[0m [0m[33mruns as often as possible[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: add a `sleep`, or a condition
+
+
 [0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
   [0m[36m┌─[0m s78_network_in_loop.sqf:7:53
   [0m[36m│[0m
