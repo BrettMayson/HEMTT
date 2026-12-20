@@ -1,5 +1,6 @@
 #![allow(clippy::result_large_err)]
 
+pub mod code_strings;
 pub mod codes;
 pub mod database;
 pub mod lexer;
@@ -45,6 +46,7 @@ pub fn run(database: &Database, processed: &Processed) -> Result<Statements, Par
         ParserError::ParsingError(errors)
     })?;
     statements.source = processed.as_str().into();
+    statements.code_strings = code_strings::find(&statements, database, processed);
     (statements.issues, statements.calls) =
         inspector::run_processed(&statements, processed, database);
     Ok(statements)
@@ -237,6 +239,7 @@ fn statements<'a>(
                 content,
                 issues: vec![],
                 calls: vec![],
+                code_strings: vec![],
             })
     })
 }

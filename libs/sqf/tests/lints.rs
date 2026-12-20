@@ -116,6 +116,8 @@ lint!(s74_local_argument, true);
 lint!(s74_local_argument_checked, true);
 lint!(s75_cognitive_complexity, true);
 lint!(s76_delete_each, true);
+lint!(s77_code_string_syntax, true);
+lint!(s77_code_in_strings, false);
 lint!(s78_network_in_loop, true);
 
 #[test]
