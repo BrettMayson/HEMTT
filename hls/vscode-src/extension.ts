@@ -12,6 +12,7 @@ import * as audio from "./audio";
 import * as p3d from "./p3d";
 import * as paa from "./paa";
 import * as preprocessor from "./preprocessor";
+import * as references from "./references";
 import * as rpt from "./rpt";
 import fetchHLS from './fetch-hls';
 import * as path from "./path";
@@ -85,6 +86,7 @@ export async function activate(context: vscode.ExtensionContext) {
   paa.init(client, channel, context);
   preprocessor.init(client, channel, context);
   path.init(client, channel, context);
+  references.init(client, context);
   channel.appendLine("HEMTT initialized");
 }
 

@@ -277,4 +277,41 @@ mod tests {
             idents(&checked.codes)
         );
     }
+
+    /// The code that editors fade out because of L-S66
+    fn faded(contents: &str) -> Vec<String> {
+        checked(contents)
+            .codes
+            .iter()
+            .filter(|code| code.ident() == "L-S66")
+            .filter_map(|code| code.diagnostic())
+            .flat_map(|diagnostic| diagnostic.unnecessary)
+            .map(|label| contents[label.range().clone()].to_string())
+            .collect()
+    }
+
+    #[test]
+    fn fades_all_unreachable_code() {
+        assert_eq!(
+            faded(
+                "{\n    continue;\n    // why\n    { _x } forEach [1];\n    hint \"b\";\n} forEach [1];\nhint \"c\";"
+            ),
+            ["{ _x } forEach [1];\n    hint \"b\";"]
+        );
+        // code in the statement that leaves
+        assert_eq!(
+            faded("if (true) exitWith { hint \"ü\"; 2; };\nx = 1;\ny = { z; };\n"),
+            ["x = 1;\ny = { z; };"]
+        );
+        assert_eq!(faded("throw ';';\nhint 'a'"), ["hint 'a'"]);
+        assert_eq!(faded("hint 'a'; throw 1;"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn fades_macros() {
+        assert_eq!(
+            faded("#define A(x) hint x\nthrow 1;\nA('b');\nA('c');\n"),
+            ["A('b');\nA('c');"]
+        );
+    }
 }
