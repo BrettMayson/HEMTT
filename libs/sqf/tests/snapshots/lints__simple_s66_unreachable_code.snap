@@ -81,3 +81,12 @@ expression: "lint(stringify! (s66_unreachable_code), true).0"
    [0m[36m│[0m   [0m[36m^^^^^^^[0m [0m[36mforEach loop can use apply[0m
    [0m[36m│[0m
    [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`
+
+
+[0m[1m[38;5;14mhelp[L-S70][0m[1m: `waitUntil` without a `sleep`[0m
+   [0m[36m┌─[0m s66_unreachable_code.sqf:45:1
+   [0m[36m│[0m
+[0m[36m45[0m [0m[36m│[0m [0m[36mwaitUntil[0m {
+   [0m[36m│[0m [0m[36m^^^^^^^^^[0m [0m[36mchecked on every frame[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: add a `sleep` to the condition, or use an event handler or `CBA_fnc_waitUntilAndExecute`
