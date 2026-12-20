@@ -1,0 +1,5 @@
+---
+source: libs/sqf/tests/inspector.rs
+expression: "(issues.len(), issues)"
+---
+(3, [Undefined("_a", 45..47, false), Undefined("_this", 137..142, false), Undefined("_n", 515..517, false)])
