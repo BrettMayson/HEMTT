@@ -113,6 +113,7 @@ lint!(s69_endless_loop, true);
 lint!(s70_wait_until, true);
 lint!(s71_function_length, true);
 lint!(s76_delete_each, true);
+lint!(s78_network_in_loop, true);
 
 #[test]
 fn test_s29_function_undefined() {
