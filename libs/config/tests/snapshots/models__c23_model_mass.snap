@@ -1,0 +1,9 @@
+---
+source: libs/config/tests/models.rs
+expression: "check(\"CfgVehicles\", vec![lod(GEOMETRY, &[\"component01\"], Some(&[0.0, 0.0]))])"
+---
+[0m[1m[38;5;14mhelp[L-C23][0m[1m: `box.p3d` has no mass[0m
+  [0m[36m┌─[0m abe/addons/main/config.cpp:3:17
+  [0m[36m│[0m
+[0m[36m3[0m [0m[36m│[0m         model = [0m[36m"\abe\addons\main\box.p3d"[0m;
+  [0m[36m│[0m                 [0m[36m^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[36mno mass in the Geometry LOD[0m

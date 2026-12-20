@@ -1,6 +1,6 @@
 use std::{ops::Range, sync::Arc};
 
-use hemtt_common::config::{LintConfig, ProjectConfig, RuntimeArguments, LintEnabled};
+use hemtt_common::config::{LintConfig, ProjectConfig, RuntimeArguments};
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
@@ -46,7 +46,7 @@ Loops that use `sleep`, `uiSleep`, `waitUntil`, `exitWith`, `throw`, `break`, `b
 "
     }
     fn default_config(&self) -> LintConfig {
-        LintConfig::help().with_enabled(LintEnabled::Pedantic)
+        LintConfig::warning()
     }
     fn runners(&self) -> Vec<Box<dyn AnyLintRunner<LintData>>> {
         vec![Box::new(Runner)]

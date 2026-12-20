@@ -70,9 +70,6 @@ options.ignore = [
     "MyModEvent",
 ]
 
-[lints.sqf.endless_loop]
-enabled = true
-
 [lints.sqf.wait_until]
 enabled = true
 

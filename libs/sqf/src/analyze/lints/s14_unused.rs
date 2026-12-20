@@ -128,7 +128,7 @@ impl Code for CodeS14Unused {
         "L-S14"
     }
     fn link(&self) -> Option<&str> {
-        Some("/analysis/sqf.html#unused")
+        Some("/lints/sqf.html#unused")
     }
     fn message(&self) -> String {
         format!("Unused variable `{}`", self.variable)
@@ -170,7 +170,8 @@ impl CodeS14Unused {
         .generate_processed(processed)
     }
     fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
+        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed)
+            .map(Diagnostic::set_unnecessary);
         self
     }
 }

@@ -16,7 +16,7 @@ The extension downloads the HEMTT language server by itself, for Windows (x64), 
 
 ### Checking
 
-- Errors and [lints](lints/index.md) for SQF and configs, shown as you type
+- Errors and [lints](lints/index.md) for SQF and configs, shown as you type. Code that never runs, and variables that are never used, are faded
 - Quick fixes for lints that have a suggestion
 - Files changed outside of the editor, such as by `git checkout`, are checked again
 
@@ -26,6 +26,7 @@ The extension downloads the HEMTT language server by itself, for Windows (x64), 
 - Documentation from the Arma 3 wiki when hovering over commands and BIS functions
 - Function headers and macro definitions on hover
 - Signature help for commands and macros
+- Parameter names in front of the arguments of calls to your functions, BIS functions, and the functions of CBA, ACE3 and others. Turn them off with the VS Code setting `editor.inlayHints.enabled`
 - Syntax highlighting for SQF, configs, and other Arma file types
 
 ### Navigating

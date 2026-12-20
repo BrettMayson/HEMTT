@@ -102,7 +102,7 @@ impl Code for CodeS16NotPrivate {
         "L-S16"
     }
     fn link(&self) -> Option<&str> {
-        Some("/analysis/sqf.html#not_private")
+        Some("/lints/sqf.html#not_private")
     }
     fn message(&self) -> String {
         format!("Local variable `{}` is not private", self.variable)
