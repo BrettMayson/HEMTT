@@ -13,7 +13,11 @@
 //! Each occurrence is resolved to a [`Target`], so all the ways of writing
 //! the same name are found together.
 
-use std::{ops::Range, path::Path, sync::LazyLock};
+use std::{
+    ops::Range,
+    path::{Path, PathBuf},
+    sync::LazyLock,
+};
 
 use hemtt_workspace::WorkspacePath;
 use regex::Regex;
@@ -212,35 +216,42 @@ pub fn files_with(
     target: &Target,
 ) -> Vec<FileWith> {
     let mut found = Vec::new();
-    for folder in ["addons", "optionals"] {
-        let mut files = Vec::new();
-        source_files(&workspace.root_disk().join(folder), &mut files);
-        for file in files {
-            let Ok(relative) = file.strip_prefix(workspace.root_disk()) else {
-                continue;
-            };
-            let relative = relative.to_string_lossy().replace('\\', "/");
-            let Ok(path) = workspace.root().join(&relative) else {
-                continue;
-            };
-            let Some(text) = FileCache::get()
-                .text(&workspace.to_url(&path))
-                .or_else(|| fs_err::read_to_string(&file).ok())
-            else {
-                continue;
-            };
-            let context = project.context(lint::addon_name(&path));
-            let ranges = find(&text, &context)
-                .into_iter()
-                .filter(|(t, _)| t == target)
-                .map(|(_, range)| range)
-                .collect::<Vec<_>>();
-            if !ranges.is_empty() {
-                found.push(FileWith { path, text, ranges });
-            }
+    for (file, path) in project_files(workspace) {
+        let Some(text) = FileCache::get()
+            .text(&workspace.to_url(&path))
+            .or_else(|| fs_err::read_to_string(&file).ok())
+        else {
+            continue;
+        };
+        let context = project.context(lint::addon_name(&path));
+        let ranges = find(&text, &context)
+            .into_iter()
+            .filter(|(t, _)| t == target)
+            .map(|(_, range)| range)
+            .collect::<Vec<_>>();
+        if !ranges.is_empty() {
+            found.push(FileWith { path, text, ranges });
         }
     }
     found
+}
+
+/// Every SQF and config file of the project's addons, on disk and in the
+/// workspace.
+pub fn project_files(workspace: &EditorWorkspace) -> Vec<(PathBuf, WorkspacePath)> {
+    let mut files = Vec::new();
+    for folder in ["addons", "optionals"] {
+        source_files(&workspace.root_disk().join(folder), &mut files);
+    }
+    files
+        .into_iter()
+        .filter_map(|file| {
+            let relative = file.strip_prefix(workspace.root_disk()).ok()?;
+            let relative = relative.to_string_lossy().replace('\\', "/");
+            let path = workspace.root().join(relative).ok()?;
+            Some((file, path))
+        })
+        .collect()
 }
 
 /// The name under the cursor in `url`, and what's needed to look it up.
@@ -298,7 +309,7 @@ pub async fn highlight_at(url: &Url, position: Position) -> Option<Vec<DocumentH
 }
 
 /// Every SQF and config source file under `dir`.
-fn source_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+fn source_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs_err::read_dir(dir) else {
         return;
     };
