@@ -81,6 +81,9 @@ pub type Stack = IndexMap<String, VarHolder>;
 /// Scope where variables and possible returns types are tracked
 pub struct ScriptScope {
     vars_local: Vec<Stack>,
+    /// Parallel to `vars_local`: when `true` at index `i`, lookups/assignments cannot cross below stack `i`
+    /// (set by `privateAll`), and new local assignments do not require `private`.
+    private_all: Vec<bool>,
     /// Set of possible return values from this scope
     returns_sets: Vec<Vec<IndexSet<GameValue>>>,
     expected_returns: Option<IndexSet<GameValue>>,
@@ -103,6 +106,7 @@ pub struct Inspector<'a> {
     in_primary: bool,
     /// The code of strings that are run as code, by the span of the string
     code_strings: HashMap<Range<usize>, Expression>,
+    in_is_nil_depth: usize,
     database: &'a Database,
 }
 
@@ -144,6 +148,7 @@ impl<'a> Inspector<'a> {
             scopes: Vec::new(),
             function_info,
             in_primary: true,
+            in_is_nil_depth: 0,
             database,
         };
         inspector.scope_push(false, expected_returns);
@@ -162,6 +167,7 @@ impl<'a> Inspector<'a> {
         // println!("Creating ScriptScope, orphan: {is_orphan_scope}");
         let scope = ScriptScope {
             vars_local: Vec::new(),
+            private_all: Vec::new(),
             returns_sets: Vec::new(),
             expected_returns,
             is_orphan_scope,
@@ -289,6 +295,7 @@ impl<'a> Inspector<'a> {
             None => None,
         };
         self.active_scope().vars_local.push(Stack::new());
+        self.active_scope().private_all.push(false);
         self.active_scope().returns_sets.push(Vec::new());
         self.active_scope().errors_suppressed.push(suppress_errors);
         return_index
@@ -314,6 +321,7 @@ impl<'a> Inspector<'a> {
                 self.error_insert(Issue::Unused(var, holder.source, false));
             }
         }
+        self.active_scope().private_all.pop();
         self.active_scope().errors_suppressed.pop();
         let returns_set = self
             .active_scope()
@@ -359,8 +367,16 @@ impl<'a> Inspector<'a> {
 
         let mut is_root = local;
         let mut upper_root_found = is_root;
+        let mut hit_private_all = false;
         let mut error_opt: Option<Issue> = None;
-        for (index, scope) in self.active_scope().vars_local.iter_mut().rev().enumerate() {
+        let active = self.active_scope();
+        for (index, (scope, &is_private_all)) in active
+            .vars_local
+            .iter_mut()
+            .zip(active.private_all.iter())
+            .rev()
+            .enumerate()
+        {
             if let Some(holder) = scope.get_mut(&var_lower) {
                 if index == 0 {
                     // copy root status when we overwrite
@@ -393,6 +409,10 @@ impl<'a> Inspector<'a> {
             if upper_root_found {
                 break;
             }
+            if is_private_all {
+                hit_private_all = true;
+                break;
+            }
         }
         if let Some(error) = error_opt {
             self.error_insert(error);
@@ -400,10 +420,12 @@ impl<'a> Inspector<'a> {
 
         if !upper_root_found && !local {
             is_root = true; // not private but not found in any upper scope, so treat it as root
-            self.error_insert(Issue::NotPrivate(
-                var.to_owned(),
-                source.get_range().unwrap_or_default(),
-            ));
+            if !hit_private_all {
+                self.error_insert(Issue::NotPrivate(
+                    var.to_owned(),
+                    source.get_range().unwrap_or_default(),
+                ));
+            }
         }
 
         if let Some(last) = self.active_scope().vars_local.last_mut() {
@@ -417,6 +439,27 @@ impl<'a> Inspector<'a> {
                 },
             );
         }
+    }
+
+    #[must_use]
+    fn is_local_defined(&self, var_lower: &str) -> bool {
+        let Some(active) = self.scopes.last() else {
+            return false;
+        };
+        for (scope, &is_private_all) in active
+            .vars_local
+            .iter()
+            .zip(active.private_all.iter())
+            .rev()
+        {
+            if scope.contains_key(var_lower) {
+                return true;
+            }
+            if is_private_all {
+                break;
+            }
+        }
+        false
     }
 
     #[must_use]
@@ -442,7 +485,13 @@ impl<'a> Inspector<'a> {
         }
 
         let mut found_values: Option<IndexSet<GameValue>> = None;
-        for scope in self.active_scope().vars_local.iter_mut().rev() {
+        let active = self.active_scope();
+        for (scope, &is_private_all) in active
+            .vars_local
+            .iter_mut()
+            .zip(active.private_all.iter())
+            .rev()
+        {
             if let Some(holder) = scope.get_mut(&var_lower) {
                 holder.usage += 1;
                 if found_values.is_none() {
@@ -452,10 +501,13 @@ impl<'a> Inspector<'a> {
                     break;
                 }
             }
+            if is_private_all {
+                break;
+            }
         }
 
         let Some(found_values) = found_values else {
-            if !peek {
+            if !peek && self.in_is_nil_depth == 0 {
                 let is_orphan = self.active_scope().is_orphan_scope;
                 self.errors
                     .insert(Issue::Undefined(var.to_owned(), source.clone(), is_orphan));
@@ -560,6 +612,9 @@ impl<'a> Inspector<'a> {
                     // nil returns a explicit Nothing
                     Some(IndexSet::from([GameValue::Nothing(NilSource::ExplicitNil)]))
                 } else {
+                    if cmd.as_str().eq_ignore_ascii_case("privateall") {
+                        self.cmd_n_private_all();
+                    }
                     None
                 };
                 command_return(cmd_set, return_set, source)
@@ -620,6 +675,10 @@ impl<'a> Inspector<'a> {
                             None
                         }
                         "isnil" => Some(self.cmd_u_is_nil(&rhs_set)),
+                        "createhashmapobject" => {
+                            self.cmd_u_create_hashmap_object(&rhs_set, source);
+                            None
+                        }
                         "while" | "waituntil" => {
                             let _ = self.cmd_generic_call(&rhs_set, None, true); // loop
                             None
@@ -737,8 +796,24 @@ impl<'a> Inspector<'a> {
                         self.add_returns(returns, source);
                         None
                     }
-                    BinaryCommand::And | BinaryCommand::Or => {
-                        let _ = self.cmd_generic_call(&rhs_set, None, false);
+                    BinaryCommand::And => {
+                        let guards = commands::extract_nil_guards(lhs);
+                        let _ = self.cmd_generic_call_guarded(
+                            &rhs_set,
+                            None,
+                            false,
+                            Some(&guards.defined_when_true),
+                        );
+                        None
+                    }
+                    BinaryCommand::Or => {
+                        let guards = commands::extract_nil_guards(lhs);
+                        let _ = self.cmd_generic_call_guarded(
+                            &rhs_set,
+                            None,
+                            false,
+                            Some(&guards.defined_when_false),
+                        );
                         None
                     }
                     BinaryCommand::Else => Some(self.cmd_b_else(&lhs_set, &rhs_set, source)),
@@ -797,20 +872,32 @@ impl<'a> Inspector<'a> {
                                 rhs,
                             );
                             self.external_new_scope(
-                                &rhs_set.into_iter().map(|gv| (gv, source.clone())).collect(),
-                                &vec![],
+                                &rhs_set
+                                    .into_iter()
+                                    .map(|gv| (gv, source.clone()))
+                                    .collect::<Vec<_>>(),
+                                &[],
                             );
                             None
                         }
                         "addpublicvariableeventhandler" => {
                             self.external_new_scope(
-                                &rhs_set.into_iter().map(|gv| (gv, source.clone())).collect(),
-                                &vec![],
+                                &rhs_set
+                                    .into_iter()
+                                    .map(|gv| (gv, source.clone()))
+                                    .collect::<Vec<_>>(),
+                                &[],
                             );
                             None
                         }
                         "exitwith" => {
-                            let returns = self.cmd_generic_call(&rhs_set, None, false);
+                            let guards = commands::extract_if_nil_guards(lhs);
+                            let returns = self.cmd_generic_call_guarded(
+                                &rhs_set,
+                                None,
+                                false,
+                                Some(&guards.defined_when_true),
+                            );
                             self.add_returns(returns, source);
                             None
                         }
@@ -820,7 +907,10 @@ impl<'a> Inspector<'a> {
                             Some(self.cmd_b_do(&lhs_set, &rhs_set, true))
                         }
                         "from" | "to" | "step" => Some(self.cmd_b_from_chain(&lhs_set, &rhs_set)),
-                        "then" => Some(self.cmd_b_then(&rhs_set)),
+                        "then" => {
+                            let guards = commands::extract_if_nil_guards(lhs);
+                            Some(self.cmd_b_then(&rhs_set, &guards))
+                        }
                         "foreach" | "foreachreversed" => {
                             let mut magic = vec![
                                 ("_x", GameValue::get_array_value_type(&rhs_set)),
@@ -970,6 +1060,13 @@ impl<'a> Inspector<'a> {
                 }
                 Statement::Expression(expression, source) => {
                     let returns = self.eval_expression(expression);
+                    if let Expression::BinaryCommand(BinaryCommand::Named(cmd), lhs, _, _) =
+                        expression
+                        && cmd.eq_ignore_ascii_case("exitwith")
+                    {
+                        let guards = commands::extract_if_nil_guards(lhs);
+                        self.seed_guarded_locals(&guards.defined_when_false);
+                    }
                     if add_returns {
                         self.add_returns(returns.into_iter().map(|(gv, _)| gv).collect(), source);
                     }
