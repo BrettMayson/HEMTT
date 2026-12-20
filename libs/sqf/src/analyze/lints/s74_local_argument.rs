@@ -5,7 +5,7 @@ use std::{
 };
 
 use arma3_wiki::model::Locality;
-use hemtt_common::config::{LintConfig, ProjectConfig, RuntimeArguments, LintEnabled};
+use hemtt_common::config::{LintConfig, ProjectConfig, RuntimeArguments};
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
@@ -26,7 +26,16 @@ impl Lint<LintData> for LintS74LocalArgument {
         "Checks for commands that need a local argument, used on an object that can be remote"
     }
     fn documentation(&self) -> &'static str {
-        r#"### Example
+        r#"### Configuration
+
+- **check_all**: Also check objects that are often local, depending on where the code runs. Default: false
+
+```toml
+[lints.sqf.local_argument]
+options.check_all = true
+```
+
+### Example
 
 **Incorrect**
 ```sqf
@@ -48,15 +57,18 @@ In multiplayer, every object is local to one machine, such as the player for the
 
 These are seen as objects that can be remote:
 - `cursorObject` and `cursorTarget`
-- `vehicle player`, as it is local to the driver
-- `_x` when going through `allPlayers`, `playableUnits`, `allUnits`, `allUnitsUAV`, `allDead`, `allDeadMen` or `vehicles`
+- `_x` when going through `allPlayers`
 - Variables that are only ever set to one of these
+
+With `check_all`, these are too:
+- `vehicle player`, as it is local to the driver
+- `_x` when going through `playableUnits`, `allUnits`, `allUnitsUAV`, `allDead`, `allDeadMen` or `vehicles`, as AI and empty vehicles are often local to the server
 
 Nothing is reported in a file that uses `local`. `vehicle player` is also not reported in a file that uses `driver`.
 "#
     }
     fn default_config(&self) -> LintConfig {
-        LintConfig::help().with_enabled(LintEnabled::Pedantic)
+        LintConfig::help()
     }
     fn runners(&self) -> Vec<Box<dyn AnyLintRunner<LintData>>> {
         vec![Box::new(Runner)]
@@ -92,6 +104,10 @@ impl LintRunner<LintData> for Runner {
         }
         let mut search = Search {
             database: &data.database,
+            check_all: config
+                .option("check_all")
+                .and_then(toml::Value::as_bool)
+                .unwrap_or(false),
             driver: commands.contains("driver"),
             variables: HashMap::new(),
             found: Vec::new(),
@@ -114,8 +130,8 @@ impl LintRunner<LintData> for Runner {
     }
 }
 
-const LISTS: [&str; 7] = [
-    "allPlayers",
+/// Often local to the server, only checked with `check_all`
+const OFTEN_LOCAL_LISTS: [&str; 6] = [
     "playableUnits",
     "allUnits",
     "allUnitsUAV",
@@ -126,6 +142,8 @@ const LISTS: [&str; 7] = [
 
 struct Search<'a> {
     database: &'a Database,
+    /// Also check what is often local, depending on where the code runs
+    check_all: bool,
     /// The file uses `driver`, so it can be checking who is driving
     driver: bool,
     /// Variables that can be remote, and what they are set to
@@ -182,7 +200,9 @@ impl Search<'_> {
                 .find(|command| command.eq_ignore_ascii_case(name))
                 .map(str::to_string),
             Expression::UnaryCommand(UnaryCommand::Named(command), unit, _)
-                if command.eq_ignore_ascii_case("vehicle") && !self.driver =>
+                if self.check_all
+                    && command.eq_ignore_ascii_case("vehicle")
+                    && !self.driver =>
             {
                 matches!(&**unit, Expression::NularCommand(NularCommand { name }, _)
                     if name.eq_ignore_ascii_case("player"))
@@ -223,12 +243,12 @@ impl Search<'_> {
                 // The code of these has its own `_x`
                 match command.as_str().to_ascii_lowercase().as_str() {
                     "foreach" | "foreachreversed" | "count" => {
-                        self.expression(lhs, remote_list(rhs));
+                        self.expression(lhs, self.remote_list(rhs));
                         self.expression(rhs, list);
                     }
                     "apply" | "select" | "findif" => {
                         self.expression(lhs, list);
-                        self.expression(rhs, remote_list(lhs));
+                        self.expression(rhs, self.remote_list(lhs));
                     }
                     _ => {
                         self.expression(lhs, list);
@@ -257,21 +277,26 @@ impl Search<'_> {
                 .push((wiki.name().to_string(), source, argument.full_span()));
         }
     }
-}
 
-/// The command that returned the list, also when some are left out
-fn remote_list(expression: &Expression) -> Option<&'static str> {
-    match expression {
-        Expression::NularCommand(NularCommand { name }, _) => LISTS
-            .into_iter()
-            .find(|command| command.eq_ignore_ascii_case(name)),
-        Expression::BinaryCommand(BinaryCommand::Sub, lhs, _, _) => remote_list(lhs),
-        Expression::BinaryCommand(BinaryCommand::Named(command), lhs, rhs, _)
-            if command.eq_ignore_ascii_case("select") && rhs.is_code() =>
-        {
-            remote_list(lhs)
+    /// The command that returned the list, also when some are left out
+    fn remote_list(&self, expression: &Expression) -> Option<&'static str> {
+        match expression {
+            Expression::NularCommand(NularCommand { name }, _) => {
+                if name.eq_ignore_ascii_case("allPlayers") {
+                    return Some("allPlayers");
+                }
+                OFTEN_LOCAL_LISTS
+                    .into_iter()
+                    .find(|command| self.check_all && command.eq_ignore_ascii_case(name))
+            }
+            Expression::BinaryCommand(BinaryCommand::Sub, lhs, _, _) => self.remote_list(lhs),
+            Expression::BinaryCommand(BinaryCommand::Named(command), lhs, rhs, _)
+                if command.eq_ignore_ascii_case("select") && rhs.is_code() =>
+            {
+                self.remote_list(lhs)
+            }
+            _ => None,
         }
-        _ => None,
     }
 }
 

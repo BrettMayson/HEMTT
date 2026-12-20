@@ -3,54 +3,72 @@ source: libs/sqf/tests/lints.rs
 expression: "lint(stringify! (s74_local_argument), true).0"
 ---
 [0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
-  [0m[36m┌─[0m s74_local_argument.sqf:3:26
+  [0m[36m┌─[0m s74_local_argument.sqf:2:26
   [0m[36m│[0m
-[0m[36m3[0m [0m[36m│[0m { _x allowDamage false } [0m[36mforEach[0m allPlayers;
+[0m[36m2[0m [0m[36m│[0m { _x allowDamage false } [0m[36mforEach[0m allPlayers;
   [0m[36m│[0m                          [0m[36m^^^^^^^[0m [0m[36mforEach loop can use apply[0m
   [0m[36m│[0m
   [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`
 
 
 [0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
-  [0m[36m┌─[0m s74_local_argument.sqf:6:22
+  [0m[36m┌─[0m s74_local_argument.sqf:5:22
   [0m[36m│[0m
-[0m[36m6[0m [0m[36m│[0m     { _x setFuel 1 } [0m[36mforEach[0m _this;
+[0m[36m5[0m [0m[36m│[0m     { _x setFuel 1 } [0m[36mforEach[0m _this;
   [0m[36m│[0m                      [0m[36m^^^^^^^[0m [0m[36mforEach loop can use apply[0m
   [0m[36m│[0m
   [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`
 
 
 [0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
-  [0m[36m┌─[0m s74_local_argument.sqf:7:3
+  [0m[36m┌─[0m s74_local_argument.sqf:6:3
   [0m[36m│[0m
-[0m[36m7[0m [0m[36m│[0m } [0m[36mforEach[0m ((allUnits select { alive _x }) - [player]);
+[0m[36m6[0m [0m[36m│[0m } [0m[36mforEach[0m ((allPlayers select { alive _x }) - [player]);
   [0m[36m│[0m   [0m[36m^^^^^^^[0m [0m[36mforEach loop can use apply[0m
   [0m[36m│[0m
   [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`
 
 
 [0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
-   [0m[36m┌─[0m s74_local_argument.sqf:15:18
+   [0m[36m┌─[0m s74_local_argument.sqf:12:26
    [0m[36m│[0m
-[0m[36m15[0m [0m[36m│[0m { _x setFuel 1 } [0m[36mforEach[0m _this;
+[0m[36m12[0m [0m[36m│[0m { _x allowDamage false } [0m[36mforEach[0m allUnits;
+   [0m[36m│[0m                          [0m[36m^^^^^^^[0m [0m[36mforEach loop can use apply[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`
+
+
+[0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
+   [0m[36m┌─[0m s74_local_argument.sqf:13:18
+   [0m[36m│[0m
+[0m[36m13[0m [0m[36m│[0m { _x setFuel 1 } [0m[36mforEach[0m (vehicles select { alive _x });
+   [0m[36m│[0m                  [0m[36m^^^^^^^[0m [0m[36mforEach loop can use apply[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`
+
+
+[0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
+   [0m[36m┌─[0m s74_local_argument.sqf:19:18
+   [0m[36m│[0m
+[0m[36m19[0m [0m[36m│[0m { _x setFuel 1 } [0m[36mforEach[0m _this;
    [0m[36m│[0m                  [0m[36m^^^^^^^[0m [0m[36mforEach loop can use apply[0m
    [0m[36m│[0m
    [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`
 
 
 [0m[1m[38;5;14mhelp[L-S74][0m[1m: `allowDamage` only works on local objects, `_x` from `allPlayers` can be remote[0m
-  [0m[36m┌─[0m s74_local_argument.sqf:3:3
+  [0m[36m┌─[0m s74_local_argument.sqf:2:3
   [0m[36m│[0m
-[0m[36m3[0m [0m[36m│[0m { [0m[36m_x[0m allowDamage false } forEach allPlayers;
+[0m[36m2[0m [0m[36m│[0m { [0m[36m_x[0m allowDamage false } forEach allPlayers;
   [0m[36m│[0m   [0m[36m^^[0m [0m[36mcan be remote[0m
   [0m[36m│[0m
   [0m[36m=[0m [33mhelp[0m: use `remoteExec ["allowDamage", ...]` with the object as the target, or check `local` first
 
 
-[0m[1m[38;5;14mhelp[L-S74][0m[1m: `removeAllWeapons` only works on local objects, `_x` from `allUnits` can be remote[0m
-  [0m[36m┌─[0m s74_local_argument.sqf:5:22
+[0m[1m[38;5;14mhelp[L-S74][0m[1m: `removeAllWeapons` only works on local objects, `_x` from `allPlayers` can be remote[0m
+  [0m[36m┌─[0m s74_local_argument.sqf:4:22
   [0m[36m│[0m
-[0m[36m5[0m [0m[36m│[0m     removeAllWeapons [0m[36m_x[0m;
+[0m[36m4[0m [0m[36m│[0m     removeAllWeapons [0m[36m_x[0m;
   [0m[36m│[0m                      [0m[36m^^[0m [0m[36mcan be remote[0m
   [0m[36m│[0m
   [0m[36m=[0m [33mhelp[0m: use `remoteExec ["removeAllWeapons", ...]` with the object as the target, or check `local` first
@@ -66,18 +84,9 @@ expression: "lint(stringify! (s74_local_argument), true).0"
 
 
 [0m[1m[38;5;14mhelp[L-S74][0m[1m: `setFuel` only works on local objects, `cursorTarget` can be remote[0m
-  [0m[36m┌─[0m s74_local_argument.sqf:9:1
+  [0m[36m┌─[0m s74_local_argument.sqf:8:1
   [0m[36m│[0m
-[0m[36m9[0m [0m[36m│[0m [0m[36m_target[0m setFuel 1;
+[0m[36m8[0m [0m[36m│[0m [0m[36m_target[0m setFuel 1;
   [0m[36m│[0m [0m[36m^^^^^^^[0m [0m[36mcan be remote[0m
   [0m[36m│[0m
   [0m[36m=[0m [33mhelp[0m: use `remoteExec ["setFuel", ...]` with the object as the target, or check `local` first
-
-
-[0m[1m[38;5;14mhelp[L-S74][0m[1m: `setVelocity` only works on local objects, `vehicle player` can be remote[0m
-  [0m[36m┌─[0m s74_local_argument.sqf:2:2
-  [0m[36m│[0m
-[0m[36m2[0m [0m[36m│[0m ([0m[36mvehicle player[0m) setVelocity [0, 0, 0];
-  [0m[36m│[0m  [0m[36m^^^^^^^^^^^^^^[0m [0m[36mcan be remote[0m
-  [0m[36m│[0m
-  [0m[36m=[0m [33mhelp[0m: use `remoteExec ["setVelocity", ...]` with the object as the target, or check `local` first
