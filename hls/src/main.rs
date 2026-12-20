@@ -20,6 +20,7 @@ use crate::sources::SourceSync;
 use crate::workspace::EditorWorkspaces;
 
 mod audio;
+mod call_hierarchy;
 mod code_actions;
 mod color;
 mod completion;
@@ -118,6 +119,7 @@ impl LanguageServer for Backend {
                     trigger_characters: Some(strings(&["(", ",", "\\", "_", "\""])),
                     ..CompletionOptions::default()
                 }),
+                call_hierarchy_provider: Some(CallHierarchyServerCapability::Simple(true)),
                 definition_provider: Some(OneOf::Left(true)),
                 references_provider: Some(OneOf::Left(true)),
                 document_highlight_provider: Some(OneOf::Left(true)),
@@ -322,6 +324,28 @@ impl LanguageServer for Backend {
             return Ok(Some(locals));
         }
         Ok(globals::references_at(url, position, include_declaration).await)
+    }
+
+    async fn prepare_call_hierarchy(
+        &self,
+        params: CallHierarchyPrepareParams,
+    ) -> Result<Option<Vec<CallHierarchyItem>>> {
+        let params = params.text_document_position_params;
+        Ok(call_hierarchy::prepare(&params.text_document.uri, params.position).await)
+    }
+
+    async fn incoming_calls(
+        &self,
+        params: CallHierarchyIncomingCallsParams,
+    ) -> Result<Option<Vec<CallHierarchyIncomingCall>>> {
+        Ok(call_hierarchy::incoming(&params.item))
+    }
+
+    async fn outgoing_calls(
+        &self,
+        params: CallHierarchyOutgoingCallsParams,
+    ) -> Result<Option<Vec<CallHierarchyOutgoingCall>>> {
+        Ok(call_hierarchy::outgoing(&params.item))
     }
 
     async fn document_highlight(
