@@ -52,7 +52,7 @@ options.ignore = [
     }
 }
 
-fn is_project_func(var_lower: &str, project: &ProjectConfig) -> bool {
+pub(super) fn is_project_func(var_lower: &str, project: &ProjectConfig) -> bool {
     let prefix = project.prefix().to_lowercase();
     var_lower.starts_with(&prefix) && var_lower.contains("_fnc_")
 }

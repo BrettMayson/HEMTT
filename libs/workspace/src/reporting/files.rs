@@ -93,6 +93,12 @@ impl WorkspaceFiles {
     }
 
     #[must_use]
+    /// The content of a file, empty if it can't be read
+    pub fn content(&self, path: &WorkspacePath) -> Rc<str> {
+        self.get(path).source
+    }
+
+    #[must_use]
     /// The line of the file that contains the offset
     pub fn line_at(&self, path: &WorkspacePath, offset: usize) -> Option<String> {
         let source = self.get(path).source;
