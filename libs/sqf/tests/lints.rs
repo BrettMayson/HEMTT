@@ -44,6 +44,7 @@ lint!(s11_if_not_else, true);
 lint!(s12_invalid_args, false);
 lint!(s13_undefined, false);
 lint!(s14_unused, false);
+lint!(s14_maybe_used, false);
 lint!(s15_shadowed, false);
 lint!(s16_not_private, false);
 lint!(s16_macro, false);
