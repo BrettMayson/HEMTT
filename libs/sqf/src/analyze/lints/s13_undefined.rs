@@ -126,7 +126,7 @@ impl Code for CodeS13Undefined {
         "L-S13"
     }
     fn link(&self) -> Option<&str> {
-        Some("/analysis/sqf.html#undefined")
+        Some("/lints/sqf.html#undefined")
     }
     fn message(&self) -> String {
         format!("Undefined variable `{}`", self.variable)

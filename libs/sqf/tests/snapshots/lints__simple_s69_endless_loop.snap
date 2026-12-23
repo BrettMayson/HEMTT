@@ -1,0 +1,29 @@
+---
+source: libs/sqf/tests/lints.rs
+expression: "lint(stringify! (s69_endless_loop), true).0"
+---
+[0m[1m[38;5;11mwarning[L-S69][0m[1m: loop never waits or stops[0m
+  [0m[36m┌─[0m s69_endless_loop.sqf:1:1
+  [0m[36m│[0m
+[0m[36m1[0m [0m[36m│[0m [0m[33mwhile {true[0m} do {
+  [0m[36m│[0m [0m[33m^^^^^^^^^^^[0m [0m[33mruns as often as possible[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [33mhelp[0m: add a `sleep`, or a condition
+
+
+[0m[1m[38;5;11mwarning[L-S69][0m[1m: loop never waits or stops[0m
+  [0m[36m┌─[0m s69_endless_loop.sqf:4:1
+  [0m[36m│[0m
+[0m[36m4[0m [0m[36m│[0m [0m[33mwhile {true[0m} do {
+  [0m[36m│[0m [0m[33m^^^^^^^^^^^[0m [0m[33mruns as often as possible[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [33mhelp[0m: add a `sleep`, or a condition
+
+
+[0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
+   [0m[36m┌─[0m s69_endless_loop.sqf:17:33
+   [0m[36m│[0m
+[0m[36m17[0m [0m[36m│[0m     { if (_x) then { break }; } [0m[36mforEach[0m [true, false];
+   [0m[36m│[0m                                 [0m[36m^^^^^^^[0m [0m[36mforEach loop can use apply[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`

@@ -22,8 +22,18 @@ impl Lint<LintData> for LintS37CallingUserCode {
         "Checks for user code possibly being called"
     }
     fn documentation(&self) -> &'static str {
-        r#"
-        ### Example
+        r#"### Configuration
+
+- **ignore**: Variables that are not reported. Default: `[]`
+- **check_ui_namespace**: Also check `uiNamespace`. Default: only with `--pedantic`
+
+```toml
+[lints.sqf.calling_user_code]
+options.ignore = ["abe_cached_code"]
+options.check_ui_namespace = true
+```
+
+### Example
 
 **Incorrect**
 ```sqf
@@ -35,11 +45,17 @@ x || setting
 setting = profileNamespace getVariable "test";
 x || (setting isEqualTo true)
 ```
+
+### Explanation
+
+`profileNamespace` is saved in a file that players can edit. When a variable from it is called, or used where code is allowed, like the right side of `||`, the code a player put there is run.
+
+`uiNamespace` isn't saved, but other mods and missions can write to it. It is often used to keep code for later, so it is only checked with `--pedantic`.
 "#
     }
 
     fn default_config(&self) -> LintConfig {
-        LintConfig::warning().with_enabled(hemtt_common::config::LintEnabled::Pedantic)
+        LintConfig::warning()
     }
     fn runners(&self) -> Vec<Box<dyn AnyLintRunner<LintData>>> {
         vec![Box::new(Runner)]
@@ -54,7 +70,7 @@ impl LintRunner<LintData> for Runner {
         _project: Option<&hemtt_common::config::ProjectConfig>,
         config: &hemtt_common::config::LintConfig,
         processed: Option<&hemtt_workspace::reporting::Processed>,
-        _runtime: &hemtt_common::config::RuntimeArguments,
+        runtime: &hemtt_common::config::RuntimeArguments,
         target: &Statements,
         _data: &LintData,
     ) -> hemtt_workspace::reporting::Codes {
@@ -69,9 +85,16 @@ impl LintRunner<LintData> for Runner {
         } else {
             vec![]
         };
+        let check_ui_namespace = config
+            .option("check_ui_namespace")
+            .and_then(toml::Value::as_bool)
+            .unwrap_or_else(|| runtime.is_pedantic());
         let mut errors: Codes = Vec::new();
         for issue in target.issues() {
-            if let Issue::CallingUserCode { span, var } = issue {
+            if let Issue::CallingUserCode { span, var, saved } = issue {
+                if !saved && !check_ui_namespace {
+                    continue;
+                }
                 if ignore.iter().any(|s| s.eq_ignore_ascii_case(var.as_str())) {
                     continue;
                 }
@@ -100,7 +123,7 @@ impl Code for CodeS37CallingUserCode {
         "L-S37"
     }
     fn link(&self) -> Option<&str> {
-        Some("/analysis/sqf.html#calling_user_code")
+        Some("/lints/sqf.html#calling_user_code")
     }
     fn message(&self) -> String {
         "Calling user code".to_string()

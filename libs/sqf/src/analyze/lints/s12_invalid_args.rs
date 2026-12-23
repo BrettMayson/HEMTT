@@ -179,7 +179,7 @@ impl Code for CodeS12InvalidArgs {
         "L-S12"
     }
     fn link(&self) -> Option<&str> {
-        Some("/analysis/sqf.html#invalid_args")
+        Some("/lints/sqf.html#invalid_args")
     }
     fn message(&self) -> String {
         self.variant.message(&self.command)

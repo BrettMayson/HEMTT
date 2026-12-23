@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{fixture, run, write};
+use common::{cba_project, fixture, run, write};
 use hemtt::Error;
 use hemtt_test::directory::TemporaryDirectory;
 use sealed_test::prelude::*;
@@ -93,12 +93,46 @@ fn help_only_fails_with_error_on_all() {
 #[sealed_test]
 fn pedantic_enables_more_lints() {
     let _directory = clean_workspace();
-    write("addons/main/unused.sqf", "private _unused = 1;\n");
-    run(&["check"]).succeeds().does_not_print("L-S14");
+    write("addons/main/shadowed.sqf", SHADOWED);
+    run(&["check"]).succeeds().does_not_print("L-S15");
     run(&["check", "--pedantic"])
         .succeeds()
-        .prints("help[L-S14]")
-        .prints("Unused variable `_unused`");
+        .prints("help[L-S15]")
+        .prints("Shadowing variable `_a`");
+}
+
+/// What a called function might use is only reported with `--pedantic`
+#[sealed_test]
+fn pedantic_unused_before_calls() {
+    let _directory = clean_workspace();
+    write(
+        "addons/main/unused.sqf",
+        "private _maybe = 1;\n[] call my_fnc_a;\nprivate _unused = 2;\n",
+    );
+    run(&["check"])
+        .succeeds()
+        .prints("Unused variable `_unused`")
+        .does_not_print("`_maybe`");
+    run(&["check", "--pedantic"])
+        .succeeds()
+        .prints("Unused variable `_unused`")
+        .prints("Unused variable `_maybe`");
+}
+
+/// Players can only edit what is saved in their profile
+#[sealed_test]
+fn pedantic_user_code_in_ui_namespace() {
+    let _directory = clean_workspace();
+    write(
+        "addons/main/user.sqf",
+        "call (profileNamespace getVariable 'my_saved');\ncall (uiNamespace getVariable 'my_cached');\n",
+    );
+    run(&["check"])
+        .prints("variable `my_saved` may be user code")
+        .does_not_print("my_cached");
+    run(&["check", "--pedantic"])
+        .prints("variable `my_saved` may be user code")
+        .prints("variable `my_cached` may be user code");
 }
 
 #[sealed_test]
@@ -170,6 +204,9 @@ fn missing_project_config_fails() {
 
 // `-L`, explicit lints
 
+/// Only reported by the pedantic S15
+const SHADOWED: &str = "private _a = 1;\nsystemChat str _a;\nprivate _a = 2;\nsystemChat str _a;\n";
+
 const IF_NOT_ELSE: &str = "if (!alive player) then { systemChat 'a' } else { systemChat 'b' };\n";
 
 #[sealed_test]
@@ -189,15 +226,15 @@ fn explicit_lint_enables_a_disabled_lint() {
 fn explicit_lint_only_enables_the_named_lint() {
     let _directory = clean_workspace();
     write("addons/main/not.sqf", IF_NOT_ELSE);
-    write("addons/main/unused.sqf", "private _unused = 1;\n");
+    write("addons/main/shadowed.sqf", SHADOWED);
     run(&["check", "-L", "S11"])
         .succeeds()
         .prints("L-S11")
-        .does_not_print("L-S14");
-    run(&["check", "-L", "S11", "-L", "unused"])
+        .does_not_print("L-S15");
+    run(&["check", "-L", "S11", "-L", "shadowed"])
         .succeeds()
         .prints("L-S11")
-        .prints("L-S14");
+        .prints("L-S15");
 }
 
 #[sealed_test]
@@ -255,4 +292,145 @@ fn explicit_config_lint() {
     for i in 0..8 {
         explicit.prints(&format!("external class External{i} is never used"));
     }
+}
+
+/// Files other than `config.cpp` are replaced by their rapified version, the
+/// report should show what was checked
+#[sealed_test]
+fn shows_the_source_of_rapified_files() {
+    let _directory = cba_project();
+    write(
+        "addons/main/data/box.rvmat",
+        "ambient[] = {1, 1, 1, 1};\nspecularPower = \"10 + 10\";\n",
+    );
+    run(&["check"])
+        .prints("L-C12")
+        .prints("box.rvmat:2:18")
+        .prints("10 + 10");
+}
+
+/// Files of the game are only known when the P drive is required
+#[sealed_test]
+fn missing_game_files() {
+    let _directory = cba_project();
+    let mut pbo = hemtt_pbo::WritablePbo::new();
+    pbo.add_file("data\\tst_real.paa", std::io::Cursor::new(vec![1]))
+        .unwrap();
+    fs_err::create_dir_all("arma3/Addons").unwrap();
+    pbo.write(
+        &mut fs_err::File::create("arma3/Addons/ui_f.pbo").unwrap(),
+        true,
+    )
+    .unwrap();
+    write(
+        "addons/main/functions/fnc_files.sqf",
+        r#"[
+    "\a3\ui_f\data\tst_fake.paa",
+    "a3\ui_f\data\TST_REAL.paa",
+    "\a3\tst_unknown\data\tst_other.paa"
+]
+"#,
+    );
+    run(&["check"]).does_not_print("tst_fake").succeeds();
+
+    let project = common::read(".hemtt/project.toml");
+    write(
+        ".hemtt/project.toml",
+        format!("{project}\n[hemtt.check]\npdrive = \"require\"\n"),
+    );
+    run(&["check"])
+        .prints("L-S32")
+        .prints(r"file '\a3\ui_f\data\tst_fake.paa' was not found in the game")
+        .does_not_print("TST_REAL")
+        .does_not_print("tst_other")
+        .succeeds();
+}
+
+const NOT: &str = "hint str !(_this == 1);\n";
+
+#[sealed_test]
+fn baseline_hides_what_is_known() {
+    let _directory = clean_workspace();
+    write("addons/main/old.sqf", format!("{NOT}{NOT}"));
+    run(&["check", "--baseline-write", "baseline.json"])
+        .prints("Wrote a baseline with 2 reports")
+        .does_not_print("L-S19")
+        .succeeds();
+    run(&["check", "-e", "--baseline-file", "baseline.json"])
+        .prints("2 of 2 reports are in the baseline")
+        .does_not_print("L-S19")
+        .succeeds();
+
+    // Moved to other lines
+    write(
+        "addons/main/old.sqf",
+        format!("hint 'new';\n\nif (true) then {{\n    {NOT}}};\n{NOT}"),
+    );
+    run(&["check", "-e", "--baseline-file", "baseline.json"])
+        .does_not_print("L-S19")
+        .succeeds();
+
+    // One more of the same
+    write("addons/main/old.sqf", format!("{NOT}{NOT}{NOT}"));
+    let result = run(&["check", "-e", "--baseline-file", "baseline.json"]);
+    assert!(matches!(result.fails(), Error::ReportFailed));
+    assert_eq!(result.output.matches("[L-S19]").count(), 1);
+
+    // In another file
+    write("addons/main/old.sqf", format!("{NOT}{NOT}"));
+    write("addons/main/new.sqf", NOT);
+    let result = run(&["check", "--baseline-file", "baseline.json"]);
+    result.prints("new.sqf:1:10").does_not_print("BCCW1");
+    assert_eq!(result.output.matches("[L-S19]").count(), 1);
+}
+
+#[sealed_test]
+fn baseline_is_stale() {
+    let _directory = clean_workspace();
+    write("addons/main/old.sqf", format!("{NOT}{NOT}"));
+    run(&["check", "--baseline-write", "baseline.json"]).succeeds();
+    write("addons/main/old.sqf", "hint 'fixed';\n");
+    run(&["check", "--baseline-file", "baseline.json"])
+        .prints("warning[BCCW1]")
+        .prints("2 reports in the baseline no longer exist:")
+        .prints("addons/main/old.sqf: L-S19 Unneeded Not (2 times)")
+        .succeeds();
+    run(&["check", "-e", "--baseline-file", "baseline.json"]).fails();
+}
+
+/// The checks stop after an error, so what comes after is not known
+#[sealed_test]
+fn baseline_with_errors() {
+    let _directory = clean_workspace();
+    write("addons/main/old.sqf", NOT);
+    run(&["check", "--baseline-write", "baseline.json"]).succeeds();
+    write("addons/main/old.sqf", "private _a = ;\n");
+    run(&["check", "--baseline-file", "baseline.json"])
+        .prints("error[SPE2]")
+        .does_not_print("BCCW1")
+        .fails();
+    let before = common::read("baseline.json");
+    run(&["check", "--baseline-write", "baseline.json"])
+        .prints("The baseline was not written")
+        .prints("error[SPE2]")
+        .fails();
+    assert_eq!(before, common::read("baseline.json"));
+}
+
+#[sealed_test]
+fn baseline_is_not_valid() {
+    let _directory = clean_workspace();
+    run(&["check", "--baseline-file", "missing.json"]).fails();
+    write("baseline.json", "{}");
+    assert!(matches!(
+        run(&["check", "--baseline-file", "baseline.json"]).fails(),
+        Error::Baseline(..)
+    ));
+    write("baseline.json", r#"{"version": 99, "entries": []}"#);
+    assert!(
+        run(&["check", "--baseline-file", "baseline.json"])
+            .fails()
+            .to_string()
+            .contains("version 99 is not supported")
+    );
 }

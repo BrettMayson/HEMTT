@@ -138,6 +138,10 @@ pub fn rapify(
         configreport.push_to_addon(addon);
         return Ok(report);
     }
+    if hemtt_config::files::is_model_config(path) {
+        configreport.push_to_addon(addon);
+        return Ok(report);
+    }
     let mut config = configreport.config().clone();
     let out = if std::path::Path::new(&path.filename())
         .extension()
@@ -193,6 +197,9 @@ pub fn rapify(
         );
         configreport.push_to_addon(addon);
         return Ok(report);
+    }
+    if &out == path && !report.is_empty() {
+        report.keep_source(path.to_owned(), path.read_to_string()?);
     }
     let mut output = match out.create_file() {
         Ok(output) => output,

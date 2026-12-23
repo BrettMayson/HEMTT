@@ -69,3 +69,14 @@ options.ignore = [
 options.ignore = [
     "MyModEvent",
 ]
+
+[lints.sqf.cognitive_complexity]
+enabled = true
+options.max = 70
+
+[lints.sqf.wait_until]
+enabled = true
+
+[lints.sqf.function_length]
+enabled = true
+options.max = 200

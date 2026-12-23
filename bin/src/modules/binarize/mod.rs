@@ -21,7 +21,7 @@ use self::error::{
 use self::error::{
     bbe4_missing_textures::MissingTextures, bbe6_missing_pdrive::MissingPDrive,
     bbe8_invalid_material_texture_path::InvalidMaterialTexturePath, bbe9_invalid_p3d::InvalidP3D,
-    bbe10_binarize_crashed::BinarizeCrashed, bbe11_missing_proxies::MissingProxies,
+    bbe10_binarize_crashed::BinarizeCrashed, bbe11_missing_proxies::MissingProxies, bbe12_texture_size::TextureSize,
 };
 use super::Module;
 use crate::{
@@ -210,6 +210,9 @@ impl Module for Binarize {
                                 entry.as_str().to_string(),
                                 missing_proxies,
                             ));
+                        let odd_sizes = odd_texture_sizes(ctx, &dependencies);
+                        if !odd_sizes.is_empty() {
+                            report.push(TextureSize::code(entry.as_str().to_string(), odd_sizes));
                         }
                         let (invalid_textures, invalid_materials) = p3d.invalid_paths();
                         let mut invalid_paths = invalid_textures;
@@ -802,6 +805,31 @@ fn hash_filename(filename: &str) -> String {
     let mut hasher = Sha1::new();
     hasher.update(filename.as_bytes());
     format!("{:x}", hasher.finalize())
+}
+
+/// The textures from the project with a size that is not a power of two
+fn odd_texture_sizes(ctx: &Context, dependencies: &[String]) -> Vec<(String, (u16, u16))> {
+    let expected_paths = ctx.config().expected_paths();
+    let mut odd: Vec<_> = dependencies
+        .iter()
+        .filter_map(|texture| {
+            let path = texture.trim_start_matches('\\');
+            let lower = path.to_ascii_lowercase();
+            if lower
+                .rsplit_once('.')
+                .is_none_or(|(_, extension)| extension != "paa")
+                || !expected_paths.iter().any(|p| lower.starts_with(p))
+            {
+                return None;
+            }
+            let located = ctx.workspace_path().locate(&format!("\\{path}")).ok()??;
+            let (width, height) = hemtt_paa::Paa::read_size(located.path.open_file().ok()?).ok()?;
+            (!width.is_power_of_two() || !height.is_power_of_two())
+                .then(|| (texture.clone(), (width, height)))
+        })
+        .collect();
+    odd.sort();
+    odd
 }
 
 #[cfg(test)]
