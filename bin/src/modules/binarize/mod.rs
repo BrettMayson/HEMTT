@@ -210,6 +210,7 @@ impl Module for Binarize {
                                 entry.as_str().to_string(),
                                 missing_proxies,
                             ));
+                        }
                         let odd_sizes = odd_texture_sizes(ctx, &dependencies);
                         if !odd_sizes.is_empty() {
                             report.push(TextureSize::code(entry.as_str().to_string(), odd_sizes));
