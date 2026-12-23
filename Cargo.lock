@@ -1929,6 +1929,7 @@ dependencies = [
  "fs-err",
  "hemtt-common",
  "hemtt-pbo",
+ "hemtt-test",
  "intervaltree",
  "linkme",
  "paste",
