@@ -21,7 +21,7 @@ use self::error::{
 use self::error::{
     bbe4_missing_textures::MissingTextures, bbe6_missing_pdrive::MissingPDrive,
     bbe8_invalid_material_texture_path::InvalidMaterialTexturePath, bbe9_invalid_p3d::InvalidP3D,
-    bbe10_binarize_crashed::BinarizeCrashed, bbe12_texture_size::TextureSize,
+    bbe10_binarize_crashed::BinarizeCrashed, bbe11_missing_proxies::MissingProxies, bbe12_texture_size::TextureSize,
 };
 use super::Module;
 use crate::{
@@ -202,6 +202,14 @@ impl Module for Binarize {
                                 *pdrive_option == PDriveOption::Ignore,
                             );
                             report.push(diag);
+                        }
+                        let missing_proxies = p3d
+                            .missing_proxies(ctx.workspace_path(), ctx.config().expected_paths())?;
+                        if !missing_proxies.is_empty() {
+                            report.push(MissingProxies::code(
+                                entry.as_str().to_string(),
+                                missing_proxies,
+                            ));
                         }
                         let odd_sizes = odd_texture_sizes(ctx, &dependencies);
                         if !odd_sizes.is_empty() {
