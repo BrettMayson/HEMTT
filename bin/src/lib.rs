@@ -8,6 +8,7 @@ pub mod baseline;
 pub mod commands;
 pub mod context;
 pub mod controller;
+pub mod coverage;
 pub mod error;
 pub mod executor;
 pub mod link;

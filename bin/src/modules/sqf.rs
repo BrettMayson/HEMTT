@@ -2,15 +2,21 @@ use std::{io::Write, sync::Arc};
 
 use hemtt_common::version::Version;
 use hemtt_sqf::{
+    Statements,
     analyze::{
         create_lint_manager, inspector::project_functions::ProjectFunctions, lint_all, lint_check,
     },
     parser::database::Database,
 };
-use hemtt_workspace::reporting::{Code, CodesExt, Diagnostic, Severity};
+use hemtt_workspace::{
+    WorkspacePath,
+    reporting::{Code, CodesExt, Diagnostic, Processed, Severity},
+};
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 
-use crate::{context::Context, error::Error, progress::progress_bar, report::Report};
+use crate::{
+    context::Context, coverage::Coverage, error::Error, progress::progress_bar, report::Report,
+};
 
 use super::Module;
 
@@ -88,6 +94,8 @@ impl Module for SQFCompiler {
                 return Ok(report);
             }
         };
+        let state = ctx.state();
+        let coverage = state.try_get::<Coverage>();
         let progress = progress_bar(entries.len() as u64).with_message("Compiling SQF");
         let reports = entries
             .par_iter()
@@ -128,6 +136,9 @@ impl Module for SQFCompiler {
                 {
                     if *mode == SqfcMode::Exclude {
                         trace!("sqfc excluded for {}", entry);
+                        if let Some(coverage) = coverage {
+                            coverage.unmeasured(entry);
+                        }
                     } else if processed.no_rapify() {
                         // e.g. `#pragma hemtt flag pe26_ignore_unsupported_builtin`,
                         // the game has to preprocess the plain SQF itself
@@ -135,6 +146,9 @@ impl Module for SQFCompiler {
                             "sqfc skipped for {}, it must be preprocessed by the game",
                             entry
                         );
+                        if let Some(coverage) = coverage {
+                            coverage.unmeasured(entry);
+                        }
                     } else {
                         // The variant the game uses when started with `-debug`
                         let debug = if processed.uses_debug_macro() {
@@ -144,14 +158,16 @@ impl Module for SQFCompiler {
                             None
                         };
                         let mut buffer = Vec::new();
-                        match (
-                            sqf.optimize().compile_with_debug_to_writer(
-                                &processed,
-                                debug.as_ref().map(|(sqf, processed)| (sqf, processed)),
-                                &mut buffer,
-                            ),
-                            mode,
-                        ) {
+                        let sqf = sqf.optimize();
+                        let compiled = compile(&sqf, &processed, debug.as_ref(), &mut buffer);
+                        if let Some(coverage) = coverage {
+                            if compiled.is_ok() && *mode == SqfcMode::Compile {
+                                measure(coverage, entry, &processed, sqf, debug, &mut buffer);
+                            } else {
+                                coverage.unmeasured(entry);
+                            }
+                        }
+                        match (compiled, mode) {
                             (Ok(()), SqfcMode::Compile) => {
                                 entry
                                     .with_extension("sqfc")?
@@ -257,6 +273,41 @@ impl Module for SQFCompiler {
         }
 
         Ok(report)
+    }
+}
+
+fn compile(
+    sqf: &Statements,
+    processed: &Processed,
+    debug: Option<&(Statements, Processed)>,
+    buffer: &mut Vec<u8>,
+) -> Result<(), hemtt_sqf::Error> {
+    sqf.compile_with_debug_to_writer(
+        processed,
+        debug.map(|(sqf, processed)| (sqf, processed)),
+        buffer,
+    )
+}
+
+/// Replace the compiled file in `buffer` with one that reports what the game runs of it
+fn measure(
+    coverage: &Coverage,
+    entry: &WorkspacePath,
+    processed: &Processed,
+    sqf: Statements,
+    debug: Option<(Statements, Processed)>,
+    buffer: &mut Vec<u8>,
+) {
+    let sqf = coverage.mark(sqf, processed);
+    let debug = debug.map(|(sqf, processed)| (coverage.mark_variant(sqf, &processed), processed));
+    let mut measured = Vec::new();
+    match compile(&sqf, processed, debug.as_ref(), &mut measured) {
+        Ok(()) => *buffer = measured,
+        // the markers can be too much for a file that is almost at a limit
+        Err(e) => {
+            debug!("no coverage for {entry}: {e}");
+            coverage.unmeasured(entry);
+        }
     }
 }
 
