@@ -28,6 +28,9 @@ vfs = { workspace = true }
 
 tower-lsp = { workspace = true, optional = true }
 
+[dev-dependencies]
+hemtt-test = { path = "../testing" }
+
 [features]
 default = []
 lsp = ["tower-lsp"]

@@ -144,6 +144,10 @@ impl Code for CodeS38DirectPrivate {
         "declaration followed by assignment".to_string()
     }
 
+    fn can_replace(&self) -> bool {
+        false
+    }
+
     fn suggestion(&self) -> Option<String> {
         Some(format!("private {} = <value>", self.variable))
     }

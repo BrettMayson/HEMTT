@@ -2,7 +2,7 @@ use crate::{
     analyze::{inspector::Issue, LintData},
     Statements,
 };
-use hemtt_common::config::{LintConfig, LintEnabled};
+use hemtt_common::config::{LintConfig};
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
@@ -31,7 +31,7 @@ _z = 6;
 
 ### Explanation
 
-Checks local variables that are not private.
+Checks local variables that are not private. Without `private`, a variable with the same name in the code that called this function is changed instead.
 
 ### Ignoring False Positives
 
@@ -44,7 +44,7 @@ _fromUpper = 5;
 "#
     }
     fn default_config(&self) -> LintConfig {
-        LintConfig::help().with_enabled(LintEnabled::Pedantic)
+        LintConfig::help()
     }
     fn runners(&self) -> Vec<Box<dyn AnyLintRunner<LintData>>> {
         vec![Box::new(Runner)]
