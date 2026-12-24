@@ -113,6 +113,7 @@ lint!(s68_division_by_zero, true);
 lint!(s69_endless_loop, true);
 lint!(s70_wait_until, true);
 lint!(s71_function_length, true);
+lint!(s73_remote_exec_code, true);
 lint!(s74_local_argument, true);
 lint!(s74_local_argument_checked, true);
 lint!(s75_cognitive_complexity, true);
