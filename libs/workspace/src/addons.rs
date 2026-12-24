@@ -13,6 +13,7 @@ use tracing::{trace, warn};
 
 use crate::WorkspacePath;
 use crate::position::Position;
+use crate::remote_exec::RemoteExec;
 use crate::reporting::{Code, Mapping};
 
 #[derive(thiserror::Error, Debug, PartialEq, Eq)]
@@ -300,6 +301,7 @@ impl MentionedFunctions {
 pub struct BuildData {
     required_version: Arc<RwLock<Option<RequiredVersion>>>,
     localizations: Arc<Mutex<Localizations>>,
+    remote_exec: Arc<Mutex<RemoteExec>>,
     functions_defined: Arc<Mutex<DefinedFunctions>>,
     functions_used: Arc<Mutex<UsedFunctions>>,
     functions_mentioned: Arc<Mutex<Vec<MentionedFunctions>>>,
@@ -313,6 +315,7 @@ impl BuildData {
         Self {
             required_version: Arc::new(RwLock::new(None)),
             localizations: Arc::new(Mutex::new(Vec::new())),
+            remote_exec: Arc::default(),
             functions_defined: Arc::new(Mutex::new(HashSet::new())),
             functions_used: Arc::new(Mutex::new(Vec::new())),
             functions_mentioned: Arc::new(Mutex::new(Vec::new())),
@@ -351,6 +354,11 @@ impl BuildData {
     /// Fetches the localizations
     pub fn localizations(&self) -> Arc<Mutex<Localizations>> {
         self.localizations.clone()
+    }
+    #[must_use]
+    /// Fetches the rules and uses of `remoteExec`
+    pub fn remote_exec(&self) -> Arc<Mutex<RemoteExec>> {
+        self.remote_exec.clone()
     }
     #[must_use]
     /// Fetches the used functions

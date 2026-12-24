@@ -190,6 +190,58 @@ fn fsm_sqf_syntax_error() {
     run(&["check"]).prints("SPE").prints("test.fsm:9:").fails();
 }
 
+// L-S72
+
+const REMOTE_EXEC: &str = "class CfgRemoteExec {
+    class Functions {
+        mode = 1;
+        class test_fnc_everywhere {};
+        class test_fnc_server { allowedTargets = 2; };
+    };
+    class Commands {
+        mode = 0;
+    };
+};
+";
+
+const REMOTE_EXEC_CALLS: &str = r#"
+[] remoteExec ["test_fnc_everywhere", 0];
+[] remoteExec ["test_fnc_server", 2];
+[] remoteExec ["test_fnc_server", -2];
+[] remoteExecCall ["test_fnc_other"];
+"a" remoteExec ["hint", 0];
+"#;
+
+#[sealed_test]
+fn s72_remote_exec_from_config() {
+    let _directory = project();
+    main_config("2.10", REMOTE_EXEC);
+    write("addons/secondary/calls.sqf", REMOTE_EXEC_CALLS);
+    run(&["check"]).does_not_print("L-S72");
+    let result = run(&["check", "--pedantic"]);
+    result
+        .prints("`test_fnc_server`")
+        .prints("only allowed on the server")
+        .prints("`test_fnc_other`")
+        .prints("it is not in `CfgRemoteExec >> Functions`")
+        .prints("`hint`")
+        .prints("`CfgRemoteExec >> Commands` has `mode = 0`");
+    assert_eq!(result.output.matches("[L-S72]").count(), 3);
+}
+
+/// Only for the code of the mission
+#[sealed_test]
+fn s72_remote_exec_from_mission() {
+    let _directory = project();
+    main_config("2.10", "");
+    write("addons/main/mission.VR/description.ext", REMOTE_EXEC);
+    write("addons/main/mission.VR/calls.sqf", REMOTE_EXEC_CALLS);
+    write("addons/secondary/calls.sqf", REMOTE_EXEC_CALLS);
+    let result = run(&["check", "--pedantic"]);
+    result.prints("mission.VR/calls.sqf:4");
+    assert_eq!(result.output.matches("[L-S72]").count(), 3);
+}
+
 // L-C24
 
 /// Writes the config of an addon, with the addons it requires

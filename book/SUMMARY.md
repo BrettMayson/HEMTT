@@ -28,6 +28,7 @@
   - [check](commands/check.md)
   - [clean](commands/clean.md)
   - [dev](commands/dev.md)
+  - [docs](commands/docs.md)
   - [doctor](commands/doctor.md)
   - [explain](commands/explain.md)
   - [format](commands/format.md)

@@ -9,6 +9,7 @@
 //! The main entrypoint to this is the [`Statements`][crate::Statements] struct, which can be
 //! converted to a serializable [`Compiled`] via [`Statements::compile`][crate::Statements].
 
+pub mod coverage;
 pub mod optimizer;
 pub mod serializer;
 

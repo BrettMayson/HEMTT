@@ -48,6 +48,19 @@ fn short_circuit_nesting() {
     insta::assert_snapshot!(out);
 }
 
+/// A marker in front of the first statement of each line, with the line as its id here
+#[test]
+fn coverage_markers() {
+    let (_, processed, statements) = process("coverage");
+    let marked = statements.optimize().with_markers(&mut |offset| {
+        processed
+            .mapping(offset)
+            .map(|mapping| mapping.original().start().line())
+    });
+    marked.compile(&processed).unwrap();
+    insta::assert_snapshot!(render_statements(&marked).join("\n"));
+}
+
 /// The nested blocks keep their original source for the game's error messages, so render the
 /// expressions themselves
 fn render_statements(statements: &Statements) -> Vec<String> {

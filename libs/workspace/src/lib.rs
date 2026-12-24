@@ -21,6 +21,7 @@ pub mod missing;
 pub mod path;
 pub mod pdrive;
 pub mod position;
+pub mod remote_exec;
 pub mod reporting;
 pub mod source;
 
