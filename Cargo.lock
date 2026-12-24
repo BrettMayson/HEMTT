@@ -1595,7 +1595,7 @@ dependencies = [
  "glob",
  "hemtt-common",
  "hemtt-config",
- "hemtt-format",
+ "hemtt-fsm",
  "hemtt-p3d",
  "hemtt-paa",
  "hemtt-pbo",
@@ -1680,7 +1680,6 @@ dependencies = [
  "fs-err",
  "gag",
  "git2",
- "glob",
  "regex",
  "rustversion",
  "serde",
@@ -1705,6 +1704,7 @@ dependencies = [
  "fs-err",
  "glob",
  "hemtt-common",
+ "hemtt-paa",
  "hemtt-p3d",
  "hemtt-preprocessor",
  "hemtt-workspace",
@@ -1721,13 +1721,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "hemtt-format"
+name = "hemtt-fsm"
 version = "1.24.0"
 dependencies = [
- "fs-err",
- "insta",
- "paste",
- "thiserror 2.0.21",
+ "hemtt-common",
+ "hemtt-config",
+ "hemtt-preprocessor",
+ "hemtt-sqf",
+ "hemtt-workspace",
+ "tracing",
 ]
 
 [[package]]
@@ -1740,7 +1742,7 @@ dependencies = [
  "fs-err",
  "hemtt-common",
  "hemtt-config",
- "hemtt-format",
+ "hemtt-fsm",
  "hemtt-p3d",
  "hemtt-paa",
  "hemtt-preprocessor",
@@ -1870,6 +1872,7 @@ dependencies = [
  "chumsky",
  "float-ord",
  "fs-err",
+ "glob",
  "hemtt-common",
  "hemtt-lzo",
  "hemtt-preprocessor",
@@ -1926,6 +1929,7 @@ dependencies = [
  "fs-err",
  "hemtt-common",
  "hemtt-pbo",
+ "hemtt-test",
  "intervaltree",
  "linkme",
  "paste",

@@ -8,6 +8,7 @@ members = [
 
     "libs/common",
     "libs/config",
+    "libs/fsm",
     "libs/format",
     "libs/lzo",
     "libs/p3d",

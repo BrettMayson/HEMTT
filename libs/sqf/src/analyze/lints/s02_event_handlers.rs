@@ -645,6 +645,10 @@ impl Code for CodeS02IncorrectCommand {
         format!("not supported by command `{}`", self.command)
     }
 
+    fn can_replace(&self) -> bool {
+        false
+    }
+
     fn suggestion(&self) -> Option<String> {
         if self.alternatives.len() == 1 {
             if self.alternatives[0].1 {

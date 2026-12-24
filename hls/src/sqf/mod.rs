@@ -2,6 +2,7 @@ mod compiled;
 pub mod events;
 mod goto;
 pub mod hover;
+mod inlay;
 mod lints;
 mod locals;
 pub mod rename;
