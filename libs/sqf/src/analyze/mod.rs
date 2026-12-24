@@ -13,11 +13,11 @@ use hemtt_common::{
     toml_lint::{TomlLintDef, TomlLintSqfTarget},
 };
 use hemtt_workspace::{
-    addons::{Addon, DefinedFunctions, Localizations, UsedFunctions},
+    addons::{Addon, DefinedFunctions, Localizations, MentionedFunctions, UsedFunctions},
     lint::LintManager,
     lint_manager,
     remote_exec::RemoteExecCall,
-    reporting::{Code, Codes, Processed, TomlLintCode},
+    reporting::{Code, Codes, Diagnostic, Processed, Severity, TomlLintCode},
 };
 use lints::s02_event_handlers::{
     EventHandlerRunner, LintS02EventIncorrectCommand, LintS02EventInsufficientVersion,
@@ -28,7 +28,7 @@ use inspector::project_functions::ProjectFunctions;
 
 use crate::{
     BinaryCommand, Expression, NularCommand, Statement, Statements, UnaryCommand,
-    parser::database::Database,
+    parser::{code_strings::CodeString, database::Database},
 };
 
 lint_manager!(
@@ -80,6 +80,7 @@ pub fn analyze(
         lint_data.addon.as_ref().expect("addon was just set"),
         &lint_data.database,
     );
+    let functions_mentioned = mentioned_functions(statements, processed);
     let codes = statements.analyze(&lint_data, project, processed, &manager);
     let remote_exec_calls =
         std::mem::take(&mut *lint_data.remote_exec_calls.lock().expect("not poisoned"));
@@ -90,6 +91,7 @@ pub fn analyze(
             localizations,
             functions_used,
             functions_defined,
+            functions_mentioned,
             remote_exec_calls,
             project_functions,
         }),
@@ -224,10 +226,64 @@ impl LintData {
         )
     }
 }
+/// The functions a file uses in code or in strings, but not the ones it defines
+fn mentioned_functions(
+    statements: &Statements,
+    processed: &Processed,
+) -> Option<MentionedFunctions> {
+    let (file, source) = processed.entry()?;
+    let expressions = statements.walk_expressions();
+    // `["path", "name"] call CBA_fnc_compileFunction`
+    let definitions: HashSet<_> = expressions
+        .iter()
+        .filter_map(|expression| match expression {
+            Expression::BinaryCommand(BinaryCommand::Named(command), arguments, function, _)
+                if command.eq_ignore_ascii_case("call") =>
+            {
+                let (Expression::Variable(function, _), Expression::Array(arguments, _)) =
+                    (&**function, &**arguments)
+                else {
+                    return None;
+                };
+                [
+                    "cba_fnc_compilefunction",
+                    "cba_fnc_compilefinal",
+                    "slx_xeh_compile_new",
+                ]
+                .contains(&function.to_ascii_lowercase().as_str())
+                .then_some(arguments)
+            }
+            _ => None,
+        })
+        .flatten()
+        .map(Expression::span)
+        .collect();
+    let names = expressions
+        .into_iter()
+        .filter_map(|expression| match expression {
+            Expression::Variable(name, _) => Some(name.as_str()),
+            Expression::String(content, span, _) if !definitions.contains(span) => Some(&**content),
+            _ => None,
+        })
+        .flat_map(MentionedFunctions::find)
+        .collect();
+    Some(MentionedFunctions {
+        file: file.clone(),
+        public: source.lines().any(|line| {
+            let line = line.trim_matches(|c: char| !c.is_ascii_alphanumeric());
+            line.get(..7)
+                .is_some_and(|start| start.eq_ignore_ascii_case("public:"))
+                && line[7..].trim().eq_ignore_ascii_case("yes")
+        }),
+        names,
+    })
+}
+
 pub struct SqfReport {
     localizations: Localizations,
     functions_used: UsedFunctions,
     functions_defined: DefinedFunctions,
+    functions_mentioned: Option<MentionedFunctions>,
     remote_exec_calls: Vec<RemoteExecCall>,
     project_functions: ProjectFunctions,
 }
@@ -255,6 +311,11 @@ impl SqfReport {
             && let Ok(mut lock) = build_data.functions_defined().lock()
         {
             lock.extend(self.functions_defined);
+        }
+        if let Some(mentioned) = self.functions_mentioned
+            && let Ok(mut lock) = build_data.functions_mentioned().lock()
+        {
+            lock.push(mentioned);
         }
         if !self.remote_exec_calls.is_empty()
             && let Ok(mut lock) = build_data.remote_exec().lock()
@@ -310,7 +371,56 @@ impl Analyze for Statements {
         for statement in self.content() {
             codes.extend(statement.analyze(data, project, processed, manager));
         }
+        for code in self.code_strings().iter().filter_map(CodeString::code) {
+            codes.extend(
+                code.analyze(data, project, processed, manager)
+                    .into_iter()
+                    .map(|code| Arc::new(CodeInString(code)) as Arc<dyn Code>),
+            );
+        }
         codes
+    }
+}
+
+/// A report for code in a string
+///
+/// What it suggests would need different quotes, so it can't be applied as a fix
+struct CodeInString(Arc<dyn Code>);
+
+impl Code for CodeInString {
+    fn token(&self) -> Option<&hemtt_workspace::reporting::Token> {
+        self.0.token()
+    }
+    fn include(&self) -> bool {
+        self.0.include()
+    }
+    fn ident(&self) -> &'static str {
+        self.0.ident()
+    }
+    fn link(&self) -> Option<&str> {
+        self.0.link()
+    }
+    fn message(&self) -> String {
+        self.0.message()
+    }
+    fn label_message(&self) -> String {
+        self.0.label_message()
+    }
+    fn severity(&self) -> Severity {
+        self.0.severity()
+    }
+    fn help(&self) -> Option<String> {
+        self.0.help()
+    }
+    fn note(&self) -> Option<String> {
+        self.0.note()
+    }
+    fn diagnostic(&self) -> Option<Diagnostic> {
+        let mut diagnostic = self.0.diagnostic()?;
+        for suggestion in std::mem::take(&mut diagnostic.suggestions) {
+            diagnostic.help.push(format!("use `{suggestion}`"));
+        }
+        Some(diagnostic)
     }
 }
 

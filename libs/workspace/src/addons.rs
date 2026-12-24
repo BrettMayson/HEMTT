@@ -273,6 +273,30 @@ pub struct ConfigDependencies {
     pub external: Vec<((String, String), SourceSpan)>,
 }
 
+#[derive(Debug, Clone)]
+/// The functions that a file mentions, in code or in strings
+///
+/// Where a function is defined is not a mention. Names are in lowercase.
+pub struct MentionedFunctions {
+    pub file: WorkspacePath,
+    /// If the header of the file says that it is public
+    pub public: bool,
+    pub names: HashSet<String>,
+}
+
+impl MentionedFunctions {
+    /// The names of functions in any text
+    pub fn find(text: &str) -> impl Iterator<Item = String> + '_ {
+        text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .filter(|word| {
+                word.as_bytes()
+                    .windows(5)
+                    .any(|part| part.eq_ignore_ascii_case(b"_fnc_"))
+            })
+            .map(str::to_ascii_lowercase)
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct BuildData {
     required_version: Arc<RwLock<Option<RequiredVersion>>>,
@@ -280,6 +304,7 @@ pub struct BuildData {
     remote_exec: Arc<Mutex<RemoteExec>>,
     functions_defined: Arc<Mutex<DefinedFunctions>>,
     functions_used: Arc<Mutex<UsedFunctions>>,
+    functions_mentioned: Arc<Mutex<Vec<MentionedFunctions>>>,
     magazine_well_info: Arc<Mutex<MagazineWellInfo>>,
     config_dependencies: Arc<Mutex<Vec<ConfigDependencies>>>,
 }
@@ -293,6 +318,7 @@ impl BuildData {
             remote_exec: Arc::default(),
             functions_defined: Arc::new(Mutex::new(HashSet::new())),
             functions_used: Arc::new(Mutex::new(Vec::new())),
+            functions_mentioned: Arc::new(Mutex::new(Vec::new())),
             magazine_well_info: Arc::new(Mutex::new((Vec::new(), Vec::new()))),
             config_dependencies: Arc::new(Mutex::new(Vec::new())),
         }
@@ -338,6 +364,11 @@ impl BuildData {
     /// Fetches the used functions
     pub fn functions_used(&self) -> Arc<Mutex<UsedFunctions>> {
         self.functions_used.clone()
+    }
+    #[must_use]
+    /// Fetches the functions that each file mentions
+    pub fn functions_mentioned(&self) -> Arc<Mutex<Vec<MentionedFunctions>>> {
+        self.functions_mentioned.clone()
     }
     #[must_use]
     /// Fetches the defined functions

@@ -50,6 +50,7 @@ lint!(c15_cfgpatches_scope);
 lint!(c17_extra_semicolon);
 lint!(c18_cfgpatches_duplicate_class, "L-C18");
 lint!(c19_standard_case);
+lint!(c25_material_stages, "L-C25");
 lint!(c27_cfgremoteexec_code);
 
 fn lint(file: &str, filter: Option<&str>) -> (String, ConfigReport) {

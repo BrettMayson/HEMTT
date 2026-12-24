@@ -26,7 +26,10 @@ use hemtt_common::{config::RuntimeArguments, version::Version};
 
 use hemtt_common::config::ProjectConfig;
 use hemtt_workspace::{
-    addons::{Addon, ConfigDependencies, DefinedFunctions, Localizations, MagazineWellInfo},
+    addons::{
+        Addon, ConfigDependencies, DefinedFunctions, Localizations, MagazineWellInfo,
+        MentionedFunctions,
+    },
     lint::LintManager,
     reporting::{Code, Codes, Processed, Severity},
 };
@@ -68,12 +71,20 @@ pub fn parse(
             let codes = config.analyze(&lint_data, project, processed, &manager);
             let (localized, functions_defined, magazine_well_info, dependencies) =
                 lint_data.unpack();
+            let functions_mentioned = processed.entry().map(|(file, _)| MentionedFunctions {
+                file: file.clone(),
+                public: false,
+                names: MentionedFunctions::find(processed.as_str())
+                    .chain(config.functions_run_by_game())
+                    .collect(),
+            });
             Ok(ConfigReport {
                 codes,
                 patches: config.get_patches(),
                 localized,
                 config,
                 functions_defined,
+                functions_mentioned,
                 magazine_well_info,
                 dependencies,
             })
@@ -88,6 +99,7 @@ pub struct ConfigReport {
     patches: Vec<CfgPatch>,
     localized: Localizations,
     functions_defined: DefinedFunctions,
+    functions_mentioned: Option<MentionedFunctions>,
     magazine_well_info: MagazineWellInfo,
     dependencies: ConfigDependencies,
 }
@@ -169,6 +181,11 @@ impl ConfigReport {
             && let Ok(mut lock) = build_data.functions_defined().lock()
         {
             lock.extend(self.functions_defined);
+        }
+        if let Some(mentioned) = self.functions_mentioned
+            && let Ok(mut lock) = build_data.functions_mentioned().lock()
+        {
+            lock.push(mentioned);
         }
         let (magazines, magwell_codes) = self.magazine_well_info;
         if !(magazines.is_empty() && magwell_codes.is_empty())

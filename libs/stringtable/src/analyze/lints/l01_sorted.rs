@@ -97,6 +97,9 @@ impl Code for CodeStringtableNotSorted {
     fn ident(&self) -> &'static str {
         "L-L01"
     }
+    fn link(&self) -> Option<&str> {
+        Some("/lints/stringtables.html#sorted")
+    }
 
     fn severity(&self) -> Severity {
         self.severity
