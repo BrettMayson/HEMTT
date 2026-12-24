@@ -233,12 +233,16 @@ fn span_with_check(source: &[char], check: usize, block: &Range<usize>) -> Optio
     let mut unopened = 0i32;
     let mut quote = None;
     for c in source.get(check..block.start)? {
-        match (quote, *c) {
-            (Some(open), c) if open == c => quote = None,
-            (Some(_), _) => {}
-            (None, '"' | '\'') => quote = Some(*c),
-            (None, '(') => depth += 1,
-            (None, ')') => {
+        if let Some(open) = quote {
+            if open == *c {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '"' | '\'' => quote = Some(*c),
+            '(' => depth += 1,
+            ')' => {
                 depth -= 1;
                 unopened = unopened.max(-depth);
             }
