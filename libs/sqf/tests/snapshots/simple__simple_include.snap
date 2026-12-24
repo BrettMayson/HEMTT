@@ -132,6 +132,7 @@ expression: ast
                     span: 94..124,
                     issues: [],
                     calls: [],
+                    code_strings: [],
                 },
             ),
             Array(

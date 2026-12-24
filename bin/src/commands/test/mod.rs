@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use hemtt_common::config::LaunchOptions;
+
 use crate::{
     context::Context,
     controller::{Controller, Outcome},
@@ -99,6 +101,20 @@ use self::{
 /// workshop = [
 ///     "450814997", # CBA_A3's Workshop ID
 /// ]
+/// optionals = [
+///     "caramel", # optionals/caramel
+/// ]
+/// ```
+///
+/// This can also be configured in `.hemtt/project.toml`, under `[hemtt.launch.test]`.
+///
+/// ### optionals
+///
+/// Addons in the `optionals` folder are not built or tested, unless they are listed in the launch profile
+/// or included with `--optional` or `--all-optionals`.
+///
+/// ```bash
+/// hemtt test -o caramel -o chocolate
 /// ```
 pub struct Command {
     #[arg(verbatim_doc_comment)]
@@ -134,6 +150,9 @@ pub struct Command {
     passthrough: Vec<String>,
 
     #[clap(flatten)]
+    dev: dev::DevArgs,
+
+    #[clap(flatten)]
     binarize: dev::BinarizeArgs,
 
     #[clap(flatten)]
@@ -161,22 +180,7 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
     };
     launch.set_mission(None);
 
-    let (dev_report, ctx) = dev::execute(
-        &dev::Command {
-            global: cmd.global.clone(),
-            dev: dev::DevArgs {
-                optional: Vec::new(),
-                all_optionals: true,
-                no_rap: false,
-            },
-            binarize: cmd.binarize.clone(),
-            just: JustArgs {
-                just: cmd.just.just.clone(),
-            },
-        },
-        launch.optionals(),
-        launch.binarize(),
-    )?;
+    let (dev_report, ctx) = build(cmd, &launch)?;
     report.merge(dev_report);
     if report.failed() {
         return Ok(report);
@@ -210,7 +214,23 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
     Ok(report)
 }
 
-/// Find the test files in every addon
+/// Build the addons, with only the optionals that were asked for
+fn build(cmd: &Command, launch: &LaunchOptions) -> Result<(Report, Context), Error> {
+    dev::execute(
+        &dev::Command {
+            global: cmd.global.clone(),
+            dev: cmd.dev.clone(),
+            binarize: cmd.binarize.clone(),
+            just: JustArgs {
+                just: cmd.just.just.clone(),
+            },
+        },
+        launch.optionals(),
+        launch.binarize(),
+    )
+}
+
+/// Find the test files in every built addon
 fn discover(ctx: &Context) -> Result<Vec<TestFile>, Error> {
     let mut files = Vec::new();
     for addon in ctx.addons() {
@@ -265,7 +285,7 @@ pub(super) mod tests {
         controller::{Action, Outcome},
     };
 
-    use super::{discover, runner::TestRunner};
+    use super::{build, discover, read_profile, runner::TestRunner};
 
     const MATH: &str = "\\z\\tag\\addons\\main\\tests\\math.sqf";
     const SLOW: &str = "\\z\\tag\\addons\\main\\tests\\nested\\slow.sqf";
@@ -527,6 +547,73 @@ pub(super) mod tests {
         assert_eq!(
             codes.iter().map(|c| c.ident()).collect::<Vec<_>>(),
             vec!["BCTE7"]
+        );
+    }
+
+    /// The test files found by `hemtt test` with these arguments
+    fn files_with(args: &[&str]) -> Vec<String> {
+        let cli = crate::Cli::parse_from(["hemtt", "test"].iter().chain(args));
+        let Some(crate::Commands::Test(cmd)) = &cli.command else {
+            unreachable!()
+        };
+        let launch = read_profile(
+            &Context::read_global().unwrap(),
+            &Context::read_project().unwrap(),
+            &[String::from("test")],
+            &mut crate::report::Report::new(),
+        )
+        .unwrap();
+        let (report, ctx) = build(cmd, &launch).unwrap();
+        assert!(!report.failed());
+        discover(&ctx)
+            .unwrap()
+            .into_iter()
+            .map(|f| f.display)
+            .collect()
+    }
+
+    #[sealed_test]
+    fn only_builds_requested_optionals() {
+        let _directory =
+            hemtt_test::directory::TemporaryDirectory::copy(&std::path::PathBuf::from(format!(
+                "{}/tests/workspace_test/",
+                env!("CARGO_MANIFEST_DIR")
+            )));
+        for name in ["configured", "requested", "other"] {
+            let folder = format!("optionals/{name}");
+            fs_err::create_dir_all(format!("{folder}/tests")).unwrap();
+            fs_err::write(
+                format!("{folder}/$PBOPREFIX$"),
+                format!("z\\tag\\addons\\{name}"),
+            )
+            .unwrap();
+            fs_err::write(
+                format!("{folder}/config.cpp"),
+                format!(
+                    "class CfgPatches {{ class tag_{name} {{ name = \"{name}\"; units[] = {{}}; weapons[] = {{}}; requiredVersion = 2.18; requiredAddons[] = {{\"tag_main\"}}; }}; }};\n"
+                ),
+            )
+            .unwrap();
+            fs_err::write(
+                format!("{folder}/tests/optional.sqf"),
+                "[\"runs\", {}] call hemtt_fnc_test;\n",
+            )
+            .unwrap();
+        }
+        let mut project = fs_err::read_to_string(".hemtt/project.toml").unwrap();
+        project.push_str("\n[hemtt.launch.test]\noptionals = [\"configured\"]\n");
+        fs_err::write(".hemtt/project.toml", project).unwrap();
+
+        let (main, slow) = ("main::math", "main::nested::slow");
+        let (configured, requested) = ("configured::optional", "requested::optional");
+        assert_eq!(files_with(&[]), [configured, main, slow]);
+        assert_eq!(
+            files_with(&["-o", "requested"]),
+            [configured, main, slow, requested]
+        );
+        assert_eq!(
+            files_with(&["--all-optionals"]),
+            [configured, main, slow, "other::optional", requested]
         );
     }
 }

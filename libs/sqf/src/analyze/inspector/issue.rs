@@ -23,6 +23,8 @@ pub enum Issue {
     CallingUserCode {
         span: Range<usize>,
         var: String,
+        /// Saved in the profile of the player, instead of only kept while the game runs
+        saved: bool,
     },
     MismatchedTypes {
         command: String,
