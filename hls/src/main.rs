@@ -6,7 +6,7 @@ use preprocessor::PreprocessorAnalyzer;
 use serde_json::Value;
 use sqf::SqfAnalyzer;
 use tokio::net::TcpStream;
-use tower_lsp::jsonrpc::Result;
+use tower_lsp::jsonrpc::{Error, ErrorCode, Result};
 use tower_lsp::{Client, LanguageServer, LspService, Server};
 
 #[allow(clippy::wildcard_imports)]
@@ -30,6 +30,7 @@ mod debounce;
 mod diag_manager;
 mod files;
 mod folding;
+mod formatting;
 mod functions;
 mod globals;
 mod lexer;
@@ -139,6 +140,7 @@ impl LanguageServer for Backend {
                 }),
                 inlay_hint_provider: Some(OneOf::Left(true)),
                 folding_range_provider: Some(FoldingRangeProviderCapability::Simple(true)),
+                document_formatting_provider: Some(OneOf::Left(true)),
                 selection_range_provider: Some(SelectionRangeProviderCapability::Simple(true)),
                 code_action_provider: Some(CodeActionProviderCapability::Options(
                     CodeActionOptions {
@@ -420,6 +422,14 @@ impl LanguageServer for Backend {
 
     async fn folding_range(&self, params: FoldingRangeParams) -> Result<Option<Vec<FoldingRange>>> {
         Ok(folding::folding_ranges(&params.text_document.uri))
+    }
+
+    async fn formatting(&self, params: DocumentFormattingParams) -> Result<Option<Vec<TextEdit>>> {
+        formatting::formatting(&params).map_err(|message| Error {
+            code: ErrorCode::ServerError(1),
+            message: message.into(),
+            data: None,
+        })
     }
 
     async fn selection_range(

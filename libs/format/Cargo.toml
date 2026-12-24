@@ -1,0 +1,20 @@
+[package]
+name = "hemtt-format"
+version.workspace = true
+edition.workspace = true
+description = "Formats SQF and config files for hemtt"
+license = "GPL-2.0"
+
+[lints]
+workspace = true
+
+[lib]
+bench = false
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+fs-err = { workspace = true }
+insta = { workspace = true }
+paste = { workspace = true }

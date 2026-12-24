@@ -6,6 +6,7 @@ pub mod dev;
 pub mod docs;
 pub mod doctor;
 pub mod explain;
+pub mod format;
 pub mod keys;
 pub mod launch;
 pub mod license;

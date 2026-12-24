@@ -27,6 +27,7 @@ The extension downloads the HEMTT language server by itself, for Windows (x64), 
 - Function headers and macro definitions on hover
 - Signature help for commands and macros
 - Parameter names in front of the arguments of calls to your functions, BIS functions, and the functions of CBA, ACE3 and others. Turn them off with the VS Code setting `editor.inlayHints.enabled`
+- Format SQF and configs, with the same rules as [`hemtt format`](commands/format.md)
 - Syntax highlighting for SQF, configs, and other Arma file types
 
 ### Navigating

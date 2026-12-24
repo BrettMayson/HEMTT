@@ -14,6 +14,7 @@ pub use global::{CONFIG_DIR_VAR, GlobalConfig};
 pub use pdrive::PDriveOption;
 pub use project::{
     ProjectConfig,
+    format::{FormatIndent, FormatOptions},
     hemtt::{
         RuntimeArguments,
         launch::LaunchOptions,
