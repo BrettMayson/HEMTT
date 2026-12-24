@@ -47,7 +47,7 @@ private _z = 5; // and never used
 
 Checks for variables that are never used.
 
-Variables that are in the source but not in the code that is left after preprocessing, like in `TRACE_1("",_z)` without debug mode, are not reported. Neither are variables that are mentioned in a string, which could be code, like the condition of `configProperties`.
+Variables that are in the source but not in the code that is left after preprocessing, like in `TRACE_1("",_z)` without debug mode, are not reported. Neither are variables that are mentioned in a string that could be code. Strings that are known to be code, like the condition of `configProperties`, are checked like other code.
 
 ### Ignoring False Positives
 
@@ -155,16 +155,25 @@ fn last_call(statements: &Statements) -> Option<usize> {
         .max()
 }
 
-/// Strings that may be code, like the condition of `configProperties`.
+/// Strings that may be code.
+///
+/// The ones that are known to be code are not included, what they use is already found by the inspector.
 ///
 /// Only the name of a variable is not code, that is how `params` and `private` declare them.
 fn code_in_strings(statements: &Statements) -> Vec<Arc<str>> {
+    let checked = statements
+        .code_strings()
+        .iter()
+        .filter(|code| code.code().is_some())
+        .map(|code| code.span().clone())
+        .collect::<HashSet<_>>();
     statements
         .walk_expressions()
         .into_iter()
         .filter_map(|expression| match expression {
-            Expression::String(content, _, _)
-                if content.contains('_')
+            Expression::String(content, span, _)
+                if !checked.contains(span)
+                    && content.contains('_')
                     && content.contains(|c: char| !c.is_ascii_alphanumeric() && c != '_') =>
             {
                 Some(content.clone())
