@@ -44,6 +44,7 @@ lint!(s11_if_not_else, true);
 lint!(s12_invalid_args, false);
 lint!(s13_undefined, false);
 lint!(s14_unused, false);
+lint!(s14_maybe_used, false);
 lint!(s15_shadowed, false);
 lint!(s16_not_private, false);
 lint!(s16_macro, false);
@@ -106,6 +107,19 @@ lint!(s61_number_out_of_range, false);
 lint!(s62_impossible_comparison, true);
 lint!(s63_argument_required_version, false);
 lint!(s64_position_mismatch, false);
+lint!(s66_unreachable_code, true);
+lint!(s67_self_comparison, true);
+lint!(s68_division_by_zero, true);
+lint!(s69_endless_loop, true);
+lint!(s70_wait_until, true);
+lint!(s71_function_length, true);
+lint!(s74_local_argument, true);
+lint!(s74_local_argument_checked, true);
+lint!(s75_cognitive_complexity, true);
+lint!(s76_delete_each, true);
+lint!(s77_code_string_syntax, true);
+lint!(s77_code_in_strings, false);
+lint!(s78_network_in_loop, true);
 
 #[test]
 fn test_s29_function_undefined() {
@@ -151,6 +165,13 @@ fn lint(file: &str, ignore_inspector: bool) -> (String, SqfReport) {
             config,
             start..start + 7,
         );
+    }
+
+    if file.starts_with("s76") {
+        let config = workspace.join("s63_config.hpp").unwrap();
+        addon
+            .build_data()
+            .set_required_version(Version::new(2, 18, 0, None), config, 0..1);
     }
 
     let config_path_full = std::path::PathBuf::from(ROOT).join("project_tests.toml");

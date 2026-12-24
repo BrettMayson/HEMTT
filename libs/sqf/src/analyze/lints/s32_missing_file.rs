@@ -2,7 +2,7 @@ use std::{ops::Range, sync::Arc};
 
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
-    lint::{AnyLintRunner, Lint, LintRunner}, missing::check_is_missing_file, reporting::{Code, Codes, Diagnostic, Processed, Severity}
+    lint::{AnyLintRunner, Lint, LintRunner}, missing::{check_is_missing_file, is_game_file}, reporting::{Code, Codes, Diagnostic, Processed, Severity}
 };
 
 use crate::{analyze::LintData, Expression};
@@ -22,7 +22,14 @@ impl Lint<LintData> for LintS30ConfigOf {
     fn documentation(&self) -> &'static str {
         "### Explanation
 
-Files should exists
+Files should exist.
+
+Files of the game (`\\a3\\...`) are only checked when the P drive is required, as they are not known otherwise. It does not have to be extracted, having Arma 3 installed is enough.
+
+```toml
+[hemtt.check]
+pdrive = \"require\"
+```
 "
     }
     fn default_config(&self) -> LintConfig {
@@ -81,7 +88,7 @@ impl Code for CodeS32MissingFile {
         "L-S32"
     }
     fn link(&self) -> Option<&str> {
-        Some("/lints/sqf.html#file_missing")
+        Some("/lints/sqf.html#missing_file")
     }
     fn severity(&self) -> Severity {
         self.severity
@@ -93,7 +100,11 @@ impl Code for CodeS32MissingFile {
         "missing".to_string()
     }
     fn note(&self) -> Option<String> {
-        Some(format!("file '{}' was not found in project", self.path))
+        Some(format!(
+            "file '{}' was not found in {}",
+            self.path,
+            if is_game_file(&self.path) { "the game" } else { "project" }
+        ))
     }
     fn help(&self) -> Option<String> {
         if self.path.contains('/') {
