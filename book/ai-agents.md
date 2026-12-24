@@ -23,6 +23,7 @@ This is an Arma 3 mod, built with HEMTT (https://hemtt.dev).
 |---|---|
 | [`hemtt check`](commands/check.md) | Find errors in the whole project. The fastest way to verify a change |
 | [`hemtt check --pedantic`](commands/check.md) | Also run the lints that are off by default |
+| [`hemtt check --format json`](commands/check.md#output-for-other-programs) | The same as JSON, with the file, line, and suggested replacement of every problem |
 | [`hemtt explain <lint>`](commands/explain.md) | What a lint means, with examples of wrong and right code |
 | [`hemtt build`](commands/build.md) | Build PBOs for testing |
 | [`hemtt release`](commands/release.md) | Build, sign, and zip the mod |

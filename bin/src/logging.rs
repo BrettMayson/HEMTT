@@ -9,18 +9,27 @@ use crate::Error;
 
 /// Initialize the logger
 ///
+/// With `stderr`, stdout is left for the output of the command
+///
 /// # Errors
 /// If `hemttout` is true, but no `.hemtt` folder is found
 ///
 /// # Panics
 /// If the log file could not be created
-pub fn init(verbosity: u8, hemttout: bool) -> Result<(), Error> {
+pub fn init(verbosity: u8, hemttout: bool, stderr: bool) -> Result<(), Error> {
     let format = tracing_subscriber::fmt::format()
         .without_time()
         .with_target(false)
         .compact();
 
-    let stdout = tracing_subscriber::fmt::layer()
+    let terminal = tracing_subscriber::fmt::layer()
+        .with_writer(move || -> Box<dyn std::io::Write> {
+            if stderr {
+                Box::new(std::io::stderr())
+            } else {
+                Box::new(std::io::stdout())
+            }
+        })
         .event_format(format)
         .with_ansi(hemtt_common::ansi::ansi_supported());
 
@@ -37,7 +46,7 @@ pub fn init(verbosity: u8, hemttout: bool) -> Result<(), Error> {
     if hemttout {
         if !std::path::Path::new(".hemtt").exists() {
             tracing_subscriber::registry()
-                .with(stdout.with_filter(filter))
+                .with(terminal.with_filter(filter))
                 .init();
             return Err(Error::ConfigNotFound);
         }
@@ -51,11 +60,11 @@ pub fn init(verbosity: u8, hemttout: bool) -> Result<(), Error> {
             .with_ansi(false);
 
         tracing_subscriber::registry()
-            .with(stdout.with_filter(filter).and_then(debug_log))
+            .with(terminal.with_filter(filter).and_then(debug_log))
             .init();
     } else {
         tracing_subscriber::registry()
-            .with(stdout.with_filter(filter))
+            .with(terminal.with_filter(filter))
             .init();
     }
 

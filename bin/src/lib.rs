@@ -14,6 +14,7 @@ pub mod executor;
 pub mod link;
 pub mod logging;
 pub mod modules;
+pub mod output;
 mod progress;
 pub mod report;
 pub mod update;
@@ -126,6 +127,11 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
 
     let debug = cfg!(debug_assertions);
 
+    let format = match &cli.command {
+        Some(Commands::Check(cmd)) => cmd.format(),
+        _ => output::Format::Human,
+    };
+
     let is_simple_command = matches!(
         cli.command,
         Some(
@@ -145,10 +151,15 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
     if debug {
         static INIT: std::sync::Once = std::sync::Once::new();
         INIT.call_once(|| {
-            logging::init(cli.global.verbosity, false).expect("Failed to initialize logging");
+            logging::init(cli.global.verbosity, false, format.is_machine())
+                .expect("Failed to initialize logging");
         });
     } else if !matches!(cli.command, Some(Commands::Value(_))) {
-        logging::init(cli.global.verbosity, !is_simple_command)?;
+        logging::init(
+            cli.global.verbosity,
+            !is_simple_command,
+            format.is_machine(),
+        )?;
     }
 
     // doctor reports the update status itself
@@ -207,7 +218,11 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
 
     match report {
         Ok(report) => {
-            report.write_to_stdout();
+            if format.is_machine() {
+                println!("{}", output::machine(&report, format)?);
+            } else {
+                report.write_to_stdout();
+            }
             if !is_simple_command {
                 report.write_ci_annotations()?;
             }
