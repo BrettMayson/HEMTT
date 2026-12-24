@@ -232,9 +232,9 @@ dependencies = [
 
 [[package]]
 name = "arma3-wiki"
-version = "0.8.1"
+version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b3eef193de4172085b9049d658f1bfb7af5bd9189eb86ecca66f6ff69bcb994"
+checksum = "4fba7c57648833b527b1e2cfd84b0b2a265327ecf49a11422fe4ff4951f663bf"
 dependencies = [
  "arma3-wiki-model",
  "directories",
@@ -1595,6 +1595,7 @@ dependencies = [
  "glob",
  "hemtt-common",
  "hemtt-config",
+ "hemtt-fsm",
  "hemtt-p3d",
  "hemtt-paa",
  "hemtt-pbo",
@@ -1703,6 +1704,8 @@ dependencies = [
  "fs-err",
  "glob",
  "hemtt-common",
+ "hemtt-paa",
+ "hemtt-p3d",
  "hemtt-preprocessor",
  "hemtt-workspace",
  "indexmap",
@@ -1718,6 +1721,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "hemtt-fsm"
+version = "1.24.0"
+dependencies = [
+ "hemtt-common",
+ "hemtt-config",
+ "hemtt-preprocessor",
+ "hemtt-sqf",
+ "hemtt-workspace",
+ "tracing",
+]
+
+[[package]]
 name = "hemtt-language-server"
 version = "1.24.0"
 dependencies = [
@@ -1727,10 +1742,12 @@ dependencies = [
  "fs-err",
  "hemtt-common",
  "hemtt-config",
+ "hemtt-fsm",
  "hemtt-p3d",
  "hemtt-paa",
  "hemtt-preprocessor",
  "hemtt-sqf",
+ "hemtt-stringtable",
  "hemtt-workspace",
  "hemtt-wss",
  "image",
@@ -1855,6 +1872,7 @@ dependencies = [
  "chumsky",
  "float-ord",
  "fs-err",
+ "glob",
  "hemtt-common",
  "hemtt-lzo",
  "hemtt-preprocessor",
@@ -1911,6 +1929,7 @@ dependencies = [
  "fs-err",
  "hemtt-common",
  "hemtt-pbo",
+ "hemtt-test",
  "intervaltree",
  "linkme",
  "paste",

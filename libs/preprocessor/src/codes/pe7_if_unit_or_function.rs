@@ -50,6 +50,10 @@ impl Code for IfUnitOrFunction {
         }
     }
 
+    fn can_replace(&self) -> bool {
+        false
+    }
+
     fn suggestion(&self) -> Option<String> {
         if self.similar.is_empty() {
             Some(format!("#ifdef {}", self.token.symbol()))

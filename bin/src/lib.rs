@@ -4,6 +4,7 @@ pub use error::Error;
 #[macro_use]
 extern crate tracing;
 
+pub mod baseline;
 pub mod commands;
 pub mod context;
 pub mod controller;
@@ -177,7 +178,7 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
 
     let report = match cli.command.as_ref().expect("Handled above") {
         Commands::Book(cmd) => commands::book::execute(cmd),
-        Commands::New(cmd) => commands::new::execute(cmd, debug),
+        Commands::New(cmd) => commands::new::execute(cmd),
         Commands::Check(cmd) => commands::check::execute(cmd),
         Commands::Dev(cmd) => commands::dev::execute(cmd, &[], false).map(|(r, _)| r),
         Commands::Doctor(cmd) => commands::doctor::execute(cmd),

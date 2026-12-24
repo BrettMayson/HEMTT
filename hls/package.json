@@ -1,16 +1,33 @@
 {
   "name": "hemtt",
-  "description": "HEMTT Language Server & Utils",
+  "displayName": "HEMTT - Arma 3 SQF & Config",
+  "description": "Arma 3 modding in VS Code: SQF and config errors while you type, completion, go to definition, and viewers for PAA, P3D and WSS files. The official extension of HEMTT.",
   "license": "MIT",
   "version": "1.24.0",
   "publisher": "brettmayson",
   "icon": "icon.png",
-  "categories": [],
-  "keywords": [
-    "language-server",
-    "arma",
-    "sqf"
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Visualization"
   ],
+  "keywords": [
+    "arma",
+    "arma 3",
+    "arma3",
+    "sqf",
+    "hemtt",
+    "modding",
+    "pbo",
+    "paa",
+    "p3d",
+    "linter",
+    "language-server"
+  ],
+  "homepage": "https://hemtt.dev/vscode.html",
+  "bugs": {
+    "url": "https://github.com/BrettMayson/HEMTT/issues"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/brettmayson/hemtt"
@@ -213,7 +230,7 @@
       },
       {
         "command": "hemtt.zoomOut",
-        "title": "Zoom Out%",
+        "title": "Zoom Out",
         "category": "Image Preview"
       },
       {
@@ -443,11 +460,11 @@
     "esbuild-watch": "npm run esbuild-base -- --sourcemap --watch",
     "compile": "tsc -p ./",
     "compile-lsp": "run-script-os",
-    "compile-lsp:darwin": "cargo build --release --bin hemtt-language-server && cp ../target/release/hemtt-language-server ./hls-macos-x64",
+    "compile-lsp:darwin": "cargo build --release --bin hemtt-language-server && cp ../target/release/hemtt-language-server ./hls-macos-arm64",
     "compile-lsp:linux": "cargo build --release --bin hemtt-language-server && cp ../target/release/hemtt-language-server ./hls-linux-x64",
     "compile-lsp:win32": "cargo build --release --bin hemtt-language-server && copy ..\\target\\release\\hemtt-language-server.exe .\\hls-windows-x64",
     "test-compile": "tsc -p ./",
-    "lint": "eslint vscode-src --ext ts"
+    "lint": "eslint vscode-src --max-warnings 0"
   },
   "devDependencies": {
     "@types/node": "^26.5.1",

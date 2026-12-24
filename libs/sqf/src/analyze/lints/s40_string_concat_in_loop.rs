@@ -217,9 +217,8 @@ fn parse_bracket_loop_iterations(expression: &Expression) -> Option<i64> {
     let Some(Statement::AssignGlobal(_, init, _) | Statement::AssignLocal(_, init, _)) = content.first() else {
         return None;
     };
-    #[allow(clippy::cast_possible_truncation)]
     let init_value = match init {
-        Expression::Number(n, _) => n.0 as i64,
+        Expression::Number(n, _) => f64::from(n.0),
         _ => return None,
     };
 
@@ -229,14 +228,13 @@ fn parse_bracket_loop_iterations(expression: &Expression) -> Option<i64> {
     let Some(Statement::Expression(Expression::BinaryCommand(command, lhs, rhs, _), _)) = content.first() else {
         return None;
     };
-    #[allow(clippy::cast_possible_truncation)]
     let limit = match command {
         BinaryCommand::Less | BinaryCommand::LessEq => match rhs.as_ref() {
-            Expression::Number(n, _) => n.0 as i64,
+            Expression::Number(n, _) => f64::from(n.0),
             _ => return None,
         },
         BinaryCommand::Greater | BinaryCommand::GreaterEq => match lhs.as_ref() {
-            Expression::Number(n, _) => n.0 as i64,
+            Expression::Number(n, _) => f64::from(n.0),
             _ => return None,
         },
         _ => return None,
@@ -248,24 +246,27 @@ fn parse_bracket_loop_iterations(expression: &Expression) -> Option<i64> {
     let Some(Statement::AssignGlobal(_, increment, _) | Statement::AssignLocal(_, increment, _)) = content.first() else {
         return None;
     };
-    #[allow(clippy::cast_possible_truncation)]
     let step = match increment {
         Expression::BinaryCommand(BinaryCommand::Add, _, rhs, _) => match rhs.as_ref() {
-            Expression::Number(n, _) => n.0 as i64,
+            Expression::Number(n, _) => f64::from(n.0),
             _ => return None,
         },
         Expression::BinaryCommand(BinaryCommand::Sub, _, rhs, _) => match rhs.as_ref() {
-            Expression::Number(n, _) => -(n.0 as i64),
+            Expression::Number(n, _) => -f64::from(n.0),
             _ => return None,
         },
         _ => return None,
     };
 
     let span = limit - init_value;
-    if span <= 0 {
+    if span <= 0.0 {
         return Some(0);
     }
-    Some(span / step)
+    if step == 0.0 {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    Some((span / step) as i64)
 }
 
 fn parse_from_to_loop_iterations(expression: &Expression) -> Option<i64> {

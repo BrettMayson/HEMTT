@@ -291,3 +291,28 @@ fn inspect_missing_file_fails() {
     let _directory = TemporaryDirectory::new();
     run(&["utils", "inspect", "nope.pbo"]).fails();
 }
+
+#[sealed_test]
+fn pbo_unpack_derap_with_a_broken_stringtable_fails() {
+    let _directory = hemtt_test::directory::TemporaryDirectory::new();
+    let mut pbo = hemtt_pbo::WritablePbo::new();
+    pbo.add_file(
+        "stringtable.bin",
+        std::io::Cursor::new(b"BLMXbroken".to_vec()),
+    )
+    .unwrap();
+    pbo.write(&mut fs_err::File::create("broken.pbo").unwrap(), true)
+        .unwrap();
+
+    let error = run(&[
+        "utils",
+        "pbo",
+        "unpack",
+        "--derap",
+        "broken.pbo",
+        "unpacked",
+    ])
+    .fails()
+    .to_string();
+    assert!(error.contains("Stringtable error"), "{error}");
+}

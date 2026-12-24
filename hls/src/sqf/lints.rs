@@ -14,6 +14,7 @@ use crate::{
     files::FileCache,
     lint::{self, FileDiagnostics, Ticket},
     preprocessor::PreprocessorAnalyzer,
+    sources::SourceSync,
     workspace::{EditorWorkspace, EditorWorkspaces},
 };
 
@@ -72,6 +73,13 @@ fn check_addons(workspace: &EditorWorkspace, database: &Arc<Database>) {
         for file in source.parent().walk_dir().unwrap_or_default() {
             if hemtt_sqf::is_compilation_unit(&file) {
                 futures.spawn(check_sqf(
+                    file,
+                    addon.clone(),
+                    workspace.clone(),
+                    database.clone(),
+                ));
+            } else if hemtt_fsm::is_fsm(&file) {
+                futures.spawn(check_fsm(
                     file,
                     addon.clone(),
                     workspace.clone(),
@@ -136,6 +144,39 @@ async fn check_sqf(
     }
 }
 
+async fn check_fsm(
+    source: WorkspacePath,
+    addon: Arc<Addon>,
+    workspace: EditorWorkspace,
+    database: Arc<Database>,
+) {
+    let ticket = Ticket::begin(format!("sqf:{}", source.as_str()));
+    let mut diags = FileDiagnostics::new();
+    let included = match hemtt_fsm::check(
+        &source,
+        workspace.config().as_deref(),
+        &SourceSync::get().database(),
+        &addon,
+        &database,
+        None,
+    ) {
+        Ok(checked) => {
+            lint::push_all(&checked.codes, &mut diags);
+            checked.included
+        }
+        Err(e) => {
+            debug!("failed to check {source}: {e:?}");
+            Vec::new()
+        }
+    };
+    // a fix for SQF has the wrong quotes for a string
+    for diag in diags.values_mut().flatten() {
+        diag.data = None;
+    }
+    ticket.store(&workspace, diags);
+    Cache::get().files.write().await.insert(source, included);
+}
+
 impl SqfAnalyzer {
     pub fn check_lints(&self, workspace: &EditorWorkspace) {
         let database = match self.get_database(workspace) {
@@ -182,7 +223,9 @@ impl SqfAnalyzer {
         // `saved` is its own compilation unit, so it is always rechecked
         // directly, even when it isn't yet a known cache key - a new file,
         // the new path of a rename, or a first `didOpen`.
-        if !recheck.contains(&saved) && hemtt_sqf::is_compilation_unit(&saved) {
+        if !recheck.contains(&saved)
+            && (hemtt_sqf::is_compilation_unit(&saved) || hemtt_fsm::is_fsm(&saved))
+        {
             recheck.push(saved);
         }
         let database = match self.get_database(&workspace) {
@@ -197,7 +240,11 @@ impl SqfAnalyzer {
             let Some(addon) = addon_for(&workspace, &path) else {
                 continue;
             };
-            futures.spawn(check_sqf(path, addon, workspace.clone(), database.clone()));
+            if hemtt_fsm::is_fsm(&path) {
+                futures.spawn(check_fsm(path, addon, workspace.clone(), database.clone()));
+            } else {
+                futures.spawn(check_sqf(path, addon, workspace.clone(), database.clone()));
+            }
         }
         sync_when_done(futures);
     }

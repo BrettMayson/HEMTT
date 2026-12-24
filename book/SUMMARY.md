@@ -4,6 +4,9 @@
 
 - [Installation](installation/index.md)
   - [Arma 3 Tools](installation/arma3tools.md)
+- [Your First Mod](getting-started.md)
+- [VS Code Extension](vscode.md)
+- [AI Agents](ai-agents.md)
 
 # Mod Projects
 
@@ -16,6 +19,7 @@
   - [Addon](configuration/addon.md)
   - [Global](configuration/global.md)
   - [P Drive](configuration/p-drive.md)
+  - [Private Keys](configuration/private-keys.md)
   - [Custom Commands](configuration/custom-commands.md)
 - [Commands](commands/index.md)
   - [book](commands/book.md)

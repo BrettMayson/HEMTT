@@ -8,9 +8,10 @@ use indexmap::IndexSet;
 use crate::{
     Expression, NularCommand, Statement, UnaryCommand,
     analyze::inspector::{
-        InvalidArgs, Issue, VarSource,
+        InvalidArgs, Issue, OTHER_THIS, VarSource,
         game_value::{FlagType, NilSource},
     },
+    parser::code_strings::{Runs, code_arguments},
 };
 
 use super::{Inspector, game_value::GameValue};
@@ -69,11 +70,20 @@ impl Inspector<'_> {
         rhs: &IndexSet<GameValue>,
         debug_type: &str,
         source: &Range<usize>,
-        unary: bool,
+        lhs: Option<&Expression>,
     ) -> IndexSet<GameValue> {
         let mut error_type = None;
+        // the types of what an event handler is given
+        let this = if lhs.is_none_or(|lhs| {
+            matches!(lhs, Expression::Variable(name, _) if name.eq_ignore_ascii_case("_this"))
+        }) {
+            self.this_elements()
+        } else {
+            None
+        };
         // get header for type defaults
-        let header = if unary
+        let header = if lhs.is_none()
+            && this.is_none()
             && self.in_primary_scope()
             && let Some(self_header) = &self.function_info
         {
@@ -96,6 +106,7 @@ impl Inspector<'_> {
                         _ => None,
                     })
                     .map(|p| GameValue::from_wiki_value(&p.as_value(), NilSource::Generic));
+                let set_from_this = this.as_ref().and_then(|this| this.get(i));
                 for (element, element_span) in gv_index {
                     match element {
                         GameValue::Anything | GameValue::Array(None, _) => {}
@@ -103,14 +114,17 @@ impl Inspector<'_> {
                             if let Some(error) = self.cmd_generic_params_element(
                                 &[vec![(element.clone(), element_span.clone())]], // put it in a dummy
                                 set_from_header.as_ref(),
+                                set_from_this,
                             ) {
                                 error_type = Some(error);
                             }
                         }
                         GameValue::Array(Some(arg_array), _) => {
-                            if let Some(error) =
-                                self.cmd_generic_params_element(arg_array, set_from_header.as_ref())
-                            {
+                            if let Some(error) = self.cmd_generic_params_element(
+                                arg_array,
+                                set_from_header.as_ref(),
+                                set_from_this,
+                            ) {
                                 error_type = Some(error);
                             }
                         }
@@ -143,6 +157,7 @@ impl Inspector<'_> {
         &mut self,
         element: &[Vec<(GameValue, Range<usize>)>],
         header_defaults: Option<&IndexSet<GameValue>>,
+        passed: Option<&IndexSet<GameValue>>,
     ) -> Option<InvalidArgs> {
         /// get generic params and optionally check that they match header
         fn match_defaults_to_header(
@@ -211,6 +226,8 @@ impl Inspector<'_> {
                 if var_types.is_empty() {
                     var_types.insert(GameValue::Anything);
                 }
+                // types in the code are more specific, or what the author knows better
+                let passed = passed.filter(|_| element.len() < 3);
                 // Add the default value to types
                 // It would be nice to move this above the is_empty check but not always safe
                 // ie: assume `params ["_z", ""]` is type string, but this is not guaranteed
@@ -249,6 +266,11 @@ impl Inspector<'_> {
                     }
                     var_types.insert(default_value);
                 }
+                if let Some(passed) = passed {
+                    // always given, the default is for calling the same code in another way
+                    var_types.swap_remove(&GameValue::Anything);
+                    var_types.extend(passed.iter().cloned());
+                }
                 self.var_assign(
                     var_name.as_ref(),
                     true,
@@ -283,6 +305,10 @@ impl Inspector<'_> {
                 self.error_insert(Issue::CallingUserCode {
                     span: source.span(),
                     var: var.clone(),
+                    saved: matches!(
+                        possible,
+                        GameValue::Flag(FlagType::FromProfilenamespace(..))
+                    ),
                 });
             }
             let GameValue::Code(Some(expression)) = possible else {
@@ -453,7 +479,7 @@ impl Inspector<'_> {
             let _ = self.var_retrieve(var, &expression.span(), true);
         }
         if non_string {
-            let _ = self.cmd_generic_call(rhs, None, false);
+            let _ = self.cmd_generic_call(rhs, Some((&OTHER_THIS, &(0..0))), false);
         }
         IndexSet::from([GameValue::Boolean(None)])
     }
@@ -529,8 +555,78 @@ impl Inspector<'_> {
             }
             possible_code.extend(gv_array[1].iter().map(|(gv, _)| gv.clone()));
         }
-        let _ = self.cmd_generic_call(&possible_code, None, false);
+        let _ = self.cmd_generic_call(&possible_code, Some((&OTHER_THIS, &(0..0))), false);
         IndexSet::from([GameValue::Anything])
+    }
+    /// The code in a string, if it was passed to a command that runs it
+    pub(super) fn code_of_string(&mut self, value: &GameValue) -> Option<Expression> {
+        let GameValue::String(Some(Expression::String(_, span, _))) = value else {
+            return None;
+        };
+        let code = self.code_strings.get(span).cloned()?;
+        self.code_seen(&code);
+        Some(code)
+    }
+
+    /// What `compile` returns, if the string is known
+    pub(super) fn code_of_value(
+        &mut self,
+        values: &IndexSet<GameValue>,
+    ) -> Option<IndexSet<GameValue>> {
+        let codes = values
+            .iter()
+            .map(|value| self.code_of_string(value))
+            .collect::<Option<Vec<_>>>()?;
+        Some(
+            codes
+                .into_iter()
+                .map(|code| GameValue::Code(Some(code)))
+                .collect(),
+        )
+    }
+
+    /// Evaluate the strings that a command runs as code
+    pub(super) fn eval_code_arguments(&mut self, expression: &Expression) {
+        for (argument, runs) in code_arguments(expression) {
+            let code = match argument {
+                Expression::String(..) => {
+                    self.code_of_string(&GameValue::String(Some(argument.clone())))
+                }
+                Expression::UnaryCommand(UnaryCommand::Named(name), code, _)
+                    if name.eq_ignore_ascii_case("toString")
+                        && matches!(**code, Expression::Code(_)) =>
+                {
+                    Some((**code).clone())
+                }
+                _ => None,
+            };
+            let Some(code) = code else {
+                continue;
+            };
+            let code = GameValue::Code(Some(code));
+            match runs {
+                Runs::Now => {
+                    let magic = [("_x", GameValue::Config)];
+                    let _ = self.cmd_generic_call(
+                        &IndexSet::from([code]),
+                        Some((&magic, &argument.span())),
+                        true,
+                    );
+                }
+                Runs::Once => {
+                    let _ = self.cmd_generic_call(&IndexSet::from([code]), None, false);
+                }
+                Runs::Later(variables) => {
+                    let variables = variables
+                        .iter()
+                        .chain(&["_this"])
+                        .map(|variable| (*variable, GameValue::Anything))
+                        .collect();
+                    self.external_new_scope(&vec![(code, argument.span())], &variables);
+                }
+                Runs::Elsewhere => {}
+            }
+        }
     }
     #[must_use]
     pub fn cmd_u_to_string(&mut self, rhs: &IndexSet<GameValue>) -> IndexSet<GameValue> {
@@ -538,11 +634,16 @@ impl Inspector<'_> {
             let GameValue::Code(Some(expression)) = possible else {
                 continue;
             };
-            let Expression::Code(_) = expression else {
+            let Expression::Code(statements) = expression else {
                 continue;
             };
-            // just skip because it will often use a _x
+            // Not evaluated because it will often use a _x, but what it mentions is used
             self.code_used(expression);
+            for mentioned in statements.walk_expressions() {
+                if let Expression::Variable(var, span) = mentioned {
+                    let _ = self.var_retrieve(var, span, true);
+                }
+            }
         }
         IndexSet::from([GameValue::String(None)])
     }

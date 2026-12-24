@@ -48,7 +48,7 @@ pub struct Command {
     pub(crate) global: crate::GlobalArgs,
 }
 
-#[derive(clap::Args, Debug)]
+#[derive(Clone, clap::Args, Debug)]
 #[allow(clippy::module_name_repetitions)]
 pub struct DevArgs {
     #[arg(long, short, action = clap::ArgAction::Append, verbatim_doc_comment)]

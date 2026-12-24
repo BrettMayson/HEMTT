@@ -122,7 +122,7 @@ pub struct CodeS28BannedMacros {
 
 impl Code for CodeS28BannedMacros {
     fn ident(&self) -> &'static str {
-        "L-S280"
+        "L-S28"
     }
 
     fn link(&self) -> Option<&str> {

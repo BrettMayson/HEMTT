@@ -72,6 +72,21 @@ fn full_name(prefix: Option<&str>, addon: &str, name: &str) -> String {
     )
 }
 
+/// The full name of the function in the file `path`, as [`file`] finds it.
+pub fn name_of(workspace: &EditorWorkspace, path: &WorkspacePath) -> String {
+    let file_name = path.filename();
+    let file_name = file_name.trim_end_matches(".sqf");
+    let Some(addon) = lint::addon_name(path) else {
+        return file_name.to_string();
+    };
+    let name = file_name
+        .get(.."fnc_".len())
+        .filter(|start| start.eq_ignore_ascii_case("fnc_"))
+        .map_or(file_name, |start| &file_name[start.len()..]);
+    let config = workspace.config();
+    full_name(config.as_ref().map(|c| c.prefix()), addon, name)
+}
+
 /// The function file for `addon` and `name`, next to `from` (in `addons/`
 /// or `optionals/`, whichever `from` is in), if it exists. Names are matched
 /// ignoring case, as the game does.
@@ -194,7 +209,7 @@ fn is_subsequence(needle: &str, haystack: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{all, at, header_of, is_subsequence, workspace_symbols};
+    use super::{all, at, header_of, is_subsequence, name_of, workspace_symbols};
     use crate::workspace::tests::fixture;
 
     #[test]
@@ -222,6 +237,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("{text} should resolve"));
             assert!(path.as_str().ends_with("functions/fnc_doThing.sqf"));
             assert!(text[range].contains("doThing"));
+            assert_eq!(name_of(&workspace, &path), "fix_valid_fnc_doThing");
         }
         assert!(at(&workspace, &source, "FUNC(missing)", 6).is_none());
         // the game ignores case, so a differently cased name still resolves

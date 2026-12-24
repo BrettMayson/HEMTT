@@ -2,12 +2,12 @@
 
 use std::ops::Range;
 
-use arma3_wiki::model::{Function, OneOfValue, Param, Value};
+use arma3_wiki::model::{EventHandlerNamespace, Function, OneOfValue, Param, Value};
 use indexmap::IndexSet;
 
 use crate::{
     Expression,
-    analyze::inspector::{InvalidArgs, Issue, VarSource},
+    analyze::inspector::{InvalidArgs, Issue, OTHER_THIS, VarSource},
 };
 
 use super::{Inspector, game_value::GameValue, project_functions::FunctionCall, values::Argument};
@@ -23,15 +23,33 @@ impl Inspector<'_> {
         let Expression::Variable(ext_func, span) = rhs else {
             return None;
         };
-        let lhs = argument.map(|argument| argument.set);
         if ext_func.starts_with('_') {
             return None;
         }
+        // without arguments the function gets the caller's `_this`
+        let this;
+        let argument = if argument.is_some() {
+            argument
+        } else if self.this_elements().is_some() {
+            this = (
+                Expression::Variable("_this".to_string(), span.clone()),
+                self.var_retrieve("_this", span, true)
+                    .into_iter()
+                    .map(|(gv, _)| gv)
+                    .collect::<IndexSet<_>>(),
+            );
+            Some(Argument {
+                expression: &this.0,
+                set: &this.1,
+            })
+        } else {
+            None
+        };
+        let lhs = argument.map(|argument| argument.set);
         let ext_func_lower = ext_func.to_ascii_lowercase();
         if let Some(lhs) = lhs {
             self.external_check_code_usage(lhs, &ext_func_lower);
         }
-        // without arguments the function gets the caller's `_this`, which isn't tracked
         if let Some(lhs) = lhs
             && let Some(function) = self.database.checked_function(&ext_func_lower)
             && !function.syntax().is_empty()
@@ -183,15 +201,32 @@ impl Inspector<'_> {
                             }
                         }
                     }
-                    "cba_fnc_addclasseventhandler" | "zen_custom_modules_fnc_register"
-                        if gv_array.len() > 2 =>
-                    {
+                    "cba_fnc_addclasseventhandler" => {
+                        self.event_handler(
+                            &[EventHandlerNamespace::Standard],
+                            None,
+                            gv_array,
+                            (1, 2),
+                            &[],
+                        );
+                    }
+                    "zen_custom_modules_fnc_register" if gv_array.len() > 2 => {
                         self.external_new_scope(&gv_array[2], &vec![]);
                     }
                     "cba_fnc_addbiseventhandler" if gv_array.len() > 2 => {
-                        self.external_new_scope(
-                            &gv_array[2],
-                            &vec![
+                        let target = gv_array[0].iter().map(|(gv, _)| gv.clone()).collect();
+                        self.event_handler(
+                            &[
+                                EventHandlerNamespace::Standard,
+                                EventHandlerNamespace::Projectile,
+                                EventHandlerNamespace::Group,
+                                EventHandlerNamespace::UserInterface,
+                                EventHandlerNamespace::Mission,
+                            ],
+                            Some(&target),
+                            gv_array,
+                            (1, 2),
+                            &[
                                 ("_thisType", GameValue::String(None)),
                                 ("_thisId", GameValue::Number(None)),
                                 ("_thisFnc", GameValue::Code(None)),
@@ -262,7 +297,7 @@ impl Inspector<'_> {
             if stack_index.is_none() {
                 continue;
             }
-            for (var, value) in vars {
+            for (var, value) in OTHER_THIS.iter().chain(vars) {
                 self.var_assign(
                     var,
                     true,

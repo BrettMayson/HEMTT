@@ -21,9 +21,15 @@ pub fn derapify<I: std::io::Read + std::io::Seek>(
         return Err("Invalid derapified project".to_string());
     }
 
-    let language_count = input
-        .read_i32::<LittleEndian>()
-        .map_err(|e| e.to_string())? as usize;
+    let start = input.stream_position().map_err(|e| e.to_string())?;
+    let length = input
+        .seek(std::io::SeekFrom::End(0))
+        .map_err(|e| e.to_string())?;
+    input
+        .seek(std::io::SeekFrom::Start(start))
+        .map_err(|e| e.to_string())?;
+
+    let language_count = read_count(input, length)?;
     let languages = (0..language_count)
         .map(|_| input.read_cstring().map_err(|e| e.to_string()))
         .collect::<Result<Vec<_>, _>>()?;
@@ -38,9 +44,7 @@ pub fn derapify<I: std::io::Read + std::io::Seek>(
         );
     }
 
-    let key_count = input
-        .read_i32::<LittleEndian>()
-        .map_err(|e| e.to_string())? as usize;
+    let key_count = read_count(input, length)?;
     let keys = (0..key_count)
         .map(|_| input.read_cstring().map_err(|e| e.to_string()))
         .collect::<Result<Vec<_>, _>>()?;
@@ -62,7 +66,11 @@ pub fn derapify<I: std::io::Read + std::io::Seek>(
 
     for (i, id) in keys.iter().enumerate() {
         let mut key = Key::new(id.to_owned());
-        let english = translations[0].get(i).cloned().unwrap_or_default();
+        let english = translations
+            .first()
+            .and_then(|t| t.get(i))
+            .cloned()
+            .unwrap_or_default();
         for l in 0..language_count {
             let language = languages[l].to_lowercase();
             let translation = translations[l].get(i).cloned().unwrap_or_default();
@@ -77,4 +85,18 @@ pub fn derapify<I: std::io::Read + std::io::Seek>(
         InnerProject::new(package.name().to_owned(), vec![package]),
         vec![],
     ))
+}
+
+/// Read the number of entries in a list
+///
+/// Every entry is at least one byte, so a count above the length of the file is
+/// from a broken file, and would otherwise be read as billions of empty strings.
+fn read_count<I: std::io::Read>(input: &mut I, length: u64) -> Result<usize, String> {
+    let count = input
+        .read_i32::<LittleEndian>()
+        .map_err(|e| e.to_string())?;
+    usize::try_from(count)
+        .ok()
+        .filter(|count| *count as u64 <= length)
+        .ok_or_else(|| format!("Invalid number of entries: {count}"))
 }

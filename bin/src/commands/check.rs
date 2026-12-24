@@ -1,4 +1,7 @@
+use std::path::PathBuf;
+
 use crate::{
+    baseline::Baseline,
     commands::global_modules,
     context::Context,
     error::Error,
@@ -15,9 +18,36 @@ use crate::{
 /// write files to disk, saving time and resources.
 ///
 /// This is ideal for CI/CD pipelines and quick validation during development.
+///
+/// ## Baseline
+///
+/// A project can have warnings that are not going to be fixed soon. With a baseline, only new ones are shown.
+///
+/// ```bash
+/// hemtt check --baseline-write baseline.json
+/// hemtt check --baseline-file baseline.json
+/// ```
+///
+/// Use the same options, such as `--pedantic`, for both. With `--error-on-all`, only what is not in the baseline is an error.
+///
+/// A warning is recognized by its file, its message and the line of code. Moving the line doesn't matter, changing it does.
+/// There is a warning when something in the baseline isn't reported anymore, so it can be updated.
+///
+/// Errors are always shown, and are never part of a baseline.
 pub struct Command {
     #[clap(flatten)]
     pub(crate) check: CheckArgs,
+
+    #[arg(long, value_name = "FILE", conflicts_with = "baseline_file")]
+    /// Write all help and warning messages to a file
+    ///
+    /// Use the file with `--baseline-file` to only show what is new.
+    baseline_write: Option<PathBuf>,
+    #[arg(long, value_name = "FILE")]
+    /// Only show messages that are not in this file
+    ///
+    /// The file is made with `--baseline-write`.
+    baseline_file: Option<PathBuf>,
 
     #[clap(flatten)]
     global: crate::GlobalArgs,
@@ -49,6 +79,13 @@ pub struct CheckArgs {
 /// # Errors
 /// [`Error`] depending on the modules
 pub fn execute(cmd: &Command) -> Result<Report, Error> {
+    // Before the checks, so a wrong path is known right away
+    let baseline = cmd
+        .baseline_file
+        .as_deref()
+        .map(Baseline::read)
+        .transpose()?;
+
     let mut ctx = Context::new(
         Some("check"),
         crate::context::PreservePrevious::Remove,
@@ -92,7 +129,24 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
     executor.check();
     executor.build(false);
 
-    executor
-        .run()
-        .map(|report| report.with_error_on_all(cmd.check.error_on_all))
+    let mut report = executor.run()?;
+    if let Some(baseline) = baseline {
+        baseline.apply(&mut report);
+    }
+    if let Some(path) = &cmd.baseline_write {
+        if report.failed() {
+            // The checks stop after an error, so it would not be complete
+            error!("The baseline was not written, fix the errors first");
+        } else {
+            let baseline = Baseline::from_report(&report);
+            baseline.write(path)?;
+            info!(
+                "Wrote a baseline with {} reports to {}",
+                baseline.len(),
+                path.display()
+            );
+            return Ok(Report::new());
+        }
+    }
+    Ok(report.with_error_on_all(cmd.check.error_on_all))
 }

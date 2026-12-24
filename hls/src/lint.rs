@@ -21,7 +21,7 @@ use tower_lsp::lsp_types::Diagnostic;
 use tracing::{debug, warn};
 use url::Url;
 
-use crate::{diag_manager::DiagManager, sources::SourceSync, workspace::EditorWorkspace};
+use crate::{diag_manager::DiagManager, sources::SourceSync, text, workspace::EditorWorkspace};
 
 pub type FileDiagnostics = HashMap<WorkspacePath, Vec<Diagnostic>>;
 
@@ -73,7 +73,7 @@ fn push(code: &dyn Code, files: &WorkspaceFiles, diags: &mut FileDiagnostics) {
     }
     let mut lsp = diag.to_lsp(files);
     if let [(_, lsp_diag)] = lsp.as_mut_slice()
-        && let Some(fix) = Fix::of(&diag)
+        && let Some(fix) = Fix::of(&diag, files)
     {
         lsp_diag.data = serde_json::to_value(fix).ok();
     }
@@ -87,31 +87,21 @@ fn push(code: &dyn Code, files: &WorkspaceFiles, diags: &mut FileDiagnostics) {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Fix {
     pub replacement: String,
-    /// The flagged code when it was checked. The fix only applies while the
-    /// buffer still holds exactly this, so a fix for code that has since
+    /// What is replaced, which can be more than what is flagged
+    pub range: tower_lsp::lsp_types::Range,
+    /// The code in the range when it was checked. The fix only applies while
+    /// the buffer still holds exactly this, so a fix for code that has since
     /// been edited can't mangle the new code.
     pub original: String,
 }
 
 impl Fix {
-    fn of(diag: &hemtt_workspace::reporting::Diagnostic) -> Option<Self> {
-        let [suggestion] = diag.suggestions.as_slice() else {
-            return None;
-        };
-        let [label] = diag.labels.as_slice() else {
-            return None;
-        };
-        let (_, snapshot) = SourceSync::get()
-            .database()
-            .source_for_path(label.file())
-            .ok()?;
-        let original = snapshot.content().get(label.range().clone())?.to_string();
-        if original.is_empty() || original == *suggestion {
-            return None;
-        }
+    fn of(diag: &hemtt_workspace::reporting::Diagnostic, files: &WorkspaceFiles) -> Option<Self> {
+        let fix = hemtt_workspace::reporting::Fix::of(diag, files)?;
         Some(Self {
-            replacement: suggestion.clone(),
-            original,
+            range: text::range_at(&files.content(&fix.file), &fix.range),
+            replacement: fix.replacement,
+            original: fix.original,
         })
     }
 }
@@ -176,4 +166,33 @@ pub fn addon_name(source: &WorkspacePath) -> Option<&str> {
         return None;
     }
     parts.next().filter(|name| !name.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use hemtt_workspace::reporting::{Diagnostic, Label, WorkspaceFiles};
+
+    use super::Fix;
+    use crate::workspace::tests::fixture;
+
+    #[test]
+    fn fixes_the_primary_label() {
+        let file = fixture("project")
+            .root()
+            .join("addons/valid/script.sqf")
+            .expect("join");
+        let source = file.read_to_string().expect("read");
+        let fixed =
+            |diag: &Diagnostic| Fix::of(diag, &WorkspaceFiles::new()).map(|fix| fix.original);
+        let diag = Diagnostic::new("L-S60", "x")
+            .with_label(Label::primary(file.clone(), 0..4))
+            .with_suggestion("\"BLUE\"");
+        assert_eq!(fixed(&diag).as_deref(), Some(&source[0..4]));
+        // where the value is used
+        let diag = diag.with_label(Label::secondary(file.clone(), 5..6));
+        assert_eq!(fixed(&diag).as_deref(), Some(&source[0..4]));
+        // which one is meant can't be told
+        let diag = diag.with_label(Label::primary(file, 7..8));
+        assert_eq!(fixed(&diag), None);
+    }
 }

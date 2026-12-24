@@ -315,39 +315,23 @@ impl<'a> Launcher<'a> {
             instances.push(args);
         }
 
-        if instances.len() == 1 {
+        let mut first = None;
+        for instance in &instances {
             let mut cmd = if cfg!(target_os = "windows") {
-                super::platforms::windows(&self.arma3, &self.executable, &instances[0])
+                super::platforms::windows(&self.arma3, &self.executable, instance)
             } else if cfg!(target_os = "macos") {
-                super::platforms::macos(&instances[0])
+                super::platforms::macos(instance)
             } else {
-                super::platforms::linux(&instances[0])
+                super::platforms::linux(instance, dry_run)
             }?;
             if dry_run {
                 println!("Dry run, not launching: {cmd:?}");
-                Ok(None)
-            } else {
-                let child = cmd.spawn()?;
-                Ok(Some(child))
+                continue;
             }
-        } else {
-            let mut children = Vec::new();
-            for instance in instances {
-                children.push(
-                    if cfg!(target_os = "windows") {
-                        super::platforms::windows(&self.arma3, &self.executable, &instance)?
-                    } else if cfg!(target_os = "macos") {
-                        super::platforms::macos(&instance)?
-                    } else {
-                        super::platforms::linux(&instance)?
-                    }
-                    .spawn()?,
-                );
-            }
-            Ok(Some(
-                children.into_iter().next().expect("At least one child"),
-            ))
+            let child = cmd.spawn()?;
+            first.get_or_insert(child);
         }
+        Ok(first)
     }
 
     #[must_use]

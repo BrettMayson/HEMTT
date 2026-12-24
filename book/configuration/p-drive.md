@@ -40,6 +40,8 @@ pdrive = "require"
 pdrive = "ignore"
 ```
 
+Set `pdrive = "require"` for `hemtt.check` as well to have `hemtt check` report files in `\a3\` that don't exist.
+
 When required by the project, HEMTT will fail to build the project if all required files can not be resolved. HEMTT will only enable use of `P:\a3\`.
 
 HEMTT will look for a P Drive in the following order:

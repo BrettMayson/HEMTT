@@ -1,6 +1,7 @@
 //! Inspects code, checking code args and variable usage
 //!
 use std::{
+    collections::HashMap,
     hash::Hash,
     ops::Range,
     sync::{Arc, OnceLock},
@@ -13,10 +14,10 @@ use crate::{
         FlagType::{self},
         NilSource,
     },
-    parser::database::Database,
+    parser::{code_strings::CodeString, database::Database},
 };
 
-use arma3_wiki::model::Function;
+use arma3_wiki::model::{EventHandlerNamespace, Function};
 use game_value::{CommandMatch, GameValue};
 use hemtt_workspace::reporting::Processed;
 use indexmap::{IndexMap, IndexSet};
@@ -28,6 +29,7 @@ use tracing::warn;
 use values::Argument;
 
 mod commands;
+pub mod event_handlers;
 mod external_functions;
 mod game_value;
 pub mod headers;
@@ -35,6 +37,9 @@ mod issue;
 pub mod project_functions;
 pub mod values;
 pub use issue::{InvalidArgs, Issue};
+
+/// `_this` in code that gets its own arguments, instead of those of the code around it
+const OTHER_THIS: [(&str, GameValue); 1] = [("_this", GameValue::Anything)];
 
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]
 pub enum VarSource {
@@ -96,6 +101,8 @@ pub struct Inspector<'a> {
     scopes: Vec<ScriptScope>,
     function_info: Option<Arc<Function>>,
     in_primary: bool,
+    /// The code of strings that are run as code, by the span of the string
+    code_strings: HashMap<Range<usize>, Expression>,
     database: &'a Database,
 }
 
@@ -104,6 +111,7 @@ impl<'a> Inspector<'a> {
     pub fn new(
         ignored_vars: &IndexSet<String>,
         function_info: Option<Arc<Function>>,
+        code_strings: &[CodeString],
         database: &'a Database,
     ) -> Self {
         let expected_returns = function_info.as_ref().and_then(|fi| {
@@ -124,6 +132,15 @@ impl<'a> Inspector<'a> {
             code_seen: IndexSet::new(),
             code_used: IndexSet::new(),
             code_active: IndexSet::new(),
+            code_strings: code_strings
+                .iter()
+                .filter_map(|string| {
+                    Some((
+                        string.span().clone(),
+                        Expression::Code(string.code()?.clone()),
+                    ))
+                })
+                .collect(),
             scopes: Vec::new(),
             function_info,
             in_primary: true,
@@ -586,10 +603,11 @@ impl<'a> Inspector<'a> {
                     );
                     rhs_set = self.eval_check_bad_args(&debug_type, source, rhs, rhs_set);
                 }
+                self.eval_code_arguments(expression);
                 let return_set = match cmd {
                     UnaryCommand::Named(named) => match named.to_ascii_lowercase().as_str() {
                         "params" => {
-                            Some(self.cmd_generic_params(&rhs_set, &debug_type, source, true))
+                            Some(self.cmd_generic_params(&rhs_set, &debug_type, source, None))
                         }
                         "private" => Some(self.cmd_u_private(&rhs_set)),
                         "call" => Some(
@@ -612,23 +630,34 @@ impl<'a> Inspector<'a> {
                             None
                         }
                         "for" => Some(self.cmd_for(&rhs_set)),
+                        "compile" | "compilefinal" => self.code_of_value(&rhs_set),
                         "tostring" => Some(self.cmd_u_to_string(&rhs_set)),
-                        "addmissioneventhandler" => {
+                        "addmissioneventhandler"
+                        | "addmusiceventhandler"
+                        | "add3deneventhandler"
+                        | "adduseractioneventhandler" => {
+                            // `[action, event, code]` for user actions
+                            let indexes = if named.eq_ignore_ascii_case("addUserActionEventHandler")
+                            {
+                                (1, 2)
+                            } else {
+                                (0, 1)
+                            };
                             for possible in rhs_set {
                                 let GameValue::Array(Some(gv_array), _) = possible else {
                                     continue;
                                 };
-                                if gv_array.len() > 1 {
-                                    self.external_new_scope(
-                                        &gv_array[1],
-                                        &vec![
-                                            ("_this", GameValue::Anything),
-                                            ("_thisEvent", GameValue::String(None)),
-                                            ("_thisEventHandler", GameValue::Number(None)),
-                                            ("_thisArgs", GameValue::Anything), // gv_array[2]?
-                                        ],
-                                    );
-                                }
+                                self.event_handler(
+                                    &EventHandlerNamespace::by_command(named),
+                                    None,
+                                    &gv_array,
+                                    indexes,
+                                    &[
+                                        ("_thisEvent", GameValue::String(None)),
+                                        ("_thisEventHandler", GameValue::Number(None)),
+                                        ("_thisArgs", GameValue::Anything), // gv_array[2]?
+                                    ],
+                                );
                             }
                             None
                         }
@@ -700,6 +729,7 @@ impl<'a> Inspector<'a> {
                     lhs_set = self.eval_check_bad_args(&debug_type, source, lhs, lhs_set);
                     rhs_set = self.eval_check_bad_args(&debug_type, source, rhs, rhs_set);
                 }
+                self.eval_code_arguments(expression);
                 let return_set = match cmd {
                     BinaryCommand::Associate => {
                         // the : from case ToDo: these run outside of the do scope
@@ -744,7 +774,7 @@ impl<'a> Inspector<'a> {
                             None
                         }
                         "params" => {
-                            Some(self.cmd_generic_params(&rhs_set, &debug_type, source, false))
+                            Some(self.cmd_generic_params(&rhs_set, &debug_type, source, Some(lhs)))
                         }
                         "call" => Some(
                             self.external_function_call(
@@ -754,7 +784,9 @@ impl<'a> Inspector<'a> {
                                 }),
                                 rhs,
                             )
-                            .unwrap_or_else(|| self.cmd_generic_call(&rhs_set, None, false)),
+                            .unwrap_or_else(|| {
+                                self.cmd_generic_call(&rhs_set, Some((&OTHER_THIS, source)), false)
+                            }),
                         ),
                         "spawn" => {
                             let _ = self.external_function_call(
@@ -827,7 +859,9 @@ impl<'a> Inspector<'a> {
                             None
                         }
                         "getordefaultcall" => Some(self.cmd_b_get_or_default_call(&rhs_set)),
-                        "select" => Some(self.cmd_b_select(&lhs_set, &rhs_set, &cmd_set, source)),
+                        "select" => Some(self.select_from_this(lhs, rhs).unwrap_or_else(|| {
+                            self.cmd_b_select(&lhs_set, &rhs_set, &cmd_set, source)
+                        })),
                         "addeventhandler"
                         | "addmpeventhandler"
                         | "ctrladdeventhandler"
@@ -836,16 +870,16 @@ impl<'a> Inspector<'a> {
                                 let GameValue::Array(Some(gv_array), _) = possible else {
                                     continue;
                                 };
-                                if gv_array.len() > 1 {
-                                    self.external_new_scope(
-                                        &gv_array[1],
-                                        &vec![
-                                            ("_this", GameValue::Anything),
-                                            ("_thisEvent", GameValue::String(None)),
-                                            ("_thisEventHandler", GameValue::Number(None)),
-                                        ],
-                                    );
-                                }
+                                self.event_handler(
+                                    &EventHandlerNamespace::by_command(named),
+                                    Some(&lhs_set),
+                                    &gv_array,
+                                    (0, 1),
+                                    &[
+                                        ("_thisEvent", GameValue::String(None)),
+                                        ("_thisEventHandler", GameValue::Number(None)),
+                                    ],
+                                );
                             }
                             None
                         }
@@ -994,7 +1028,12 @@ pub fn run_processed(
         }
     }
 
-    let mut inspector = Inspector::new(&ignored_vars, function_info, database);
+    let mut inspector = Inspector::new(
+        &ignored_vars,
+        function_info,
+        statements.code_strings(),
+        database,
+    );
     inspector.eval_statements(statements, true);
     let results = inspector.finish();
     // for ig in ignored_vars.clone() {

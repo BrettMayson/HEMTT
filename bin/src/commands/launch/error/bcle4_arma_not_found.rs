@@ -6,7 +6,7 @@ pub struct ArmaNotFound;
 
 impl Code for ArmaNotFound {
     fn ident(&self) -> &'static str {
-        "BCLE5"
+        "BCLE4"
     }
 
     fn message(&self) -> String {

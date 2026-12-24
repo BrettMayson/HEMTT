@@ -21,6 +21,7 @@ use self::error::{
 use self::error::{
     bbe4_missing_textures::MissingTextures, bbe6_missing_pdrive::MissingPDrive,
     bbe8_invalid_material_texture_path::InvalidMaterialTexturePath, bbe9_invalid_p3d::InvalidP3D,
+    bbe10_binarize_crashed::BinarizeCrashed, bbe11_missing_proxies::MissingProxies, bbe12_texture_size::TextureSize,
 };
 use super::Module;
 use crate::{
@@ -202,6 +203,18 @@ impl Module for Binarize {
                             );
                             report.push(diag);
                         }
+                        let missing_proxies = p3d
+                            .missing_proxies(ctx.workspace_path(), ctx.config().expected_paths())?;
+                        if !missing_proxies.is_empty() {
+                            report.push(MissingProxies::code(
+                                entry.as_str().to_string(),
+                                missing_proxies,
+                            ));
+                        }
+                        let odd_sizes = odd_texture_sizes(ctx, &dependencies);
+                        if !odd_sizes.is_empty() {
+                            report.push(TextureSize::code(entry.as_str().to_string(), odd_sizes));
+                        }
                         let (invalid_textures, invalid_materials) = p3d.invalid_paths();
                         let mut invalid_paths = invalid_textures;
                         invalid_paths.extend(invalid_materials);
@@ -360,13 +373,9 @@ impl Module for Binarize {
                 ])
                 .current_dir(ctx.tmp());
                 trace!("{:?}", cmd);
-                let output = cmd.output().expect("should be able to run binarize");
-                assert!(
-                    output.status.success(),
-                    "binarize failed with code {:?} while on target {:?}",
-                    output.status.code().unwrap_or(-1),
-                    target.entry
-                );
+                if let Err(code) = run_binarize(&mut cmd, &target.entry) {
+                    return Some(BinarizeCrashed::code(target.entry.clone(), code));
+                }
                 progress.inc(1);
                 if PathBuf::from(&target.output).join(&target.entry).exists() {
                     None
@@ -456,6 +465,24 @@ impl Module for Binarize {
         );
         Ok(report)
     }
+}
+
+/// Run binarize, returning its exit code if it fails
+///
+/// Binarize sometimes crashes on files that it can binarize, so it gets a second chance.
+fn run_binarize(cmd: &mut Command, entry: &str) -> Result<(), i32> {
+    let mut run = || {
+        let output = cmd.output().expect("should be able to run binarize");
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(output.status.code().unwrap_or(-1))
+        }
+    };
+    run().or_else(|code| {
+        warn!("binarize crashed with code {code} on {entry}, trying again");
+        run()
+    })
 }
 
 fn up_to_date(artifact: &Artifact, search_cache: &SearchCache) -> bool {
@@ -781,6 +808,31 @@ fn hash_filename(filename: &str) -> String {
     format!("{:x}", hasher.finalize())
 }
 
+/// The textures from the project with a size that is not a power of two
+fn odd_texture_sizes(ctx: &Context, dependencies: &[String]) -> Vec<(String, (u16, u16))> {
+    let expected_paths = ctx.config().expected_paths();
+    let mut odd: Vec<_> = dependencies
+        .iter()
+        .filter_map(|texture| {
+            let path = texture.trim_start_matches('\\');
+            let lower = path.to_ascii_lowercase();
+            if lower
+                .rsplit_once('.')
+                .is_none_or(|(_, extension)| extension != "paa")
+                || !expected_paths.iter().any(|p| lower.starts_with(p))
+            {
+                return None;
+            }
+            let located = ctx.workspace_path().locate(&format!("\\{path}")).ok()??;
+            let (width, height) = hemtt_paa::Paa::read_size(located.path.open_file().ok()?).ok()?;
+            (!width.is_power_of_two() || !height.is_power_of_two())
+                .then(|| (texture.clone(), (width, height)))
+        })
+        .collect();
+    odd.sort();
+    odd
+}
+
 #[cfg(test)]
 mod tests {
     use hemtt_workspace::{LayerType, Workspace, WorkspacePath};
@@ -839,5 +891,32 @@ mod tests {
             read_p3d(&workspace.join("valid.p3d").expect("join")).expect("valid");
         assert_eq!(&signature, b"MLOD");
         assert!(model.is_some_and(|p3d| !p3d.lods.is_empty()));
+    }
+}
+
+#[cfg(all(test, unix))]
+mod run_tests {
+    use std::process::Command;
+
+    use super::run_binarize;
+
+    fn shell(script: &str) -> Command {
+        let mut command = Command::new("sh");
+        command.args(["-c", script]);
+        command
+    }
+
+    #[test]
+    fn binarize_that_crashes_once_is_tried_again() {
+        let directory = hemtt_test::directory::TemporaryDirectory::new();
+        let mut command = shell("test -f ran || { touch ran; exit 1; }");
+        command.current_dir(&*directory);
+        assert_eq!(run_binarize(&mut command, "model.p3d"), Ok(()));
+        assert!(directory.join("ran").exists());
+    }
+
+    #[test]
+    fn binarize_that_keeps_crashing_returns_the_code() {
+        assert_eq!(run_binarize(&mut shell("exit 3"), "model.p3d"), Err(3));
     }
 }

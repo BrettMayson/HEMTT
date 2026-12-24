@@ -4,14 +4,16 @@
   <img src="book/logo.png" alt="HEMTT Logo" width="200" />
 </div>
 
-> **The modern build system for Arma 3 mods**
+> **The build tool, linter, and VS Code extension for Arma 3 mods**
 
 [![GitHub Release](https://img.shields.io/github/v/release/brettmayson/hemtt?style=flat-square&label=Latest)](https://github.com/BrettMayson/HEMTT/releases)
 [![HEMTT Downloads](https://img.shields.io/github/downloads/BrettMayson/HEMTT/total.svg?style=flat-square&label=Downloads)](https://github.com/BrettMayson/HEMTT/releases)
 [![Codecov](https://img.shields.io/codecov/c/github/brettmayson/hemtt?style=flat-square&label=Coverage)](https://app.codecov.io/gh/brettmayson/hemtt)
 [![ACE3 Discord](https://img.shields.io/badge/Discord-Join-darkviolet.svg?style=flat-square)](https://acemod.org/discord)
 
-HEMTT is a powerful, opinionated build system designed as a modern replacement for tools like Addon Builder and pboProject. It streamlines Arma 3 mod development by providing fast, reliable builds with built-in linting, scripting capabilities, and seamless CI/CD integration.
+HEMTT is a free, open source build tool for Arma 3 mods, on Windows, Linux, and macOS. It checks your SQF and configs for mistakes, builds and signs your PBOs, launches the game for testing, and publishes to the Steam Workshop. It replaces tools like Addon Builder and pboProject, and is used by [ACE3](https://github.com/acemod/ACE3), [CBA_A3](https://github.com/CBATeam/CBA_A3), and [ACRE2](https://github.com/IDI-Systems/acre2).
+
+**New to Arma 3 modding?** Start with [Your First Mod](https://hemtt.dev/getting-started.html).
 
 ---
 
@@ -21,7 +23,8 @@ HEMTT is a powerful, opinionated build system designed as a modern replacement f
 - **Comprehensive Linting** - Catch errors early with built-in checks for SQF, configs, and stringtables
 - **Powerful Scripting** - Extend HEMTT with Rhai scripts for custom build hooks and workflows
 - **Smart Utilities** - Built-in tools for PAA conversion, audio processing, config inspection, and more
-- **VSCode Integration** - First-class IDE support with the official [HEMTT VSCode extension](https://marketplace.visualstudio.com/items?itemName=BrettMayson.hemtt) (alpha)
+- **VS Code Extension** - See errors while you type, with completion, navigation, and viewers for Arma files, in the official [HEMTT extension](https://marketplace.visualstudio.com/items?itemName=BrettMayson.hemtt)
+- **Works with AI Agents** - Agents can find and fix their own mistakes with `hemtt check`, see [AI Agents](https://hemtt.dev/ai-agents.html)
 - **GitHub Integration** - Native support for GitHub Actions and easy CI/CD workflows
 - **PAA Viewer** - Browser extension to preview `.paa` files directly on GitHub
 - **Best Practices First** - Opinionated design that encourages modern modding workflows
@@ -66,6 +69,23 @@ HEMTT has a [powerful launch system](https://hemtt.dev/commands/launch) that can
 
 ---
 
+## 🧩 VS Code Extension
+
+The official [HEMTT extension](https://marketplace.visualstudio.com/items?itemName=BrettMayson.hemtt) brings the checks of HEMTT into VS Code, for SQF and configs:
+
+- Errors, lints, and quick fixes while you type
+- Completion and wiki documentation for SQF commands, and your own functions and macros
+- Go to definition, find references, and rename
+- Viewers for PAA, P3D, and WSS files
+
+```bash
+code --install-extension BrettMayson.hemtt
+```
+
+Read more in the [documentation](https://hemtt.dev/vscode.html).
+
+---
+
 ## 📖 Complete Documentation
 
 Everything you need is available at **[hemtt.dev](https://hemtt.dev)**
@@ -73,6 +93,9 @@ Everything you need is available at **[hemtt.dev](https://hemtt.dev)**
 ### Core Topics
 
 - [Installation & Setup](https://hemtt.dev/installation)
+- [Your First Mod](https://hemtt.dev/getting-started.html)
+- [VS Code Extension](https://hemtt.dev/vscode.html)
+- [AI Agents](https://hemtt.dev/ai-agents.html)
 - [Project Configuration](https://hemtt.dev/configuration)
 - [All Commands](https://hemtt.dev/commands)
 - [Hook Scripting](https://hemtt.dev/rhai/hooks)
@@ -101,16 +124,16 @@ jobs:
     build:
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v2
+            - uses: actions/checkout@v7
             - name: Setup HEMTT
               uses: arma-actions/hemtt@v1
             - name: Run HEMTT build
               run: hemtt release
             - name: Upload Release
-              uses: actions/upload-artifact@v4
+              uses: actions/upload-artifact@v7
               with:
                   name: my-mod-latest
-                  path: release/my-mod-latest.zip
+                  path: releases/*.zip
 ```
 
 ---

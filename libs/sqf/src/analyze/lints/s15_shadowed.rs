@@ -90,7 +90,7 @@ impl Code for CodeS15Shadowed {
         "L-S15"
     }
     fn link(&self) -> Option<&str> {
-        Some("/analysis/sqf.html#shadowed")
+        Some("/lints/sqf.html#shadowed")
     }
     fn message(&self) -> String {
         format!("Shadowing variable `{}`", self.variable)

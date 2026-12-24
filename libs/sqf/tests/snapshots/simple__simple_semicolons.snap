@@ -80,6 +80,7 @@ expression: ast
                     span: 153..181,
                     issues: [],
                     calls: [],
+                    code_strings: [],
                 },
             ),
             136..140,
