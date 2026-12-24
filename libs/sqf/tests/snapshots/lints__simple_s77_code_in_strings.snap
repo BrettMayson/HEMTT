@@ -91,17 +91,3 @@ expression: "lint(stringify! (s77_code_in_strings), false).0"
    [0m[36m│[0m
 [0m[36m26[0m [0m[36m│[0m onMapSingleClick "if (_shift) then {_pos} else {_alt}; private [0m[36m_a[0m = if (_shift) then {1} else {""a""}";
    [0m[36m│[0m                                                                [0m[36m^^[0m [0m[36munused variable[0m
-
-
-[0m[1m[38;5;14mhelp[L-S14][0m[1m: Unused variable `_name`[0m
-  [0m[36m┌─[0m s77_code_in_strings.sqf:9:9
-  [0m[36m│[0m
-[0m[36m9[0m [0m[36m│[0m private [0m[36m_name[0m = "someone";
-  [0m[36m│[0m         [0m[36m^^^^^[0m [0m[36munused variable[0m
-
-
-[0m[1m[38;5;14mhelp[L-S14][0m[1m: Unused variable `_unused`[0m
-   [0m[36m┌─[0m s77_code_in_strings.sqf:14:63
-   [0m[36m│[0m
-[0m[36m14[0m [0m[36m│[0m waypoint1 setWaypointStatements ["true", "hint ""ü""; private [0m[36m_unused[0m = 1; systemChat _missing"];
-   [0m[36m│[0m                                                               [0m[36m^^^^^^^[0m [0m[36munused variable[0m
