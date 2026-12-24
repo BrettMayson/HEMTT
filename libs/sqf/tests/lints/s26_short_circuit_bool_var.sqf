@@ -55,3 +55,9 @@ if (!(_x isEqualType 0) || {_x != 1}) then { }; // linted, suggests isNotEqualTo
 if (_y isEqualType "" && {_x != ""}) then { }; // linted, the guard is on a different variable
 if (_x isEqualTypeAny [0, ""] && {_x isNotEqualTo 0}) then { }; // linted, isNotEqualTo never errors
 if (_x isEqualType 0 && {_x isEqualTo 5}) then { }; // linted, isEqualTo never errors
+if (_a && _x isEqualType "" && {_x != ""}) then { }; // linted, keeps _a
+if ((_x isEqualType "") && {_x != ""}) then { }; // linted, with the parentheses
+if (!(_x isEqualType "") || {_x == ""}) then { }; // linted, keeps the type check, isEqualTo is false for other types
+if (_x isEqualType "" && _a && {_x != ""}) then { }; // linted, keeps the type check, it isn't next to the block
+if (_x isEqualTypeAny ["", []] && {_x != ""}) then { }; // linted, keeps the type check
+if ("é" != _a && _x isEqualType "" && {_x != ""}) then { }; // linted, spans count characters
