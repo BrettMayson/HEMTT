@@ -1,0 +1,5 @@
+---
+source: libs/sqf/tests/inspector.rs
+expression: "(issues.len(), issues)"
+---
+(8, [NewerUsage(NewerUsage { command: "set", usage: Syntax, version: Version { major: 2, minor: 2 }, span: 191..194 }), NewerUsage(NewerUsage { command: "set", usage: Syntax, version: Version { major: 2, minor: 2 }, span: 349..352 }), InvalidArgs { command: "[B:+]", span: 471..472, variant: TypeNotExpected { expected: [Number(None), Array(None, None), String(None)], found: [HashMap], span: 465..470 } }, InvalidArgs { command: "[B:+]", span: 500..501, variant: TypeNotExpected { expected: [Number(None), Array(None, None), String(None)], found: [HashMap], span: 494..499 } }, NewerUsage(NewerUsage { command: "set", usage: Syntax, version: Version { major: 2, minor: 2 }, span: 622..625 }), NewerUsage(NewerUsage { command: "set", usage: Syntax, version: Version { major: 2, minor: 2 }, span: 663..666 }), Undefined("_outer", 731..737, false), NewerUsage(NewerUsage { command: "set", usage: Syntax, version: Version { major: 2, minor: 2 }, span: 717..720 })])

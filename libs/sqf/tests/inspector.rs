@@ -64,6 +64,10 @@ mod tests {
     inspect!(cba_funcs);
     inspect!(test_event_handler_vars);
     inspect!(test_external_functions);
+    inspect!(test_private_all);
+    inspect!(test_hashmap_object);
+    inspect!(test_ace_create_action);
+    inspect!(test_is_nil);
 
     fn issues(code: &str) -> Vec<Issue> {
         check_example(&Database::a3(false), code).expect("for test")

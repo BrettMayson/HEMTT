@@ -90,7 +90,7 @@ impl Inspector<'_> {
         };
         let mut vars = vars.to_vec();
         vars.push(("_this", this));
-        let code = code
+        let code: Vec<_> = code
             .iter()
             .map(|(value, span)| {
                 let parsed = self

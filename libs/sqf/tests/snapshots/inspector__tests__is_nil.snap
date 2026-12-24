@@ -1,0 +1,5 @@
+---
+source: libs/sqf/tests/inspector.rs
+expression: "(issues.len(), issues)"
+---
+(6, [Undefined("_v1", 58..61, false), Undefined("_v2", 101..104, false), Undefined("_v7", 486..489, false), Undefined("_v8", 543..546, false), InvalidArgs { command: "[B:+]", span: 638..639, variant: TypeNotExpected { expected: [Number(None), Array(None, None), String(None)], found: [String(Some(String("hi", 588..592, DoubleQuote)))], span: 635..637 } }, InvalidArgs { command: "[B:+]", span: 638..639, variant: TypeNotExpected { expected: [Number(None), Array(None, None), String(None)], found: [Number(Some(Number(FloatOrd(1.0), 640..641)))], span: 640..641 } }])

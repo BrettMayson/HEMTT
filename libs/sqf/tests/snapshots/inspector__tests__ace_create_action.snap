@@ -1,0 +1,5 @@
+---
+source: libs/sqf/tests/inspector.rs
+expression: "(issues.len(), issues)"
+---
+(2, [InvalidArgs { command: "[B:+]", span: 360..361, variant: TypeNotExpected { expected: [Number(None), Array(None, None), String(None)], found: [Object], span: 352..359 } }, Undefined("_outer", 385..391, false)])

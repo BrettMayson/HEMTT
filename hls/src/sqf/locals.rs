@@ -17,6 +17,7 @@ pub const MAGIC: &[&str] = &[
     "_this",
     "_x",
     "_y",
+    "_self",
     "_forEachIndex",
     "_exception",
     "_thisScript",

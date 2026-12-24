@@ -149,11 +149,11 @@ impl Inspector<'_> {
                     }
                     // Functions that will start in a new scope
                     "ace_interact_menu_fnc_createaction" => {
-                        for index in 3..=5 {
+                        for index in [3, 4, 5, 7, 10] {
                             if gv_array.len() > index {
                                 self.external_new_scope(
                                     &gv_array[index],
-                                    &vec![
+                                    &[
                                         ("_target", GameValue::Object),
                                         ("_player", GameValue::Object),
                                         ("_actionParams", GameValue::Anything),
@@ -167,14 +167,14 @@ impl Inspector<'_> {
                     | "cba_fnc_execnextframe"
                         if !gv_array.is_empty() =>
                     {
-                        self.external_new_scope(&gv_array[0], &vec![]);
+                        self.external_new_scope(&gv_array[0], &[]);
                     }
                     "cba_fnc_addeventhandler" | "cba_fnc_addplayereventhandler"
                         if gv_array.len() > 1 =>
                     {
                         self.external_new_scope(
                             &gv_array[1],
-                            &vec![
+                            &[
                                 ("_thisType", GameValue::String(None)),
                                 ("_thisId", GameValue::Number(None)),
                             ],
@@ -184,20 +184,20 @@ impl Inspector<'_> {
                         // condition, statement and timeout code all run later
                         for index in [0, 1, 4] {
                             if gv_array.len() > index {
-                                self.external_new_scope(&gv_array[index], &vec![]);
+                                self.external_new_scope(&gv_array[index], &[]);
                             }
                         }
                     }
                     "bis_fnc_addscriptedeventhandler" if gv_array.len() > 2 => {
                         self.external_new_scope(
                             &gv_array[2],
-                            &vec![("_thisScriptedEventHandler", GameValue::Number(None))],
+                            &[("_thisScriptedEventHandler", GameValue::Number(None))],
                         );
                     }
                     "zen_dialog_fnc_create" if gv_array.len() > 2 => {
                         for index in [2, 3] {
                             if gv_array.len() > index {
-                                self.external_new_scope(&gv_array[index], &vec![]);
+                                self.external_new_scope(&gv_array[index], &[]);
                             }
                         }
                     }
@@ -211,7 +211,7 @@ impl Inspector<'_> {
                         );
                     }
                     "zen_custom_modules_fnc_register" if gv_array.len() > 2 => {
-                        self.external_new_scope(&gv_array[2], &vec![]);
+                        self.external_new_scope(&gv_array[2], &[]);
                     }
                     "cba_fnc_addbiseventhandler" if gv_array.len() > 2 => {
                         let target = gv_array[0].iter().map(|(gv, _)| gv.clone()).collect();
@@ -237,7 +237,7 @@ impl Inspector<'_> {
                     "cba_fnc_addeventhandlerargs" if gv_array.len() > 1 => {
                         self.external_new_scope(
                             &gv_array[1],
-                            &vec![
+                            &[
                                 ("_thisType", GameValue::String(None)),
                                 ("_thisId", GameValue::Number(None)),
                                 ("_thisFnc", GameValue::Code(None)),
@@ -253,8 +253,16 @@ impl Inspector<'_> {
     }
     pub fn external_new_scope(
         &mut self,
-        code_arg: &Vec<(GameValue, Range<usize>)>,
-        vars: &Vec<(&str, GameValue)>,
+        code_arg: &[(GameValue, Range<usize>)],
+        vars: &[(&str, GameValue)],
+    ) {
+        self.external_new_scope_with_source(code_arg, vars, &VarSource::Ignore);
+    }
+    pub(super) fn external_new_scope_with_source(
+        &mut self,
+        code_arg: &[(GameValue, Range<usize>)],
+        vars: &[(&str, GameValue)],
+        source: &VarSource,
     ) {
         for (element, _) in code_arg {
             let GameValue::Code(Some(expression)) = element else {
@@ -268,12 +276,7 @@ impl Inspector<'_> {
             if stack_index.is_some() {
                 // prevent infinite recursion
                 for (var, value) in vars {
-                    self.var_assign(
-                        var,
-                        true,
-                        IndexSet::from([value.clone()]),
-                        VarSource::Ignore,
-                    );
+                    self.var_assign(var, true, IndexSet::from([value.clone()]), source.clone());
                 }
                 self.eval_statements(statements, false);
                 let _ = self.stack_pop(stack_index);

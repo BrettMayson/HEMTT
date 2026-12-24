@@ -6,7 +6,7 @@ use arma3_wiki::model::Param;
 use indexmap::IndexSet;
 
 use crate::{
-    Expression, NularCommand, Statement, UnaryCommand,
+    BinaryCommand, Expression, NularCommand, Statement, UnaryCommand,
     analyze::inspector::{
         InvalidArgs, Issue, OTHER_THIS, VarSource,
         game_value::{FlagType, NilSource},
@@ -18,7 +18,201 @@ use super::{Inspector, game_value::GameValue};
 
 type MagicVars<'a> = (&'a [(&'a str, GameValue)], &'a Range<usize>);
 
+#[derive(Default)]
+pub(super) struct NilGuards {
+    pub(super) defined_when_true: IndexSet<String>,
+    pub(super) defined_when_false: IndexSet<String>,
+}
+
+pub(super) fn extract_nil_guards(expr: &Expression) -> NilGuards {
+    match expr {
+        Expression::Code(stmts) => {
+            if let [Statement::Expression(inner, _)] = stmts.content() {
+                extract_nil_guards(inner)
+            } else {
+                NilGuards::default()
+            }
+        }
+        Expression::UnaryCommand(UnaryCommand::Named(cmd), operand, _)
+            if cmd.eq_ignore_ascii_case("isnil") =>
+        {
+            let var_opt = match operand.as_ref() {
+                Expression::String(var, _, _) if var.starts_with('_') => {
+                    Some(var.to_ascii_lowercase())
+                }
+                Expression::Code(stmts) => match stmts.content() {
+                    [Statement::Expression(Expression::Variable(var, _), _)]
+                        if var.starts_with('_') =>
+                    {
+                        Some(var.to_ascii_lowercase())
+                    }
+                    _ => None,
+                },
+                _ => None,
+            };
+            let mut guards = NilGuards::default();
+            if let Some(var) = var_opt {
+                guards.defined_when_false.insert(var);
+            }
+            guards
+        }
+        Expression::UnaryCommand(UnaryCommand::Not, inner, _) => {
+            let inner_guards = extract_nil_guards(inner);
+            NilGuards {
+                defined_when_true: inner_guards.defined_when_false,
+                defined_when_false: inner_guards.defined_when_true,
+            }
+        }
+        Expression::UnaryCommand(UnaryCommand::Named(cmd), inner, _)
+            if cmd.eq_ignore_ascii_case("not") =>
+        {
+            let inner_guards = extract_nil_guards(inner);
+            NilGuards {
+                defined_when_true: inner_guards.defined_when_false,
+                defined_when_false: inner_guards.defined_when_true,
+            }
+        }
+        Expression::BinaryCommand(BinaryCommand::And, lhs, rhs, _) => {
+            let mut left = extract_nil_guards(lhs);
+            let right = extract_nil_guards(rhs);
+            left.defined_when_true.extend(right.defined_when_true);
+            left.defined_when_false
+                .retain(|v| right.defined_when_false.contains(v));
+            left
+        }
+        Expression::BinaryCommand(BinaryCommand::Or, lhs, rhs, _) => {
+            let mut left = extract_nil_guards(lhs);
+            let right = extract_nil_guards(rhs);
+            left.defined_when_true
+                .retain(|v| right.defined_when_true.contains(v));
+            left.defined_when_false.extend(right.defined_when_false);
+            left
+        }
+        _ => NilGuards::default(),
+    }
+}
+
+pub(super) fn extract_if_nil_guards(lhs: &Expression) -> NilGuards {
+    if let Expression::UnaryCommand(UnaryCommand::Named(cmd), cond, _) = lhs
+        && cmd.eq_ignore_ascii_case("if")
+    {
+        extract_nil_guards(cond)
+    } else {
+        NilGuards::default()
+    }
+}
+
 impl Inspector<'_> {
+    pub fn cmd_n_private_all(&mut self) {
+        if let Some(top) = self.active_scope().private_all.last_mut() {
+            *top = true;
+        }
+    }
+
+    pub(super) fn seed_guarded_locals(&mut self, guarded: &IndexSet<String>) {
+        for var in guarded {
+            if !self.is_local_defined(var) {
+                self.var_assign(
+                    var,
+                    true,
+                    IndexSet::from([GameValue::Anything]),
+                    VarSource::Ignore,
+                );
+            }
+        }
+    }
+
+    pub fn cmd_u_create_hashmap_object(
+        &mut self,
+        rhs: &IndexSet<GameValue>,
+        source: &Range<usize>,
+    ) {
+        for possible in rhs {
+            let GameValue::Array(Some(outer), _) = possible else {
+                continue;
+            };
+            let Some(class_def) = outer.first() else {
+                continue;
+            };
+            let ctor_this = match outer.get(1).map(Vec::as_slice) {
+                Some([(gv, _)]) if !gv.is_poison_nil() => gv.clone(),
+                _ => GameValue::Anything,
+            };
+            self.inspect_hashmap_object_decl(class_def, &ctor_this, source, 0);
+        }
+    }
+
+    fn inspect_hashmap_object_decl(
+        &mut self,
+        decls: &[(GameValue, Range<usize>)],
+        ctor_this: &GameValue,
+        source: &Range<usize>,
+        depth: usize,
+    ) {
+        if depth >= 8 {
+            return;
+        }
+        for (gv, _) in decls {
+            let GameValue::Array(Some(entries), _) = gv else {
+                continue;
+            };
+            for entry_gvs in entries {
+                for (entry_gv, _) in entry_gvs {
+                    let GameValue::Array(Some(pair), _) = entry_gv else {
+                        continue;
+                    };
+                    if pair.first().is_some_and(|first| {
+                        first
+                            .iter()
+                            .any(|(g, _)| matches!(g, GameValue::Array(Some(_), _)))
+                    }) {
+                        self.inspect_hashmap_object_decl(entry_gvs, ctor_this, source, depth + 1);
+                        continue;
+                    }
+                    if pair.len() < 2 {
+                        continue;
+                    }
+                    let key_str = pair[0].iter().find_map(|(k, _)| match k {
+                        GameValue::String(Some(Expression::String(s, _, _))) => Some(s.as_ref()),
+                        _ => None,
+                    });
+                    if let Some(key) = key_str {
+                        if key.eq_ignore_ascii_case("#base") {
+                            self.inspect_hashmap_object_decl(
+                                &pair[1],
+                                ctor_this,
+                                source,
+                                depth + 1,
+                            );
+                            continue;
+                        }
+                        if key.eq_ignore_ascii_case("#create") {
+                            let code_set: IndexSet<GameValue> = pair[1]
+                                .iter()
+                                .filter_map(|(v, _)| match v {
+                                    GameValue::Code(Some(_)) => Some(v.clone()),
+                                    _ => None,
+                                })
+                                .collect();
+                            if !code_set.is_empty() {
+                                let magic =
+                                    [("_self", GameValue::HashMap), ("_this", ctor_this.clone())];
+                                let _ =
+                                    self.cmd_generic_call(&code_set, Some((&magic, source)), false);
+                            }
+                            continue;
+                        }
+                    }
+                    self.external_new_scope_with_source(
+                        &pair[1],
+                        &[("_self", GameValue::HashMap)],
+                        &VarSource::Magic(source.clone()),
+                    );
+                }
+            }
+        }
+    }
+
     #[must_use]
     pub fn cmd_u_private(&mut self, rhs: &IndexSet<GameValue>) -> IndexSet<GameValue> {
         fn push_var(s: &mut Inspector, var: &str, source: &Range<usize>) {
@@ -295,6 +489,17 @@ impl Inspector<'_> {
         magic_opt: Option<MagicVars>,
         is_loop: bool,
     ) -> IndexSet<GameValue> {
+        self.cmd_generic_call_guarded(code_possibilities, magic_opt, is_loop, None)
+    }
+
+    #[must_use]
+    pub(super) fn cmd_generic_call_guarded(
+        &mut self,
+        code_possibilities: &IndexSet<GameValue>,
+        magic_opt: Option<MagicVars>,
+        is_loop: bool,
+        guarded_locals: Option<&IndexSet<String>>,
+    ) -> IndexSet<GameValue> {
         let mut return_value = IndexSet::new();
         for possible in code_possibilities {
             if let GameValue::Flag(
@@ -334,12 +539,20 @@ impl Inspector<'_> {
                     );
                 }
             }
+            if let Some(guarded) = guarded_locals {
+                self.seed_guarded_locals(guarded);
+            }
             self.eval_statements(statements, true);
             return_value.extend(self.stack_pop(stack_index));
         }
         if is_loop {
             // repeat the loop, but with error suppression off
-            return self.cmd_generic_call(code_possibilities, magic_opt, false);
+            return self.cmd_generic_call_guarded(
+                code_possibilities,
+                magic_opt,
+                false,
+                guarded_locals,
+            );
         }
         return_value
     }
@@ -479,20 +692,27 @@ impl Inspector<'_> {
             let _ = self.var_retrieve(var, &expression.span(), true);
         }
         if non_string {
+            self.in_is_nil_depth += 1;
             let _ = self.cmd_generic_call(rhs, Some((&OTHER_THIS, &(0..0))), false);
+            self.in_is_nil_depth -= 1;
         }
         IndexSet::from([GameValue::Boolean(None)])
     }
     #[must_use]
-    pub fn cmd_b_then(&mut self, rhs_set: &IndexSet<GameValue>) -> IndexSet<GameValue> {
+    pub(super) fn cmd_b_then(
+        &mut self,
+        rhs_set: &IndexSet<GameValue>,
+        guards: &NilGuards,
+    ) -> IndexSet<GameValue> {
         let mut return_value = IndexSet::new();
         for possible in rhs_set {
             match possible {
                 GameValue::Code(Some(Expression::Code(_statements))) => {
-                    return_value.extend(self.cmd_generic_call(
+                    return_value.extend(self.cmd_generic_call_guarded(
                         &IndexSet::from([possible.clone()]),
                         None,
                         false,
+                        Some(&guards.defined_when_true),
                     ));
                     // if without else branch, add a possible nil result in addition to then-branch results
                     return_value.insert(GameValue::Nothing(NilSource::IfWithoutElse));
@@ -500,16 +720,23 @@ impl Inspector<'_> {
                 GameValue::Array(Some(gv_array), _) => {
                     let sets_vec: Vec<IndexSet<GameValue>> = gv_array
                         .iter()
-                        .map(|gv_index| {
+                        .enumerate()
+                        .map(|(idx, gv_index)| {
+                            let guarded = match idx {
+                                0 => Some(&guards.defined_when_true),
+                                1 => Some(&guards.defined_when_false),
+                                _ => None,
+                            };
                             let mut set = IndexSet::new();
                             for (element, _element_span) in gv_index {
                                 if let GameValue::Code(Some(expression)) = element {
-                                    set.extend(self.cmd_generic_call(
+                                    set.extend(self.cmd_generic_call_guarded(
                                         &IndexSet::from([GameValue::Code(Some(
                                             expression.clone(),
                                         ))]),
                                         None,
                                         false,
+                                        guarded,
                                     ));
                                 }
                             }
@@ -617,12 +844,12 @@ impl Inspector<'_> {
                     let _ = self.cmd_generic_call(&IndexSet::from([code]), None, false);
                 }
                 Runs::Later(variables) => {
-                    let variables = variables
+                    let variables: Vec<_> = variables
                         .iter()
                         .chain(&["_this"])
                         .map(|variable| (*variable, GameValue::Anything))
                         .collect();
-                    self.external_new_scope(&vec![(code, argument.span())], &variables);
+                    self.external_new_scope(&[(code, argument.span())], &variables);
                 }
                 Runs::Elsewhere => {}
             }
