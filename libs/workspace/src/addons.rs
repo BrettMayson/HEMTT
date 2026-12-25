@@ -346,10 +346,18 @@ impl BuildData {
     /// # Panics
     /// Panics if the lock is poisoned
     pub fn set_required_version(&self, version: Version, file: WorkspacePath, line: Range<usize>) {
-        *self
+        let mut required = self
             .required_version
             .write()
-            .expect("the required version lock is poisoned") = Some((version, file, line));
+            .expect("the required version lock is poisoned");
+        // An addon can contain several config.cpp files and they are rapified in parallel,
+        // keep the highest instead of whichever finishes last
+        if required
+            .as_ref()
+            .is_none_or(|(current, _, _)| version > *current)
+        {
+            *required = Some((version, file, line));
+        }
     }
 
     #[must_use]
