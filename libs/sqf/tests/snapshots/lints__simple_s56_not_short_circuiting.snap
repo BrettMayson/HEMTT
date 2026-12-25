@@ -1,0 +1,20 @@
+---
+source: libs/sqf/tests/lints.rs
+expression: "lint(stringify! (s56_not_short_circuiting), true).0"
+---
+[0m[1m[38;5;14mhelp[L-S56][0m[1m: Chain of 3 `&&` operations are not efficiently short circuiting[0m
+   [0m[36m┌─[0m s56_not_short_circuiting.sqf:12:59
+   [0m[36m│[0m
+[0m[36m12[0m [0m[36m│[0m xxx && {params ["_a"]; call a} && {params ["_b"]; call b} [0m[36m&&[0m {params ["_c"]; call c};
+   [0m[36m│[0m                                                           [0m[36m^^[0m [0m[36mnot short circuiting[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: Consider nesting the conditions to achieve short-circuiting
+
+
+[0m[1m[38;5;14mhelp[L-S56][0m[1m: Chain of 3 `&&` operations are not efficiently short circuiting[0m
+   [0m[36m┌─[0m s56_not_short_circuiting.sqf:13:76
+   [0m[36m│[0m
+[0m[36m13[0m [0m[36m│[0m xxx && { private _z = time; _z > 2 } && { private _y = player; _y == guy } [0m[36m&&[0m { 2 > diag_tickTime }
+   [0m[36m│[0m                                                                            [0m[36m^^[0m [0m[36mnot short circuiting[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: Consider nesting the conditions to achieve short-circuiting
