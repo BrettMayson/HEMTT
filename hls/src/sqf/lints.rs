@@ -1,17 +1,17 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     sync::{Arc, LazyLock},
 };
 
 use hemtt_sqf::parser::database::Database;
 use hemtt_workspace::{WorkspacePath, addons::Addon};
-use tokio::{sync::RwLock, task::JoinSet};
+use tokio::task::JoinSet;
 use tracing::{debug, warn};
 use url::Url;
 
 use crate::{
     files::FileCache,
-    lint::{self, FileDiagnostics, Ticket},
+    lint::{self, Checked, FileDiagnostics, Ticket},
     preprocessor::PreprocessorAnalyzer,
     sources::SourceSync,
     workspace::{EditorWorkspace, EditorWorkspaces},
@@ -19,21 +19,7 @@ use crate::{
 
 use super::SqfAnalyzer;
 
-/// The files each checked `.sqf` included, so a change to any of them
-/// rechecks it.
-#[derive(Clone)]
-struct Cache {
-    files: Arc<RwLock<HashMap<WorkspacePath, Vec<WorkspacePath>>>>,
-}
-
-impl Cache {
-    pub fn get() -> Self {
-        static SINGLETON: LazyLock<Cache> = LazyLock::new(|| Cache {
-            files: Arc::new(RwLock::new(HashMap::new())),
-        });
-        (*SINGLETON).clone()
-    }
-}
+static CHECKED: LazyLock<Checked> = LazyLock::new(|| Checked::new("sqf"));
 
 /// The [`Addon`] a workspace path belongs to, or `None` if it belongs to none.
 fn addon_for(workspace: &EditorWorkspace, path: &WorkspacePath) -> Option<Arc<Addon>> {
@@ -73,7 +59,7 @@ fn check_addons(workspace: &EditorWorkspace, database: &Arc<Database>) {
         for file in source.parent().walk_dir().unwrap_or_default() {
             if hemtt_sqf::is_compilation_unit(&file) {
                 futures.spawn(check_sqf(
-                    ticket(&file),
+                    CHECKED.ticket(&file),
                     file,
                     addon.clone(),
                     workspace.clone(),
@@ -81,7 +67,7 @@ fn check_addons(workspace: &EditorWorkspace, database: &Arc<Database>) {
                 ));
             } else if hemtt_fsm::is_fsm(&file) {
                 futures.spawn(check_fsm(
-                    ticket(&file),
+                    CHECKED.ticket(&file),
                     file,
                     addon.clone(),
                     workspace.clone(),
@@ -91,10 +77,6 @@ fn check_addons(workspace: &EditorWorkspace, database: &Arc<Database>) {
         }
     }
     lint::sync_when_done(futures, held);
-}
-
-fn ticket(source: &WorkspacePath) -> Ticket {
-    Ticket::begin(format!("sqf:{}", source.as_str()))
 }
 
 async fn check_sqf(
@@ -136,12 +118,7 @@ async fn check_sqf(
         Err(sources) => sources,
     };
     ticket.store(&workspace, diags);
-    let cache = Cache::get();
-    if sources.is_empty() {
-        cache.files.write().await.remove(&source);
-    } else {
-        cache.files.write().await.insert(source, sources);
-    }
+    CHECKED.insert(&ticket, sources).await;
 }
 
 async fn check_fsm(
@@ -177,7 +154,7 @@ async fn check_fsm(
         diag.data = None;
     }
     ticket.store(&workspace, diags);
-    Cache::get().files.write().await.insert(source, included);
+    CHECKED.insert(&ticket, included).await;
 }
 
 impl SqfAnalyzer {
@@ -209,7 +186,7 @@ impl SqfAnalyzer {
         let held = workspace.root().hold_afresh();
         let changed = lint::paths(&workspace, changed);
         let mut recheck = if dependents {
-            lint::affected(&*Cache::get().files.read().await, &changed)
+            CHECKED.affected(&workspace, &changed).await
         } else {
             HashSet::new()
         };
@@ -235,7 +212,7 @@ impl SqfAnalyzer {
             };
             if hemtt_fsm::is_fsm(&path) {
                 futures.spawn(check_fsm(
-                    ticket(&path),
+                    CHECKED.ticket(&path),
                     path,
                     addon,
                     workspace.clone(),
@@ -243,7 +220,7 @@ impl SqfAnalyzer {
                 ));
             } else {
                 futures.spawn(check_sqf(
-                    ticket(&path),
+                    CHECKED.ticket(&path),
                     path,
                     addon,
                     workspace.clone(),
@@ -262,8 +239,10 @@ impl SqfAnalyzer {
         let Ok(path) = workspace.join_url(url) else {
             return;
         };
-        if Cache::get().files.write().await.remove(&path).is_some() {
-            ticket(&path).store(&workspace, FileDiagnostics::new());
+        if CHECKED.remove(&path).await {
+            CHECKED
+                .ticket(&path)
+                .store(&workspace, FileDiagnostics::new());
         }
         if let Some(addon) = lint::addon_name(&path)
             && let Some(mut functions) = self.functions_defined.get_mut(addon)

@@ -1,39 +1,21 @@
-use std::{
-    collections::HashMap,
-    path::Path,
-    sync::{Arc, LazyLock},
-};
+use std::{path::Path, sync::LazyLock};
 
 use hemtt_workspace::{
     WorkspacePath,
     addons::{Addon, Location},
 };
-use tokio::{sync::RwLock, task::JoinSet};
+use tokio::task::JoinSet;
 use tracing::warn;
 use url::Url;
 
 use crate::{
     config::ConfigAnalyzer,
-    lint::{self, FileDiagnostics, Ticket},
+    lint::{self, Checked, FileDiagnostics, Ticket},
     preprocessor::PreprocessorAnalyzer,
     workspace::EditorWorkspace,
 };
 
-/// The files each checked root included, so a change to any of them rechecks
-/// the root.
-#[derive(Clone)]
-struct Cache {
-    files: Arc<RwLock<HashMap<WorkspacePath, Vec<WorkspacePath>>>>,
-}
-
-impl Cache {
-    pub fn get() -> Self {
-        static SINGLETON: LazyLock<Cache> = LazyLock::new(|| Cache {
-            files: Arc::new(RwLock::new(HashMap::new())),
-        });
-        (*SINGLETON).clone()
-    }
-}
+static CHECKED: LazyLock<Checked> = LazyLock::new(|| Checked::new("config"));
 
 fn check_addons(workspace: &EditorWorkspace) {
     let held = workspace.root().hold_afresh();
@@ -50,7 +32,11 @@ fn check_addons(workspace: &EditorWorkspace) {
             }
         };
         for source in files {
-            futures.spawn(check_addon(ticket(&source), source, workspace.clone()));
+            futures.spawn(check_addon(
+                CHECKED.ticket(&source),
+                source,
+                workspace.clone(),
+            ));
         }
     }
     lint::sync_when_done(futures, held);
@@ -85,10 +71,6 @@ fn scan(root: &Path) -> Vec<Addon> {
     }
 }
 
-fn ticket(source: &WorkspacePath) -> Ticket {
-    Ticket::begin(format!("config:{}", source.as_str()))
-}
-
 async fn check_addon(ticket: Ticket, source: WorkspacePath, workspace: EditorWorkspace) {
     if !ticket.is_current() {
         return;
@@ -117,12 +99,7 @@ async fn check_addon(ticket: Ticket, source: WorkspacePath, workspace: EditorWor
         Err(sources) => sources,
     };
     ticket.store(&workspace, diags);
-    let cache = Cache::get();
-    if sources.is_empty() {
-        cache.files.write().await.remove(&source);
-    } else {
-        cache.files.write().await.insert(source, sources);
-    }
+    CHECKED.insert(&ticket, sources).await;
 }
 
 pub fn workspace_added(workspace: &EditorWorkspace) {
@@ -138,10 +115,10 @@ pub async fn process(workspace: EditorWorkspace, changed: &[Url]) {
     }
     let held = workspace.root().hold_afresh();
     let changed = lint::paths(&workspace, changed);
-    let recheck = lint::affected(&*Cache::get().files.read().await, &changed);
+    let recheck = CHECKED.affected(&workspace, &changed).await;
     let mut futures = JoinSet::new();
     for path in recheck {
-        futures.spawn(check_addon(ticket(&path), path, workspace.clone()));
+        futures.spawn(check_addon(CHECKED.ticket(&path), path, workspace.clone()));
     }
     lint::sync_when_done(futures, held);
 }
