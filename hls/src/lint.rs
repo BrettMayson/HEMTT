@@ -17,7 +17,7 @@ use hemtt_workspace::{
     HeldWorkspace, WorkspacePath,
     reporting::{Code, Processed, WorkspaceFiles},
 };
-use tokio::task::JoinSet;
+use tokio::{sync::RwLock, task::JoinSet};
 use tower_lsp::lsp_types::Diagnostic;
 use tracing::{debug, warn};
 use url::Url;
@@ -112,46 +112,135 @@ impl Fix {
 /// edited while it is being checked.
 ///
 /// It is started when the check is queued, so a check that was replaced before
-/// its turn came doesn't have to run at all.
+/// its turn came doesn't have to run at all. It is dropped when the check is
+/// done, and what the file included is recorded.
 pub struct Ticket {
-    key: String,
+    check: Check,
     seq: u64,
 }
 
+/// What is checked, and as what: `sqf` or `config`
+type Check = (&'static str, WorkspacePath);
+
 static SEQ: AtomicU64 = AtomicU64::new(0);
-static LATEST: LazyLock<DashMap<String, u64>> = LazyLock::new(DashMap::new);
+/// The latest run of each check that isn't done
+static RUNNING: LazyLock<DashMap<Check, u64>> = LazyLock::new(DashMap::new);
 
 impl Ticket {
-    /// Start a run of the check stored under `key`, such as
-    /// `sqf:/addons/main/fnc_a.sqf`.
-    pub fn begin(key: String) -> Self {
+    /// Start a run of the check of a file.
+    pub fn begin(kind: &'static str, source: &WorkspacePath) -> Self {
+        let check = (kind, source.clone());
         let seq = SEQ.fetch_add(1, Ordering::SeqCst);
-        LATEST.insert(key.clone(), seq);
-        Self { key, seq }
+        RUNNING.insert(check.clone(), seq);
+        Self { check, seq }
     }
 
     /// `false` once a newer run of the same check has started.
     pub fn is_current(&self) -> bool {
-        LATEST
-            .get(&self.key)
+        RUNNING
+            .get(&self.check)
             .is_some_and(|latest| *latest == self.seq)
+    }
+
+    /// What the diagnostics are stored under, such as
+    /// `sqf:/addons/main/fnc_a.sqf`.
+    fn key(&self) -> String {
+        format!("{}:{}", self.check.0, self.check.1.as_str())
     }
 
     /// Replace everything stored for this check with `diags`, unless a newer
     /// run has started, whose results win.
     pub fn store(&self, workspace: &EditorWorkspace, diags: FileDiagnostics) {
         if !self.is_current() {
-            debug!("discarding stale results for {}", self.key);
+            debug!("discarding stale results for {}", self.key());
             return;
         }
         let Some(manager) = DiagManager::get() else {
             warn!("failed to get diag manager");
             return;
         };
-        manager.clear_current(&self.key);
+        let key = self.key();
+        manager.clear_current(&key);
         for (file, diags) in diags {
-            manager.set_current(self.key.clone(), &workspace.to_url(&file), diags);
+            manager.set_current(key.clone(), &workspace.to_url(&file), diags);
         }
+    }
+}
+
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        RUNNING.remove_if(&self.check, |_, latest| *latest == self.seq);
+    }
+}
+
+/// The files each checked file included, so a change to any of them rechecks
+/// it.
+pub struct Checked {
+    kind: &'static str,
+    files: RwLock<HashMap<WorkspacePath, Vec<WorkspacePath>>>,
+}
+
+impl Checked {
+    pub fn new(kind: &'static str) -> Self {
+        Self {
+            kind,
+            files: RwLock::default(),
+        }
+    }
+
+    pub fn ticket(&self, source: &WorkspacePath) -> Ticket {
+        Ticket::begin(self.kind, source)
+    }
+
+    /// Record what a file included, unless a newer run has started.
+    pub async fn insert(&self, ticket: &Ticket, included: Vec<WorkspacePath>) {
+        let mut files = self.files.write().await;
+        if !ticket.is_current() {
+            return;
+        }
+        if included.is_empty() {
+            files.remove(&ticket.check.1);
+        } else {
+            files.insert(ticket.check.1.clone(), included);
+        }
+    }
+
+    /// Forget a file, returns if it was known.
+    pub async fn remove(&self, source: &WorkspacePath) -> bool {
+        self.files.write().await.remove(source).is_some()
+    }
+
+    /// The files of a workspace that are, or included, one of the `changed`
+    /// files. Files that are still being checked are too, what they include is
+    /// not known yet and they may have read a file before it changed.
+    pub async fn affected(
+        &self,
+        workspace: &EditorWorkspace,
+        changed: &HashSet<WorkspacePath>,
+    ) -> HashSet<WorkspacePath> {
+        if changed.is_empty() {
+            return HashSet::new();
+        }
+        // before what is recorded, or a check that is done in between is in neither
+        let mut affected: HashSet<_> = RUNNING
+            .iter()
+            .map(|check| check.key().clone())
+            .filter(|(kind, path)| {
+                *kind == self.kind && path.workspace() == workspace.root().workspace()
+            })
+            .map(|(_, path)| path)
+            .collect();
+        affected.extend(
+            self.files
+                .read()
+                .await
+                .iter()
+                .filter(|(path, sources)| {
+                    changed.contains(*path) || sources.iter().any(|source| changed.contains(source))
+                })
+                .map(|(path, _)| path.clone()),
+        );
+        affected
     }
 }
 
@@ -170,20 +259,6 @@ pub fn paths(workspace: &EditorWorkspace, urls: &[Url]) -> HashSet<WorkspacePath
                 .inspect_err(|e| warn!("failed to join {url} in {}: {e}", workspace.url()))
                 .ok()
         })
-        .collect()
-}
-
-/// The checked files that are, or included, one of the `changed` files.
-pub fn affected(
-    checked: &HashMap<WorkspacePath, Vec<WorkspacePath>>,
-    changed: &HashSet<WorkspacePath>,
-) -> HashSet<WorkspacePath> {
-    checked
-        .iter()
-        .filter(|(path, sources)| {
-            changed.contains(*path) || sources.iter().any(|source| changed.contains(source))
-        })
-        .map(|(path, _)| path.clone())
         .collect()
 }
 
@@ -214,8 +289,45 @@ pub fn addon_name(source: &WorkspacePath) -> Option<&str> {
 mod tests {
     use hemtt_workspace::reporting::{Diagnostic, Label, WorkspaceFiles};
 
-    use super::Fix;
+    use super::{Checked, Fix};
     use crate::workspace::tests::fixture;
+
+    #[tokio::test]
+    async fn running_checks_are_affected() {
+        let checked = Checked::new("running_checks_are_affected");
+        let workspace = fixture("project");
+        let join = |path: &str| workspace.root().join(path).expect("join");
+        let (script, header, other) = (join("a.sqf"), join("a.hpp"), join("b.hpp"));
+        let (header, other) = ([header].into(), [other].into());
+
+        let ticket = checked.ticket(&script);
+        assert!(checked.affected(&workspace, &other).await.contains(&script));
+        // the project can be open in more than one workspace
+        let elsewhere = fixture("plain");
+        assert!(checked.affected(&elsewhere, &other).await.is_empty());
+
+        // done, what it includes is known
+        checked.insert(&ticket, vec![join("a.hpp")]).await;
+        drop(ticket);
+        assert!(checked.affected(&workspace, &other).await.is_empty());
+        assert!(
+            checked
+                .affected(&workspace, &header)
+                .await
+                .contains(&script)
+        );
+
+        // an older run that is done last doesn't replace what is known
+        let old = checked.ticket(&script);
+        let new = checked.ticket(&script);
+        checked.insert(&new, vec![join("b.hpp")]).await;
+        drop(new);
+        assert!(!old.is_current());
+        checked.insert(&old, vec![join("a.hpp")]).await;
+        drop(old);
+        assert!(checked.affected(&workspace, &header).await.is_empty());
+        assert!(checked.affected(&workspace, &other).await.contains(&script));
+    }
 
     #[test]
     fn fixes_the_primary_label() {
