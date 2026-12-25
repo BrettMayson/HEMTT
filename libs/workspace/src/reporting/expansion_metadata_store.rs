@@ -3,7 +3,6 @@
 //! Tracks which portions of the output came from macro expansions,
 //! enabling error reporting that can say "error came from expansion of macro X"
 
-use std::collections::HashMap;
 use std::ops::Range;
 
 use crate::reporting::macro_expander::ExpansionMetadata;
@@ -11,9 +10,9 @@ use crate::reporting::macro_expander::ExpansionMetadata;
 /// Storage for macro expansion metadata indexed by output position ranges
 #[derive(Debug, Default, Clone)]
 pub struct ExpansionMetadataStore {
-    /// Map from output character range to expansion metadata
-    expansions: HashMap<Range<usize>, ExpansionMetadata>,
-    expansions_interval: Option<intervaltree::IntervalTree<usize, ExpansionMetadata>>,
+    /// Output character ranges with their metadata, macros in a macro are before it
+    expansions: Vec<(Range<usize>, ExpansionMetadata)>,
+    expansions_interval: Option<intervaltree::IntervalTree<usize, usize>>,
 }
 
 impl ExpansionMetadataStore {
@@ -27,7 +26,8 @@ impl ExpansionMetadataStore {
     ///
     /// The range is the character positions in the final output
     pub fn register(&mut self, range: Range<usize>, metadata: ExpansionMetadata) {
-        self.expansions.insert(range, metadata);
+        self.expansions.push((range, metadata));
+        self.expansions_interval = None;
     }
 
     /// Build an interval tree for efficient lookups (optional)
@@ -35,7 +35,8 @@ impl ExpansionMetadataStore {
         self.expansions_interval = Some(
             self.expansions
                 .iter()
-                .map(|(range, metadata)| (range.clone(), metadata.clone()))
+                .enumerate()
+                .map(|(index, (range, _))| (range.clone(), index))
                 .collect(),
         );
     }
@@ -43,17 +44,21 @@ impl ExpansionMetadataStore {
     #[must_use]
     /// Look up expansion metadata by output position
     ///
-    /// Returns the metadata for any expansion that contains the given position
+    /// Returns the metadata for the innermost expansion that contains the given position
     pub fn get_at(&self, position: usize) -> Option<&ExpansionMetadata> {
-        self.expansions_interval.as_ref().map_or_else(
+        let innermost = |indexes: &mut dyn Iterator<Item = usize>| {
+            indexes.min_by_key(|index| (self.expansions[*index].0.len(), *index))
+        };
+        let index = self.expansions_interval.as_ref().map_or_else(
             || {
-                self.expansions
-                    .iter()
-                    .find(|(range, _)| range.contains(&position))
-                    .map(|(_, metadata)| metadata)
+                innermost(
+                    &mut (0..self.expansions.len())
+                        .filter(|index| self.expansions[*index].0.contains(&position)),
+                )
             },
-            |tree| tree.query_point(position).next().map(|el| &el.value),
-        )
+            |tree| innermost(&mut tree.query_point(position).map(|el| el.value)),
+        )?;
+        Some(&self.expansions[index].1)
     }
 
     #[must_use]
@@ -65,30 +70,27 @@ impl ExpansionMetadataStore {
                 // Overlapping ranges
                 !(exp_range.end <= range.start || exp_range.start >= range.end)
             })
+            .map(|(range, metadata)| (range, metadata))
             .collect()
     }
 
     /// Iterate through all registered expansions
     pub fn iter(&self) -> impl Iterator<Item = (&Range<usize>, &ExpansionMetadata)> {
-        self.expansions.iter()
+        self.expansions
+            .iter()
+            .map(|(range, metadata)| (range, metadata))
     }
 
     #[must_use]
     /// Get count of registered expansions
-    pub fn len(&self) -> usize {
+    pub const fn len(&self) -> usize {
         self.expansions.len()
     }
 
     #[must_use]
     /// Check if empty
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.expansions.is_empty()
-    }
-
-    #[must_use]
-    /// Get all expansions as a mapping
-    pub const fn as_map(&self) -> &HashMap<Range<usize>, ExpansionMetadata> {
-        &self.expansions
     }
 }
 
@@ -149,5 +151,16 @@ mod tests {
 
         let overlapping = store.get_range(&(7..12));
         assert_eq!(overlapping.len(), 2); // Both ranges overlap [7,12)
+        for _ in 0..2 {
+            assert_eq!(
+                store.get_at(7).map(|m| m.macro_name.as_str()),
+                Some("INNER")
+            );
+            assert_eq!(
+                store.get_at(12).map(|m| m.macro_name.as_str()),
+                Some("OUTER")
+            );
+            store.build_interval_tree();
+        }
     }
 }

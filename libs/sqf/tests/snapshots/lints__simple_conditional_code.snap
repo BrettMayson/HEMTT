@@ -1,0 +1,54 @@
+---
+source: libs/sqf/tests/lints.rs
+expression: "lint(stringify! (conditional_code), false).0"
+---
+[0m[1m[38;5;11mwarning[L-S69][0m[1m: loop never waits or stops[0m
+   [0m[36m┌─[0m conditional_code.sqf:15:1
+   [0m[36m│[0m
+[0m[36m15[0m [0m[36m│[0m [0m[33mwhile {true[0m} do { // never waits
+   [0m[36m│[0m [0m[33m^^^^^^^^^^^[0m [0m[33mruns as often as possible[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: add a `sleep`, or a condition
+
+
+[0m[1m[38;5;14mhelp[L-S14][0m[1m: Unused variable `_always`[0m
+   [0m[36m┌─[0m conditional_code.sqf:51:9
+   [0m[36m│[0m
+[0m[36m51[0m [0m[36m│[0m private [0m[36m_always[0m = "normal"; // reported, overwritten with any macros
+   [0m[36m│[0m         [0m[36m^^^^^^^[0m [0m[36munused variable[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: variable overwritten before being used
+
+
+[0m[1m[38;5;14mhelp[L-S14][0m[1m: Unused variable `_unused`[0m
+  [0m[36m┌─[0m conditional_code.sqf:4:9
+  [0m[36m│[0m
+[0m[36m4[0m [0m[36m│[0m private [0m[36m_unused[0m = 2;
+  [0m[36m│[0m         [0m[36m^^^^^^^[0m [0m[36munused variable[0m
+
+
+[0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
+   [0m[36m┌─[0m conditional_code.sqf:28:3
+   [0m[36m│[0m
+[0m[36m28[0m [0m[36m│[0m } [0m[36mforEach[0m _vehicles;
+   [0m[36m│[0m   [0m[36m^^^^^^^[0m [0m[36mforEach loop can use apply[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`
+
+
+[0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
+   [0m[36m┌─[0m conditional_code.sqf:29:22
+   [0m[36m│[0m
+[0m[36m29[0m [0m[36m│[0m { deleteVehicle _x } [0m[36mforEach[0m _vehicles;
+   [0m[36m│[0m                      [0m[36m^^^^^^^[0m [0m[36mforEach loop can use apply[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`
+
+
+[0m[1m[38;5;14mhelp[L-S51][0m[1m: code can be replaced with `pushBackUnique`[0m
+   [0m[36m┌─[0m conditional_code.sqf:43:1
+   [0m[36m│[0m
+[0m[36m43[0m [0m[36m│[0m [0m[36mif !(_item in _array) then { _array pushBack _item[0m };
+   [0m[36m│[0m [0m[36m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[36muse `pushBackUnique`[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [32mtry[0m: _array pushBackUnique _item

@@ -9,7 +9,7 @@ prefix = "abe"
 
 ## name
 
-The name of your mod, currently unused.
+The name of your mod. It is the default title when [publishing](../commands/publish.md) to the Steam Workshop.
 
 ## prefix
 

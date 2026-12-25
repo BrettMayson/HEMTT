@@ -1,3 +1,5 @@
+use std::io::{Read, Seek, SeekFrom};
+
 use fs_err::File;
 use git2::Repository;
 use hemtt_common::{
@@ -5,8 +7,12 @@ use hemtt_common::{
     version::Version,
 };
 use hemtt_pbo::WritablePbo;
-use hemtt_workspace::addons::{Addon, Location};
-use vfs::VfsFileType;
+use hemtt_workspace::{
+    WorkspacePath,
+    addons::{Addon, Location},
+};
+use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
+use vfs::{SeekAndRead, VfsFileType};
 
 use crate::{context::Context, error::Error, progress::progress_bar, report::Report};
 
@@ -17,6 +23,59 @@ pub enum Collapse {
     Yes,
     /// No, used for build and release
     No,
+}
+
+/// A file that is only open while it is being read
+///
+/// A PBO needs all of its files before it can be written, and several are built at once. Together
+/// they can have more files than a process may have open, which is 256 by default on macOS.
+struct PackedFile {
+    path: WorkspacePath,
+    size: u64,
+    position: u64,
+    open: Option<Box<dyn SeekAndRead + Send>>,
+}
+
+impl PackedFile {
+    fn new(path: WorkspacePath) -> Result<Self, Error> {
+        Ok(Self {
+            size: path.metadata()?.len,
+            path,
+            position: 0,
+            open: None,
+        })
+    }
+}
+
+impl Read for PackedFile {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let file = if let Some(file) = &mut self.open {
+            file
+        } else {
+            let mut file = self.path.open_file().map_err(std::io::Error::other)?;
+            file.seek(SeekFrom::Start(self.position))?;
+            self.open.insert(file)
+        };
+        let read = file.read(buf)?;
+        self.position += read as u64;
+        if read == 0 && !buf.is_empty() {
+            self.open = None;
+        }
+        Ok(read)
+    }
+}
+
+impl Seek for PackedFile {
+    fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+        let position = match to {
+            SeekFrom::Start(position) => Some(position),
+            SeekFrom::End(offset) => self.size.checked_add_signed(offset),
+            SeekFrom::Current(offset) => self.position.checked_add_signed(offset),
+        };
+        self.position = position.ok_or(std::io::ErrorKind::InvalidInput)?;
+        self.open = None;
+        Ok(self.position)
+    }
 }
 
 /// Builds the PBOs
@@ -40,7 +99,7 @@ pub fn build(ctx: &Context, collapse: Collapse) -> Result<Report, Error> {
     let addons = ctx.addons().to_vec();
     let progress = progress_bar(addons.len() as u64).with_message("Building PBOs");
     addons
-        .iter()
+        .par_iter()
         .map(|addon| {
             internal_build(ctx, addon, collapse, &version, git_hash.as_deref())?;
             progress.inc(1);
@@ -137,7 +196,8 @@ fn internal_build(
             }
 
             if FILES.contains(&entry.filename().to_lowercase().as_str()) {
-                let prefix = Prefix::new(&entry.read_to_string()?)?;
+                let prefix =
+                    Prefix::new(&entry.read_to_string()?).map_err(|e| e.in_file(entry.as_str()))?;
                 pbo.add_property("prefix", prefix.to_string());
                 pbo.add_property("version", version.to_string());
                 if let Some(hash) = git_hash {
@@ -152,7 +212,7 @@ fn internal_build(
                 .replace('/', "\\");
             trace!("adding file {:?}", file);
 
-            pbo.add_file(file, entry.open_file()?)?;
+            pbo.add_file(file, PackedFile::new(entry)?)?;
         }
     }
     for header in ctx.config().properties() {
@@ -165,4 +225,47 @@ fn internal_build(
     }
     pbo.write(&mut File::create(target_pbo)?, true)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read, Seek, SeekFrom};
+
+    use hemtt_workspace::{LayerType, Workspace};
+
+    use super::PackedFile;
+
+    #[test]
+    fn packed_file_is_only_open_while_it_is_read() {
+        let _directory = hemtt_test::directory::TemporaryDirectory::new();
+        fs_err::write("file.txt", "0123456789").expect("write");
+        let root = std::env::current_dir().expect("current dir");
+        let path = Workspace::builder()
+            .physical(&root, LayerType::Source)
+            .finish(None, false, &hemtt_common::config::PDriveOption::Disallow)
+            .expect("workspace")
+            .join("file.txt")
+            .expect("path");
+
+        let mut file = PackedFile::new(path).expect("file exists");
+        assert_eq!(file.seek(SeekFrom::End(0)).expect("seek"), 10);
+        assert!(file.open.is_none());
+        file.rewind().expect("rewind");
+        for _ in 0..2 {
+            let mut content = String::new();
+            file.read_to_string(&mut content).expect("read");
+            assert_eq!(content, "0123456789");
+            assert!(file.open.is_none(), "closed at the end");
+            file.rewind().expect("rewind");
+        }
+
+        let mut two = [0; 2];
+        file.seek(SeekFrom::Start(3)).expect("seek");
+        file.read_exact(&mut two).expect("read");
+        assert_eq!(&two, b"34");
+        file.seek(SeekFrom::Current(1)).expect("seek");
+        file.read_exact(&mut two).expect("read");
+        assert_eq!(&two, b"67");
+        assert!(file.seek(SeekFrom::Current(-20)).is_err());
+    }
 }

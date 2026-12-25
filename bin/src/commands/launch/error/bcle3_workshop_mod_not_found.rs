@@ -8,7 +8,7 @@ pub struct WorkshopModNotFound {
 
 impl Code for WorkshopModNotFound {
     fn ident(&self) -> &'static str {
-        "BCLE2"
+        "BCLE3"
     }
 
     fn link(&self) -> Option<&str> {

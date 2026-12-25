@@ -40,6 +40,10 @@ class x;
 **Correct**
 ```hpp
 ```
+
+### Explanation
+
+Classes that are mentioned in code that is left out by an `#if`, `#ifdef` or `#ifndef` are not reported.
 "
     }
     fn default_config(&self) -> LintConfig {
@@ -134,7 +138,9 @@ impl ClassNode {
             } else {
                 node.class.name().cloned()
             }
-        };
+        }
+        // with other macros it could be used
+        .filter(|name| !processed.left_out_has(0..usize::MAX, &[name.as_str()]));
         if let Some(name) = unused_name {
             reported.push(cfg.borrow().class.clone());
             codes.push(Arc::new(CodeC14UnusedExternal::new(
@@ -341,7 +347,7 @@ impl CodeC14UnusedExternal {
             explicit: runtime
                 .explicit_lints()
                 .iter()
-                .any(|l| l.eq_ignore_ascii_case("c14")),
+                .any(|l| l == "unused_external"),
         }
         .generate_processed(processed)
     }
@@ -350,7 +356,8 @@ impl CodeC14UnusedExternal {
         let Some(name) = self.class.name().cloned() else {
             return self;
         };
-        self.diagnostic = Diagnostic::from_code_processed(&self, name.span, processed);
+        self.diagnostic = Diagnostic::from_code_processed(&self, name.span, processed)
+            .map(Diagnostic::set_unnecessary);
         self
     }
 }

@@ -1,0 +1,93 @@
+---
+source: libs/sqf/tests/lints.rs
+expression: "lint(stringify! (s77_code_in_strings), false).0"
+---
+[0m[1m[38;5;11mwarning[L-S05][0m[1m: assignment to if can be replaced with select[0m
+   [0m[36m┌─[0m s77_code_in_strings.sqf:26:19
+   [0m[36m│[0m
+[0m[36m26[0m [0m[36m│[0m onMapSingleClick "[0m[33mif (_shift) then {_pos} else {_alt}[0m; private _a = if (_shift) then {1} else {""a""}";
+   [0m[36m│[0m                   [0m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[33muse select[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: the if and else blocks only return constant values
+           select is faster in this case
+   [0m[36m=[0m [33mhelp[0m: use `[_alt, _pos] select (_shift)`
+
+
+[0m[1m[38;5;11mwarning[L-S05][0m[1m: assignment to if can be replaced with select[0m
+   [0m[36m┌─[0m s77_code_in_strings.sqf:26:69
+   [0m[36m│[0m
+[0m[36m26[0m [0m[36m│[0m onMapSingleClick "if (_shift) then {_pos} else {_alt}; private _a = [0m[33mif (_shift) then {1} else {""a""}[0m";
+   [0m[36m│[0m                                                                     [0m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[33muse select[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: the if and else blocks only return constant values
+           select is faster in this case
+   [0m[36m=[0m [33mhelp[0m: use `["a", 1] select (_shift)`
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:+]`[0m
+   [0m[36m┌─[0m s77_code_in_strings.sqf:11:64
+   [0m[36m│[0m
+[0m[36m11[0m [0m[36m│[0m _unit addEventHandler ["Killed", "params ['_unit', '_killer']; [0m[33msystemChat[0m ""killed by "" + _killer"];
+   [0m[36m│[0m                                                                [0m[33m^^^^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Nil
+           expected Number, Array, String
+
+
+[0m[1m[38;5;11mwarning[L-S12][0m[1m: Invalid argument type for `[B:+]`[0m
+   [0m[36m┌─[0m s77_code_in_strings.sqf:11:92
+   [0m[36m│[0m
+[0m[36m11[0m [0m[36m│[0m _unit addEventHandler ["Killed", "params ['_unit', '_killer']; systemChat ""killed by "" + [0m[33m_killer[0m"];
+   [0m[36m│[0m                                                                                            [0m[33m^^^^^^^[0m [0m[33mtype not expected[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: found    Object
+           expected Number, Array, String
+
+
+[0m[1m[38;5;11mwarning[L-S54][0m[1m: Branch types mismatch in command `=`[0m
+   [0m[36m┌─[0m s77_code_in_strings.sqf:26:56
+   [0m[36m│[0m
+[0m[36m26[0m [0m[36m│[0m onMapSingleClick "if (_shift) then {_pos} else {_alt}; [0m[33mprivate _a = if (_shift) then {1} else {""a""}[0m";
+   [0m[36m│[0m                                                        [0m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[33mmismatched types[0m
+
+
+[0m[1m[38;5;14mhelp[L-S13][0m[1m: Undefined variable `_clas`[0m
+  [0m[36m┌─[0m s77_code_in_strings.sqf:6:65
+  [0m[36m│[0m
+[0m[36m6[0m [0m[36m│[0m configProperties [configFile >> "CfgWeapons", 'configName _x == [0m[36m_clas[0m'];
+  [0m[36m│[0m                                                                 [0m[36m^^^^^[0m [0m[36mundefined variable[0m
+
+
+[0m[1m[38;5;14mhelp[L-S13][0m[1m: Undefined variable `_missing`[0m
+   [0m[36m┌─[0m s77_code_in_strings.sqf:14:87
+   [0m[36m│[0m
+[0m[36m14[0m [0m[36m│[0m waypoint1 setWaypointStatements ["true", "hint ""ü""; private _unused = 1; systemChat [0m[36m_missing[0m"];
+   [0m[36m│[0m                                                                                       [0m[36m^^^^^^^^[0m [0m[36mundefined variable[0m
+
+
+[0m[1m[38;5;14mhelp[L-S13][0m[1m: Undefined variable `_missing`[0m
+   [0m[36m┌─[0m s77_code_in_strings.sqf:17:44
+   [0m[36m│[0m
+[0m[36m17[0m [0m[36m│[0m private _text = call compile "name _unit + [0m[36m_missing[0m";
+   [0m[36m│[0m                                            [0m[36m^^^^^^^^[0m [0m[36mundefined variable[0m
+
+
+[0m[1m[38;5;14mhelp[L-S13][0m[1m: Undefined variable `_missing`[0m
+   [0m[36m┌─[0m s77_code_in_strings.sqf:23:94
+   [0m[36m│[0m
+[0m[36m23[0m [0m[36m│[0m type1 createUnit [[0, 0, 0], group1, "this setVariable ['a', _class]; this setVariable ['b', [0m[36m_missing[0m]"];
+   [0m[36m│[0m                                                                                              [0m[36m^^^^^^^^[0m [0m[36mundefined variable[0m
+
+
+[0m[1m[38;5;14mhelp[L-S13][0m[1m: Undefined variable `_name`[0m
+   [0m[36m┌─[0m s77_code_in_strings.sqf:10:115
+   [0m[36m│[0m
+[0m[36m10[0m [0m[36m│[0m _unit addAction ["Talk", {hint "hello"}, nil, 1, false, true, "", "_this distance _target < 3 && {name _target == [0m[36m_name[0m}"];
+   [0m[36m│[0m                                                                                                                   [0m[36m^^^^^[0m [0m[36mundefined variable[0m
+
+
+[0m[1m[38;5;14mhelp[L-S14][0m[1m: Unused variable `_a`[0m
+   [0m[36m┌─[0m s77_code_in_strings.sqf:26:64
+   [0m[36m│[0m
+[0m[36m26[0m [0m[36m│[0m onMapSingleClick "if (_shift) then {_pos} else {_alt}; private [0m[36m_a[0m = if (_shift) then {1} else {""a""}";
+   [0m[36m│[0m                                                                [0m[36m^^[0m [0m[36munused variable[0m

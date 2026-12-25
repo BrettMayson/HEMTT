@@ -1,0 +1,32 @@
+---
+source: libs/sqf/tests/lints.rs
+expression: "lint(stringify! (s61_number_out_of_range), false).0"
+---
+[0m[1m[38;5;14mhelp[L-S61][0m[1m: `setFuel` expects a number from 0 to 1[0m
+  [0m[36m┌─[0m s61_number_out_of_range.sqf:3:24
+  [0m[36m│[0m
+[0m[36m3[0m [0m[36m│[0m vehicle player setFuel [0m[36m50[0m; // a percentage
+  [0m[36m│[0m                        [0m[36m^^[0m [0m[36mtoo high[0m
+
+
+[0m[1m[38;5;14mhelp[L-S61][0m[1m: `setFuel` expects a number from 0 to 1[0m
+  [0m[36m┌─[0m s61_number_out_of_range.sqf:4:24
+  [0m[36m│[0m
+[0m[36m4[0m [0m[36m│[0m vehicle player setFuel [0m[36m-0.5[0m;
+  [0m[36m│[0m                        [0m[36m^^^^[0m [0m[36mtoo low[0m
+
+
+[0m[1m[38;5;14mhelp[L-S61][0m[1m: `setFuel` expects a number from 0 to 1[0m
+  [0m[36m┌─[0m s61_number_out_of_range.sqf:5:24
+  [0m[36m│[0m
+[0m[36m5[0m [0m[36m│[0m vehicle player setFuel [0m[36mFULL_TANK[0m;
+  [0m[36m│[0m                        [0m[36m^^^^^^^^^[0m [0m[36mtoo high[0m
+
+
+[0m[1m[38;5;14mhelp[L-S61][0m[1m: `setFuel` expects a number from 0 to 1[0m
+  [0m[36m┌─[0m s61_number_out_of_range.sqf:8:17
+  [0m[36m│[0m
+[0m[36m8[0m [0m[36m│[0m private _fuel = [0m[36m50[0m;
+  [0m[36m│[0m                 [0m[36m^^[0m [0m[36mtoo high[0m
+[0m[36m9[0m [0m[36m│[0m vehicle player setFuel _fuel;
+  [0m[36m│[0m                        [0m[36m-----[0m [0m[36mused by `setFuel`[0m

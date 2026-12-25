@@ -48,7 +48,8 @@ fn main() {
     let chunked = commands.len() / CHUNKS;
     for i in 0..CHUNKS {
         let start = i * chunked;
-        let end = if i == 5 {
+        // the last chunk takes the remainder the division left over
+        let end = if i == CHUNKS - 1 {
             commands.len()
         } else {
             (i + 1) * chunked

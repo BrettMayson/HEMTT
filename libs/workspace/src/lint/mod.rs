@@ -1,7 +1,7 @@
 pub mod macros;
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     sync::Arc,
 };
 
@@ -10,7 +10,10 @@ use hemtt_common::config::{
     LintConfig, LintConfigOverride, LintEnabled, ProjectConfig, RuntimeArguments,
 };
 
-use crate::reporting::{Code, Codes, Diagnostic, Processed};
+use crate::{
+    addons::Addon,
+    reporting::{Code, Codes, Diagnostic, Processed, Suppression, Token},
+};
 
 pub trait Lint<D>: Sync + Send {
     fn display(&self) -> bool {
@@ -135,6 +138,10 @@ pub struct LintManager<D> {
     configs: HashMap<String, LintConfigOverride>,
     used_configs: HashSet<String>,
     runtime: RuntimeArguments,
+    /// What the lints are for in a `#pragma hemtt suppress`, like `sqf`
+    group: Option<&'static str>,
+    /// Every lint, also the ones that are not enabled
+    known: BTreeSet<&'static str>,
 }
 
 impl<D> LintManager<D> {
@@ -146,7 +153,16 @@ impl<D> LintManager<D> {
             configs,
             used_configs: HashSet::new(),
             runtime,
+            group: None,
+            known: BTreeSet::new(),
         }
+    }
+
+    #[must_use]
+    /// Allow the lints to be suppressed with `#pragma hemtt suppress group.lint`
+    pub const fn with_group(mut self, group: &'static str) -> Self {
+        self.group = Some(group);
+        self
     }
 
     /// Push a lint into the manager
@@ -189,13 +205,15 @@ impl<D> LintManager<D> {
     /// # Errors
     /// Returns a list of lints that are enabled OR codes if the lint config is invalid
     pub fn check_and_filter(&mut self, lints: Lints<D>) -> Result<Lints<D>, Codes> {
-        fn enabled(config: &LintConfig, runtime: &RuntimeArguments) -> bool {
+        fn enabled(ident: &str, config: &LintConfig, runtime: &RuntimeArguments) -> bool {
             config.enabled() == LintEnabled::Enabled
                 || (runtime.is_pedantic() && config.enabled() == LintEnabled::Pedantic)
+                || runtime.explicit_lints().iter().any(|l| l == ident)
         }
         let mut enabled_lints = vec![];
         let mut errors: Codes = vec![];
         for lint in lints {
+            self.known.insert(lint.ident());
             if self.lints.iter().any(|l| l.ident() == lint.ident()) {
                 errors.push(Arc::new(InvalidLintConfig {
                     message: format!("Lint `{}` already exists", lint.ident()),
@@ -214,13 +232,15 @@ impl<D> LintManager<D> {
                         ),
                     }));
                 }
-                if !enabled(&config, &self.runtime) && lint.minimum_severity() == Severity::Error {
+                if !enabled(lint.ident(), &config, &self.runtime)
+                    && lint.minimum_severity() == Severity::Error
+                {
                     errors.push(Arc::new(InvalidLintConfig {
                         message: format!("Lint `{}` cannot be disabled", lint.ident()),
                     }));
                 }
             }
-            if enabled(&config, &self.runtime) {
+            if enabled(lint.ident(), &config, &self.runtime) {
                 enabled_lints.push(lint);
             }
         }
@@ -238,6 +258,17 @@ impl<D> LintManager<D> {
         processed: Option<&Processed>,
         target: &dyn std::any::Any,
     ) -> Codes {
+        // lints for the whole project don't have a file, the addons kept what is suppressed
+        let of_addons = target
+            .downcast_ref::<Vec<Addon>>()
+            .filter(|_| processed.is_none())
+            .map_or_else(Vec::new, |addons| {
+                addons
+                    .iter()
+                    .flat_map(|addon| addon.build_data().suppressions())
+                    .collect::<Vec<_>>()
+            });
+        let suppressions = processed.map_or(of_addons.as_slice(), Processed::suppressions);
         self.lints
             .iter()
             .flat_map(|lint| {
@@ -251,6 +282,7 @@ impl<D> LintManager<D> {
                     .flat_map(|runner| {
                         runner.run(project, &config, processed, &self.runtime, target, data)
                     })
+                    .filter(|code| !self.is_suppressed(lint.ident(), code, suppressions))
                     .collect::<Codes>()
             })
             .chain(self.groups.iter().flat_map(|(lints, runner)| {
@@ -266,8 +298,65 @@ impl<D> LintManager<D> {
                 if configs.is_empty() {
                     return vec![];
                 }
-                runner.run(project, configs, processed, &self.runtime, target, data)
+                let mut codes =
+                    runner.run(project, configs, processed, &self.runtime, target, data);
+                // only the link of a code has which lint of the group it is from
+                codes.retain(|code| {
+                    code.link()
+                        .and_then(|link| link.rsplit_once('#'))
+                        .is_none_or(|(_, lint)| !self.is_suppressed(lint, code, suppressions))
+                });
+                codes
             }))
+            .collect()
+    }
+
+    fn is_suppressed(
+        &self,
+        lint: &str,
+        code: &Arc<dyn Code>,
+        suppressions: &[Suppression],
+    ) -> bool {
+        let Some(group) = self.group.filter(|_| !suppressions.is_empty()) else {
+            return false;
+        };
+        code.diagnostic().is_some_and(|diagnostic| {
+            diagnostic
+                .labels
+                .iter()
+                .find(|label| label.is_primary())
+                .is_some_and(|label| {
+                    suppressions.iter().any(|suppression| {
+                        suppression.covers(group, lint, label.file(), label.range().start)
+                    })
+                })
+        })
+    }
+
+    #[must_use]
+    /// Checks that the lints that a file suppresses exist
+    pub fn check_suppressions(&self, processed: &Processed) -> Codes {
+        let mut seen = HashSet::new();
+        processed
+            .suppressions()
+            .iter()
+            .filter(|suppression| {
+                self.group == Some(suppression.group.as_str())
+                    && !self.known.contains(suppression.lint.as_str())
+                    && seen.insert(&suppression.token)
+            })
+            .map(|suppression| {
+                Arc::new(UnknownSuppression {
+                    token: suppression.token.clone(),
+                    similar: hemtt_common::similar_values(
+                        &suppression.lint,
+                        &self.known.iter().copied().collect::<Vec<_>>(),
+                    )
+                    .into_iter()
+                    .map(ToString::to_string)
+                    .collect(),
+                }) as Arc<dyn Code>
+            })
             .collect()
     }
 
@@ -316,6 +405,34 @@ impl Code for InvalidLintConfig {
 
     fn diagnostic(&self) -> Option<Diagnostic> {
         Some(Diagnostic::from_code(self))
+    }
+}
+
+struct UnknownSuppression {
+    token: Arc<Token>,
+    similar: Vec<String>,
+}
+impl Code for UnknownSuppression {
+    fn ident(&self) -> &'static str {
+        "ULS"
+    }
+    fn token(&self) -> Option<&Token> {
+        Some(&self.token)
+    }
+    fn message(&self) -> String {
+        format!("unknown lint `{}` in #pragma suppress", self.token.symbol())
+    }
+    fn label_message(&self) -> String {
+        "unknown lint".to_string()
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
+    fn help(&self) -> Option<String> {
+        if self.similar.is_empty() {
+            return None;
+        }
+        Some(format!("did you mean `{}`?", self.similar.join("`, `")))
     }
 }
 
@@ -483,6 +600,8 @@ mod tests {
             configs: HashMap::new(),
             used_configs: HashSet::new(),
             runtime: RuntimeArguments::default(),
+            group: None,
+            known: BTreeSet::new(),
         };
 
         let target_a = TypeA;
@@ -499,5 +618,90 @@ mod tests {
 
         let codes = manager.run(&(), None, None, &target_c);
         assert_eq!(codes.len(), 0);
+    }
+
+    /// Reports the start of a file for a whole project
+    struct ProjectRunner(crate::WorkspacePath);
+    impl LintRunner<()> for ProjectRunner {
+        type Target = Vec<Addon>;
+
+        fn run(
+            &self,
+            _project: Option<&ProjectConfig>,
+            _config: &LintConfig,
+            _processed: Option<&Processed>,
+            _runtime: &RuntimeArguments,
+            _target: &Vec<Addon>,
+            _data: &(),
+        ) -> Codes {
+            struct InFile(crate::WorkspacePath);
+            impl Code for InFile {
+                fn ident(&self) -> &'static str {
+                    "InFile"
+                }
+                fn message(&self) -> String {
+                    "InFile".to_string()
+                }
+                fn diagnostic(&self) -> Option<Diagnostic> {
+                    let label = crate::reporting::Label::primary(self.0.clone(), 5..6);
+                    Some(Diagnostic::from_code(self).with_label(label))
+                }
+            }
+            vec![Arc::new(InFile(self.0.clone()))]
+        }
+    }
+    struct ProjectLint(crate::WorkspacePath);
+    impl Lint<()> for ProjectLint {
+        fn ident(&self) -> &'static str {
+            "project_lint"
+        }
+        fn description(&self) -> &'static str {
+            ""
+        }
+        fn documentation(&self) -> &'static str {
+            ""
+        }
+        fn default_config(&self) -> LintConfig {
+            LintConfig::warning()
+        }
+        fn runners(&self) -> Vec<Box<dyn AnyLintRunner<()>>> {
+            vec![Box::new(ProjectRunner(self.0.clone()))]
+        }
+    }
+
+    #[test]
+    fn suppressed_for_the_project() {
+        use crate::position::{LineCol, Position};
+
+        let file = crate::Workspace::builder()
+            .memory()
+            .finish(None, false, &hemtt_common::config::PDriveOption::Disallow)
+            .expect("workspace")
+            .join("a.sqf")
+            .expect("join");
+        let mut manager =
+            LintManager::new(HashMap::new(), RuntimeArguments::default()).with_group("sqf");
+        manager
+            .push(Arc::new(Box::new(ProjectLint(file.clone()))))
+            .unwrap_or_else(|_| panic!("the lint is valid"));
+
+        let found = |lint: &str, range: (usize, Option<usize>)| {
+            let addon = Addon::test_addon();
+            addon.build_data().add_suppressions(vec![Suppression {
+                group: "sqf".to_string(),
+                lint: lint.to_string(),
+                token: Arc::new(Token::new(
+                    crate::reporting::Symbol::from_word(lint),
+                    Position::new(LineCol::default(), LineCol::default(), file.clone()),
+                )),
+                file: file.clone(),
+                range,
+            }]);
+            manager.run(&(), None, None, &vec![addon]).len()
+        };
+        assert_eq!(found("project_lint", (0, None)), 0);
+        assert_eq!(found("project_lint", (0, Some(5))), 1);
+        assert_eq!(found("project_lint", (6, None)), 1);
+        assert_eq!(found("other_lint", (0, None)), 1);
     }
 }

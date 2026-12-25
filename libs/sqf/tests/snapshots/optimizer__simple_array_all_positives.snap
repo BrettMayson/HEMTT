@@ -134,4 +134,6 @@ Statements {
     source: "\n\nparams [\"_array\"];\na = _array vectorAdd [1,2,3];\nb = selectRandom [1,2,3];\nc = [4,5,6] findIf code;\n",
     span: 2..101,
     issues: [],
+    calls: [],
+    code_strings: [],
 }

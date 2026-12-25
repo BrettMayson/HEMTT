@@ -20,7 +20,9 @@ use self::error::{
 };
 use self::error::{
     bbe4_missing_textures::MissingTextures, bbe6_missing_pdrive::MissingPDrive,
-    bbe8_invalid_material_texture_path::InvalidMaterialTexturePath,
+    bbe8_invalid_material_texture_path::InvalidMaterialTexturePath, bbe9_invalid_p3d::InvalidP3D,
+    bbe10_binarize_crashed::BinarizeCrashed, bbe11_missing_proxies::MissingProxies,
+    bbe12_texture_size::TextureSize,
 };
 use super::Module;
 use crate::{
@@ -66,24 +68,7 @@ impl Module for Binarize {
             return Ok(report);
         }
 
-        let folder = if let Ok(path) = std::env::var("HEMTT_BINARIZE_PATH") {
-            trace!("Using Binarize path from HEMTT_BINARIZE_PATH");
-            PathBuf::from(path)
-        } else {
-            trace!("Using Binarize path from registry");
-            let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
-            let Ok(key) = hkcu.open_subkey("Software\\Bohemia Interactive\\binarize") else {
-                report.push(ToolsNotFound::code(Severity::Warning));
-                return Ok(report);
-            };
-            let Ok(path) = key.get_value::<String, _>("path") else {
-                report.push(ToolsNotFound::code(Severity::Warning));
-                return Ok(report);
-            };
-            PathBuf::from(path)
-        };
-        let path = folder.join("binarize_x64.exe");
-        if path.exists() {
+        if let Some(path) = locate() {
             self.command = Some(path.display().to_string());
         } else {
             report.push(ToolsNotFound::code(Severity::Warning));
@@ -94,8 +79,6 @@ impl Module for Binarize {
 
     #[cfg(not(windows))]
     fn init(&mut self, ctx: &Context) -> Result<Report, Error> {
-        use hemtt_common::steam;
-
         let mut report = Report::new();
 
         if self.check_only {
@@ -107,28 +90,11 @@ impl Module for Binarize {
             return Ok(report);
         }
 
-        let tools_path = {
-            let default = dirs::home_dir()
-                .expect("home directory exists")
-                .join(".local/share/arma3tools");
-            if let Ok(path) = std::env::var("HEMTT_BI_TOOLS") {
-                PathBuf::from(path)
-            } else if !default.exists() {
-                let Some(tools_dir) = steam::find_app(233_800) else {
-                    report.push(ToolsNotFound::code(Severity::Warning));
-                    return Ok(report);
-                };
-                tools_dir
-            } else {
-                default
-            }
-        };
-        let path = tools_path.join("Binarize").join("binarize_x64.exe");
-        if path.exists() {
+        if let Some(path) = locate() {
             self.command = Some(path.display().to_string());
             let compatibility = CompatibiltyTool::determine();
             if let Some(tool) = compatibility {
-                info!("Using {} for binarization compatibilty", tool.to_string());
+                debug!("Using {} for binarization compatibilty", tool.to_string());
                 self.compatibility = tool;
             } else {
                 debug!("tools found, but not wine64 or proton");
@@ -199,12 +165,13 @@ impl Module for Binarize {
                     }
 
                     // skip OLOD & BMTR files as they are already binarized
-                    let mut buf = [0; 4];
-                    entry
-                        .open_file()
-                        .expect("file should exist if it came from walk_dir")
-                        .read_exact(&mut buf)
-                        .expect("p3ds should be at least 4 bytes");
+                    let (buf, mlod) = match read_p3d(&entry) {
+                        Ok(read) => read,
+                        Err(code) => {
+                            report.push(code);
+                            continue;
+                        }
+                    };
                     if check_signature(buf) {
                         debug!(
                             "skipping binarization of already binarized {}",
@@ -216,12 +183,8 @@ impl Module for Binarize {
                     let mut dependencies = Vec::new();
 
                     // check mlod for textures
-                    if buf == [0x4D, 0x4C, 0x4F, 0x44] {
+                    if let Some(p3d) = mlod {
                         trace!("checking textures & materials for {}", entry.as_str());
-                        let p3d = hemtt_p3d::P3D::read(
-                            &mut entry.open_file().expect("file should exist from walk_dir"),
-                        )
-                        .expect("p3d should be able to be read if it is a valid p3d file");
                         dependencies = p3d.dependencies();
                         let (missing_textures, missing_materials) =
                             p3d.missing(ctx.workspace_path(), &self.search_cache)?;
@@ -240,6 +203,18 @@ impl Module for Binarize {
                                 *pdrive_option == PDriveOption::Ignore,
                             );
                             report.push(diag);
+                        }
+                        let missing_proxies = p3d
+                            .missing_proxies(ctx.workspace_path(), ctx.config().expected_paths())?;
+                        if !missing_proxies.is_empty() {
+                            report.push(MissingProxies::code(
+                                entry.as_str().to_string(),
+                                missing_proxies,
+                            ));
+                        }
+                        let odd_sizes = odd_texture_sizes(ctx, &dependencies);
+                        if !odd_sizes.is_empty() {
+                            report.push(TextureSize::code(entry.as_str().to_string(), odd_sizes));
                         }
                         let (invalid_textures, invalid_materials) = p3d.invalid_paths();
                         let mut invalid_paths = invalid_textures;
@@ -315,6 +290,9 @@ impl Module for Binarize {
             .read()
             .expect("prechecked should not be poisoned")
             .len();
+        if file_count == 0 {
+            return Ok(report);
+        }
         let progress = progress_bar(file_count as u64).with_message("Binarizing files");
         let cache_hits = AtomicUsize::new(0);
         self.prechecked
@@ -396,13 +374,9 @@ impl Module for Binarize {
                 ])
                 .current_dir(ctx.tmp());
                 trace!("{:?}", cmd);
-                let output = cmd.output().expect("should be able to run binarize");
-                assert!(
-                    output.status.success(),
-                    "binarize failed with code {:?} while on target {:?}",
-                    output.status.code().unwrap_or(-1),
-                    target.entry
-                );
+                if let Err(code) = run_binarize(&mut cmd, &target.entry) {
+                    return Some(BinarizeCrashed::code(target.entry.clone(), code));
+                }
                 progress.inc(1);
                 if PathBuf::from(&target.output).join(&target.entry).exists() {
                     None
@@ -494,6 +468,24 @@ impl Module for Binarize {
     }
 }
 
+/// Run binarize, returning its exit code if it fails
+///
+/// Binarize sometimes crashes on files that it can binarize, so it gets a second chance.
+fn run_binarize(cmd: &mut Command, entry: &str) -> Result<(), i32> {
+    let mut run = || {
+        let output = cmd.output().expect("should be able to run binarize");
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(output.status.code().unwrap_or(-1))
+        }
+    };
+    run().or_else(|code| {
+        warn!("binarize crashed with code {code} on {entry}, trying again");
+        run()
+    })
+}
+
 fn up_to_date(artifact: &Artifact, search_cache: &SearchCache) -> bool {
     fn check_dependency(name: &str, artifact: &Artifact, search_cache: &SearchCache) -> bool {
         if !artifact.dependencies.iter().all(|(d, children)| {
@@ -534,6 +526,28 @@ struct BinarizeTarget {
 }
 
 /// Check if the file signature indicates that it is already binarized
+/// Read the signature of a file to be binarized, and the model if it is an MLOD P3D
+///
+/// Returns a [`InvalidP3D`] code if the file is too short or the MLOD cannot be read
+fn read_p3d(
+    entry: &hemtt_workspace::WorkspacePath,
+) -> Result<([u8; 4], Option<hemtt_p3d::P3D>), std::sync::Arc<dyn hemtt_workspace::reporting::Code>>
+{
+    let invalid = |reason: String| InvalidP3D::code(entry.as_str().to_string(), reason);
+    let mut buf = [0; 4];
+    entry
+        .open_file()
+        .map_err(|e| invalid(e.to_string()))?
+        .read_exact(&mut buf)
+        .map_err(|_| invalid("file is too short to have a signature".to_string()))?;
+    if buf != *b"MLOD" {
+        return Ok((buf, None));
+    }
+    let p3d = hemtt_p3d::P3D::read(&mut entry.open_file().map_err(|e| invalid(e.to_string()))?)
+        .map_err(|e| invalid(e.to_string()))?;
+    Ok((buf, Some(p3d)))
+}
+
 fn check_signature(buf: [u8; 4]) -> bool {
     // OLOD
     buf == [0x4F, 0x44, 0x4F, 0x4C] ||
@@ -701,6 +715,46 @@ impl Artifact {
     }
 }
 
+#[cfg(windows)]
+#[must_use]
+/// Find `binarize_x64.exe`, from `HEMTT_BINARIZE_PATH` or the registry
+pub fn locate() -> Option<PathBuf> {
+    let folder = if let Ok(path) = std::env::var("HEMTT_BINARIZE_PATH") {
+        trace!("Using Binarize path from HEMTT_BINARIZE_PATH");
+        PathBuf::from(path)
+    } else {
+        trace!("Using Binarize path from registry");
+        let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+        let key = hkcu
+            .open_subkey("Software\\Bohemia Interactive\\binarize")
+            .ok()?;
+        PathBuf::from(key.get_value::<String, _>("path").ok()?)
+    };
+    let path = folder.join("binarize_x64.exe");
+    path.exists().then_some(path)
+}
+
+#[cfg(not(windows))]
+#[must_use]
+/// Find `binarize_x64.exe`, from `HEMTT_BI_TOOLS`, `~/.local/share/arma3tools` or Steam
+pub fn locate() -> Option<PathBuf> {
+    if cfg!(target_os = "macos") {
+        return None;
+    }
+    let tools_path = if let Ok(path) = std::env::var("HEMTT_BI_TOOLS") {
+        PathBuf::from(path)
+    } else {
+        let default = dirs::home_dir()?.join(".local/share/arma3tools");
+        if default.exists() {
+            default
+        } else {
+            hemtt_common::steam::find_app(233_800)?
+        }
+    };
+    let path = tools_path.join("Binarize").join("binarize_x64.exe");
+    path.exists().then_some(path)
+}
+
 #[derive(Default)]
 #[allow(dead_code)]
 pub enum CompatibiltyTool {
@@ -712,6 +766,7 @@ pub enum CompatibiltyTool {
 
 impl CompatibiltyTool {
     #[allow(dead_code)]
+    #[must_use]
     pub fn determine() -> Option<Self> {
         use dirs::home_dir;
         if cfg!(windows) {
@@ -727,11 +782,10 @@ impl CompatibiltyTool {
         if cmd.output().is_ok() {
             return Some(Self::Wine);
         }
-        if home_dir()
-            .expect("home directory exists")
-            .join(".local/share/Steam/steamapps/common/SteamLinuxRuntime_sniper/run")
-            .exists()
-        {
+        if home_dir().is_some_and(|home| {
+            home.join(".local/share/Steam/steamapps/common/SteamLinuxRuntime_sniper/run")
+                .exists()
+        }) {
             return Some(Self::Proton);
         }
         None
@@ -753,4 +807,117 @@ fn hash_filename(filename: &str) -> String {
     let mut hasher = Sha1::new();
     hasher.update(filename.as_bytes());
     format!("{:x}", hasher.finalize())
+}
+
+/// The textures from the project with a size that is not a power of two
+fn odd_texture_sizes(ctx: &Context, dependencies: &[String]) -> Vec<(String, (u16, u16))> {
+    let expected_paths = ctx.config().expected_paths();
+    let mut odd: Vec<_> = dependencies
+        .iter()
+        .filter_map(|texture| {
+            let path = texture.trim_start_matches('\\');
+            let lower = path.to_ascii_lowercase();
+            if lower
+                .rsplit_once('.')
+                .is_none_or(|(_, extension)| extension != "paa")
+                || !expected_paths.iter().any(|p| lower.starts_with(p))
+            {
+                return None;
+            }
+            let located = ctx.workspace_path().locate(&format!("\\{path}")).ok()??;
+            let (width, height) = hemtt_paa::Paa::read_size(located.path.open_file().ok()?).ok()?;
+            (!width.is_power_of_two() || !height.is_power_of_two())
+                .then(|| (texture.clone(), (width, height)))
+        })
+        .collect();
+    odd.sort();
+    odd
+}
+
+#[cfg(test)]
+mod tests {
+    use hemtt_workspace::{LayerType, Workspace, WorkspacePath};
+
+    use super::read_p3d;
+
+    fn workspace_with(
+        files: &[(&str, Vec<u8>)],
+    ) -> (hemtt_test::directory::TemporaryDirectory, WorkspacePath) {
+        let directory = hemtt_test::directory::TemporaryDirectory::new();
+        let root = std::env::current_dir().expect("current dir");
+        for (name, content) in files {
+            fs_err::write(root.join(name), content).expect("write file");
+        }
+        let workspace = Workspace::builder()
+            .physical(&root, LayerType::Source)
+            .finish(None, false, &hemtt_common::config::PDriveOption::Disallow)
+            .expect("workspace");
+        (directory, workspace)
+    }
+
+    #[test]
+    fn unreadable_p3ds_are_reported() {
+        let mut corrupt = b"MLOD".to_vec();
+        corrupt.extend_from_slice(&[1, 0, 0, 0, 1, 0, 0, 0]);
+        let mut odol = b"ODOL".to_vec();
+        odol.extend_from_slice(&[0; 16]);
+        let (_directory, workspace) = workspace_with(&[
+            ("short.p3d", b"ML".to_vec()),
+            ("corrupt.p3d", corrupt),
+            ("binarized.p3d", odol),
+            (
+                "valid.p3d",
+                fs_err::read(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../libs/p3d/tests/ace_gunbag.p3d"
+                ))
+                .expect("read test p3d"),
+            ),
+        ]);
+
+        for name in ["short.p3d", "corrupt.p3d"] {
+            let Err(code) = read_p3d(&workspace.join(name).expect("join")) else {
+                panic!("{name} should not be readable");
+            };
+            assert_eq!(code.ident(), "BBE9");
+            assert!(code.message().contains(name));
+        }
+
+        let (signature, model) =
+            read_p3d(&workspace.join("binarized.p3d").expect("join")).expect("binarized");
+        assert_eq!(&signature, b"ODOL");
+        assert!(model.is_none());
+
+        let (signature, model) =
+            read_p3d(&workspace.join("valid.p3d").expect("join")).expect("valid");
+        assert_eq!(&signature, b"MLOD");
+        assert!(model.is_some_and(|p3d| !p3d.lods.is_empty()));
+    }
+}
+
+#[cfg(all(test, unix))]
+mod run_tests {
+    use std::process::Command;
+
+    use super::run_binarize;
+
+    fn shell(script: &str) -> Command {
+        let mut command = Command::new("sh");
+        command.args(["-c", script]);
+        command
+    }
+
+    #[test]
+    fn binarize_that_crashes_once_is_tried_again() {
+        let directory = hemtt_test::directory::TemporaryDirectory::new();
+        let mut command = shell("test -f ran || { touch ran; exit 1; }");
+        command.current_dir(&*directory);
+        assert_eq!(run_binarize(&mut command, "model.p3d"), Ok(()));
+        assert!(directory.join("ran").exists());
+    }
+
+    #[test]
+    fn binarize_that_keeps_crashing_returns_the_code() {
+        assert_eq!(run_binarize(&mut shell("exit 3"), "model.p3d"), Err(3));
+    }
 }

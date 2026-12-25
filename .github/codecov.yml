@@ -11,7 +11,6 @@ coverage:
 # Test files aren't important for coverage
 ignore:
   - "tests"
-  - "hls"
   - "book-gen"
 
 # Make comments less noisy

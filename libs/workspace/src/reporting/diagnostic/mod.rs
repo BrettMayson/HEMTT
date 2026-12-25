@@ -11,7 +11,7 @@ use crate::WorkspacePath;
 use self::annotation::Annotation;
 pub use self::label::Label;
 
-use super::{Code, WorkspaceFiles};
+use super::{Code, Mapping, WorkspaceFiles};
 
 mod annotation;
 mod label;
@@ -26,6 +26,10 @@ pub struct Diagnostic {
     pub notes: Vec<String>,
     pub help: Vec<String>,
     pub suggestions: Vec<String>,
+    /// Code that does nothing and can be removed, editors fade it out
+    pub unnecessary: Vec<Label>,
+    /// If the suggestion can replace the code that is labelled
+    pub can_replace: bool,
 }
 
 impl Diagnostic {
@@ -40,11 +44,14 @@ impl Diagnostic {
             notes: Vec::new(),
             help: Vec::new(),
             suggestions: Vec::new(),
+            unnecessary: Vec::new(),
+            can_replace: true,
         }
     }
 
     pub fn from_code(code: &impl Code) -> Self {
         let mut diag = Self::new(code.ident(), code.message()).set_severity(code.severity());
+        diag.can_replace = code.can_replace();
         diag.link = code.link().map(std::string::ToString::to_string);
         if let Some(note) = code.note() {
             diag.notes.push(note);
@@ -66,9 +73,9 @@ impl Diagnostic {
         let mut diag = Self::new(code.ident(), code.message()).set_severity(code.severity());
 
         // Error out out bounds, will never show, just use last char
-        if span.start == processed.as_str().len() {
-            span.start = processed.as_str().len() - 1;
-            span.end = processed.as_str().len() - 1;
+        if span.start >= processed.output_chars() {
+            span.start = processed.output_chars().saturating_sub(1);
+            span.end = span.start;
         }
         let map_start = processed.mapping_no_macros(span.start)?;
         let map_file = processed.source(map_start.source())?;
@@ -79,6 +86,11 @@ impl Diagnostic {
             )
             .with_message(code.label_message()),
         );
+        // the label is what uses the macro, and the suggestion is for what is in it
+        diag.can_replace = code.can_replace()
+            && !processed
+                .mapping(span.start)
+                .is_some_and(Mapping::was_macro);
         diag.link = code.link().map(std::string::ToString::to_string);
         if let Some(note) = code.note() {
             diag.notes.push(note);
@@ -100,9 +112,9 @@ impl Diagnostic {
         let mut diag = Self::new(code.ident(), code.message()).set_severity(code.severity());
 
         // Error out out bounds, will never show, just use last char
-        if span.start == processed.as_str().len() {
-            span.start = processed.as_str().len() - 1;
-            span.end = processed.as_str().len() - 1;
+        if span.start >= processed.output_chars() {
+            span.start = processed.output_chars().saturating_sub(1);
+            span.end = span.start;
         }
         let map_start = processed.mapping(span.start)?;
         let map_end = processed.mapping(span.end)?;
@@ -114,6 +126,16 @@ impl Diagnostic {
             )
             .with_message(code.label_message()),
         );
+        diag.can_replace = code.can_replace()
+            && !is_cut_by_macro(
+                map_start,
+                map_end,
+                processed.mapping(span.end.saturating_sub(1)),
+            )
+            && !processed.has_directive(
+                &map_file.0,
+                &(map_start.original_start()..map_end.original_start()),
+            );
         diag.link = code.link().map(std::string::ToString::to_string);
         if let Some(note) = code.note() {
             diag.notes.push(note);
@@ -196,6 +218,26 @@ impl Diagnostic {
     #[must_use]
     pub fn with_suggestion(mut self, suggestion: impl Into<String>) -> Self {
         self.suggestions.push(suggestion.into());
+        self
+    }
+
+    /// Fade out code in editors, for code that does nothing and can be removed.
+    /// When it is more than what is labelled, the rest is only faded and not underlined.
+    #[must_use]
+    pub fn with_unnecessary(mut self, label: Label) -> Self {
+        self.unnecessary.push(label);
+        self
+    }
+
+    /// Fade out what is labelled in editors, for code that does nothing and can be removed
+    #[must_use]
+    pub fn set_unnecessary(mut self) -> Self {
+        self.unnecessary = self
+            .labels
+            .iter()
+            .filter(|label| label.is_primary())
+            .cloned()
+            .collect();
         self
     }
 
@@ -315,7 +357,7 @@ impl Diagnostic {
         &self,
         files: &WorkspaceFiles,
     ) -> Vec<(WorkspacePath, tower_lsp::lsp_types::Diagnostic)> {
-        use tower_lsp::lsp_types::Url;
+        use tower_lsp::lsp_types::{DiagnosticSeverity, DiagnosticTag, Url};
 
         let mut diags = Vec::new();
         // One diagnostic per primary label. A secondary label is context for
@@ -332,27 +374,7 @@ impl Diagnostic {
             if has_primary && label.style != LabelStyle::Primary {
                 continue;
             }
-            let start = label.span.start;
-            let end = label.span.end;
-            let start_line_index = files.line_index(&label.file, start).unwrap_or(0);
-            let end_line_index = files.line_index(&label.file, end).unwrap_or(0);
-            #[allow(clippy::cast_possible_truncation)]
-            let range = tower_lsp::lsp_types::Range {
-                start: tower_lsp::lsp_types::Position {
-                    line: start_line_index as u32,
-                    character: files
-                        .column_number(&label.file, start_line_index, start)
-                        .unwrap_or(1) as u32
-                        - 1,
-                },
-                end: tower_lsp::lsp_types::Position {
-                    line: end_line_index as u32,
-                    character: files
-                        .column_number(&label.file, end_line_index, end)
-                        .unwrap_or(1) as u32
-                        - 1,
-                },
-            };
+            let range = lsp_range(files, label);
             diags.push((
                 label.file().clone(),
                 tower_lsp::lsp_types::Diagnostic {
@@ -362,9 +384,13 @@ impl Diagnostic {
                         self.code.clone(),
                     )),
                     source: Some("hemtt".to_string()),
-                    message: self.message.clone(),
+                    message: self.lsp_message(label),
                     related_information: None,
-                    tags: None,
+                    tags: self
+                        .unnecessary
+                        .iter()
+                        .any(|other| other.file == label.file && other.span == label.span)
+                        .then(|| vec![DiagnosticTag::UNNECESSARY]),
                     code_description: self.link.as_ref().and_then(|link| {
                         Url::parse(&format!("https://hemtt.dev{link}")).map_or(None, |href| {
                             Some(tower_lsp::lsp_types::CodeDescription { href })
@@ -374,7 +400,89 @@ impl Diagnostic {
                 },
             ));
         }
+        for label in &self.unnecessary {
+            let range = lsp_range(files, label);
+            if diags
+                .iter()
+                .any(|(file, diag)| *file == label.file && diag.range == range)
+            {
+                continue;
+            }
+            // editors only fade hints, anything more severe is also underlined
+            diags.push((
+                label.file().clone(),
+                tower_lsp::lsp_types::Diagnostic {
+                    range,
+                    severity: Some(DiagnosticSeverity::HINT),
+                    code: Some(tower_lsp::lsp_types::NumberOrString::String(
+                        self.code.clone(),
+                    )),
+                    source: Some("hemtt".to_string()),
+                    message: self.message.clone(),
+                    tags: Some(vec![DiagnosticTag::UNNECESSARY]),
+                    ..tower_lsp::lsp_types::Diagnostic::default()
+                },
+            ));
+        }
         diags
+    }
+}
+
+/// If all of the code comes from one macro, or the label stops before the macro that the code ends in
+fn is_cut_by_macro(start: &Mapping, end: &Mapping, last: Option<&Mapping>) -> bool {
+    last.is_some_and(|last| {
+        last.was_macro()
+            && (end.original_start() <= last.original_start()
+                || (start.was_macro()
+                    && start.source() == last.source()
+                    && start.original_start() == last.original_start()))
+    })
+}
+
+#[cfg(feature = "lsp")]
+fn lsp_range(files: &WorkspaceFiles, label: &Label) -> tower_lsp::lsp_types::Range {
+    let position = |offset| {
+        let line = files.line_index(&label.file, offset).unwrap_or(0);
+        #[allow(clippy::cast_possible_truncation)]
+        tower_lsp::lsp_types::Position {
+            line: line as u32,
+            character: files.column_number(&label.file, line, offset).unwrap_or(1) as u32 - 1,
+        }
+    };
+    tower_lsp::lsp_types::Range {
+        start: position(label.span.start),
+        end: position(label.span.end),
+    }
+}
+
+#[cfg(feature = "lsp")]
+impl Diagnostic {
+    /// The message, followed by what the terminal output would show around
+    /// it: the label's own message, then any help, notes and suggestions.
+    /// Editors only show the message, so without these an LSP diagnostic says
+    /// less than the same diagnostic on the command line.
+    fn lsp_message(&self, label: &Label) -> String {
+        use std::fmt::Write;
+        let mut message = self.message.clone();
+        if let Some(label_message) = &label.message
+            && !label_message.is_empty()
+            && label_message != &self.message
+        {
+            message.push('\n');
+            message.push_str(label_message);
+        }
+        for (kind, lines) in [
+            ("help", &self.help),
+            ("note", &self.notes),
+            ("try", &self.suggestions),
+        ] {
+            for line in lines {
+                let _ = write!(message, "\n{kind}: {line}");
+            }
+        }
+        // help text colours code for the terminal, which an editor would
+        // show as garbage
+        String::from_utf8(strip_ansi_escapes::strip(message.as_bytes())).unwrap_or(message)
     }
 }
 
@@ -423,6 +531,79 @@ mod tests {
         assert_eq!(lsp.len(), 1, "{lsp:?}");
         assert_eq!(lsp[0].1.range.start.line, 1, "should be the primary label");
         assert_eq!(lsp[0].1.message, "redefining macro");
+    }
+
+    /// The warning stays on the first statement, all of what is unreachable is only faded
+    #[test]
+    fn unnecessary_code_is_faded() {
+        use tower_lsp::lsp_types::{DiagnosticSeverity, DiagnosticTag, Position};
+        let path = file("throw 1;\nhint 1;\nhint 2;\n");
+        let diag = Diagnostic::new("L-S66", "code is never reached")
+            .set_severity(Severity::Warning)
+            .with_label(Label::primary(path.clone(), 9..15))
+            .with_unnecessary(Label::primary(path, 9..24));
+        let lsp = diag.to_lsp(&WorkspaceFiles::new());
+        assert_eq!(lsp.len(), 2, "{lsp:?}");
+        assert_eq!(lsp[0].1.severity, Some(DiagnosticSeverity::WARNING));
+        assert_eq!(lsp[0].1.tags, None);
+        assert_eq!(lsp[1].1.severity, Some(DiagnosticSeverity::HINT));
+        assert_eq!(lsp[1].1.tags, Some(vec![DiagnosticTag::UNNECESSARY]));
+        assert_eq!(lsp[1].1.range.start, Position::new(1, 0));
+        assert_eq!(lsp[1].1.range.end, Position::new(2, 7));
+    }
+
+    /// Nothing to add when all of it is already labelled
+    #[test]
+    fn unnecessary_label_is_tagged() {
+        use tower_lsp::lsp_types::DiagnosticTag;
+        let path = file("private _a = 1;\n");
+        let diag = Diagnostic::new("L-S14", "Unused variable `_a`")
+            .with_label(Label::primary(path, 8..10))
+            .set_unnecessary();
+        let lsp = diag.to_lsp(&WorkspaceFiles::new());
+        assert_eq!(lsp.len(), 1, "{lsp:?}");
+        assert_eq!(lsp[0].1.tags, Some(vec![DiagnosticTag::UNNECESSARY]));
+    }
+
+    /// The editor only shows the message, so the help and notes the terminal
+    /// would print around it are carried in it.
+    #[test]
+    fn message_carries_label_help_and_notes() {
+        let path = file("line one\n");
+        let mut diag = Diagnostic::new("X", "problem")
+            .with_label(Label::primary(path, 0..4).with_message("this one"));
+        diag.help.push("do this".to_string());
+        diag.notes.push("because".to_string());
+        let lsp = diag.to_lsp(&WorkspaceFiles::new());
+        assert_eq!(
+            lsp[0].1.message,
+            "problem\nthis one\nhelp: do this\nnote: because"
+        );
+    }
+
+    /// An unsaved buffer differs from the file on disk; positions must come
+    /// from the content that was checked.
+    #[test]
+    fn positions_come_from_the_checked_content() {
+        let path = file("one\n");
+        let database = crate::SourceDatabase::new();
+        let id = database.file_id(&path);
+        database.set_overlay(id, "added\nlines\none\n", 1);
+        let diag = Diagnostic::new("X", "problem").with_label(Label::primary(path, 12..15));
+        let lsp = diag.to_lsp(&WorkspaceFiles::with_database(database));
+        assert_eq!(lsp[0].1.range.start.line, 2);
+        assert_eq!(lsp[0].1.range.end.character, 3);
+    }
+
+    /// Help text colours code for the terminal; the editor gets plain text.
+    #[test]
+    fn message_has_no_terminal_colours() {
+        let path = file("line one\n");
+        let mut diag = Diagnostic::new("X", "problem").with_label(Label::primary(path, 0..4));
+        diag.help
+            .push(format!("add a semicolon {}", super::Yellow.paint(";")));
+        let lsp = diag.to_lsp(&WorkspaceFiles::new());
+        assert_eq!(lsp[0].1.message, "problem\nhelp: add a semicolon ;");
     }
 
     /// Two primaries are two separate places the same problem occurs.

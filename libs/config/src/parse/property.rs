@@ -2,120 +2,120 @@ use std::ops::Range;
 
 use chumsky::prelude::*;
 
-use crate::{Class, Property, Value};
+use crate::{Class, Ident, Property, Value};
 
-use super::{ident::ident, value::value};
+use super::{
+    Extra, Source,
+    array::array,
+    ident::ident,
+    value::{invalid, value},
+};
 
-fn class_parent() -> impl Parser<char, crate::Ident, Error = Simple<char>> {
+fn class_parent<'src, I: Source<'src>>() -> impl Parser<'src, I, Ident, Extra<'src>> + Clone {
     just(':')
         .padded()
         .ignore_then(ident().padded().labelled("class parent"))
 }
 
-fn class_missing_braces() -> impl Parser<char, Class, Error = Simple<char>> {
+fn class<'src, I: Source<'src>>(
+    property: impl Parser<'src, I, Property, Extra<'src>> + Clone,
+) -> impl Parser<'src, I, Class, Extra<'src>> + Clone {
+    let properties = just('{')
+        .ignore_then(
+            property
+                .labelled("class property")
+                .padded()
+                .repeated()
+                .collect::<Vec<_>>()
+                .padded(),
+        )
+        .then_ignore(just('}').padded().or_not());
     just("class ")
         .padded()
         .ignore_then(ident().padded().labelled("class name"))
-        .then(class_parent())
-        .padded()
-        .map(|(ident, parent)| Class::Local {
-            name: ident,
-            parent: Some(parent),
-            properties: vec![],
-            err_missing_braces: true,
+        .then(class_parent().or_not())
+        .then(properties.or_not())
+        .map(|((name, parent), properties)| match (parent, properties) {
+            (None, None) => Class::External { name },
+            (parent, properties) => Class::Local {
+                name,
+                parent,
+                err_missing_braces: properties.is_none(),
+                properties: properties.unwrap_or_default(),
+            },
         })
 }
 
-pub fn property() -> impl Parser<char, Property, Error = Simple<char>> {
-    recursive(|rec| {
-        let properties = just('{')
-            .ignore_then(rec.labelled("class property").padded().repeated().padded())
-            .then_ignore(just('}').padded().or_not());
+/// What is after the name of an array, `[] = {}` or `[] += {}`
+fn array_entry<'src, I: Source<'src>>() -> impl Parser<'src, I, Value, Extra<'src>> + Clone {
+    just("[]").padded().ignore_then(
+        just('=')
+            .padded()
+            .ignore_then(
+                array(false)
+                    .map(Value::Array)
+                    .or(value())
+                    .padded()
+                    .labelled("array value")
+                    .recover_with(via_parser(invalid(";"))),
+            )
+            .or(just("+=")
+                .padded()
+                .ignore_then(array(true).map(Value::Array))
+                .or(value())
+                .padded()
+                .labelled("array expand value"))
+            .recover_with(via_parser(invalid(";"))),
+    )
+}
 
-        let class_external = just("class ")
+/// What is after the name of any other property, `= 1`
+fn value_entry<'src, I: Source<'src>>() -> impl Parser<'src, I, Value, Extra<'src>> + Clone {
+    just('=').padded().ignore_then(
+        value()
             .padded()
-            .ignore_then(ident().padded().labelled("class name"))
+            .then_ignore(just(';').rewind())
+            .recover_with(via_parser(invalid(";\n}")))
             .padded()
-            .map(|ident| Class::External { name: ident });
-        let class_local = just("class ")
-            .padded()
-            .ignore_then(ident().padded().labelled("class name"))
-            .then(class_parent().or_not())
-            .padded()
-            .then(properties)
-            .map(|((ident, parent), properties)| Class::Local {
-                name: ident,
-                parent,
-                properties,
-                err_missing_braces: false,
-            });
-        let class = choice((class_local, class_missing_braces(), class_external));
+            .labelled("property value"),
+    )
+}
+
+pub fn property<'src, I: Source<'src>>() -> impl Parser<'src, I, Property, Extra<'src>> + Clone {
+    recursive(|property| {
+        let entry = ident().labelled("property name").padded().then(choice((
+            array_entry().map(|value| (value, true)),
+            value_entry().map(|value| (value, false)),
+        )));
         choice((
             choice((
-                class.map(Property::Class),
+                class(property).map(Property::Class),
                 just("delete ")
                     .padded()
                     .ignore_then(ident().labelled("delete class name"))
                     .map(Property::Delete),
-                ident()
-                    .labelled("property name")
-                    .padded()
-                    .then(
-                        just("[]")
-                            .padded()
-                            .ignore_then(
-                                just('=')
-                                    .padded()
-                                    .ignore_then(
-                                        super::array::array(false)
-                                            .map(Value::Array)
-                                            .or(value())
-                                            .padded()
-                                            .labelled("array value")
-                                            .recover_with(skip_until([';'], Value::Invalid)),
-                                    )
-                                    .or(just("+=")
-                                        .padded()
-                                        .ignore_then(super::array::array(true).map(Value::Array))
-                                        .or(value())
-                                        .padded()
-                                        .labelled("array expand value"))
-                                    .recover_with(skip_until([';'], Value::Invalid))
-                                    .map(|value| (value, true)),
-                            )
-                            .or(just('=')
-                                .padded()
-                                .ignore_then(
-                                    value()
-                                        .padded()
-                                        .then_ignore(just(';').rewind())
-                                        .recover_with(skip_until([';', '\n', '}'], Value::Invalid))
-                                        .padded()
-                                        .labelled("property value"),
-                                )
-                                .map(|value| (value, false))),
-                    )
-                    .map(|(name, (value, expected_array))| Property::Entry {
-                        name,
-                        value,
-                        expected_array,
-                    }),
+                entry.map(|(name, (value, expected_array))| Property::Entry {
+                    name,
+                    value,
+                    expected_array,
+                }),
             ))
             .then(just(';').padded().or_not())
-            .map_with_span(|(property, semi), range| {
+            .map_with(|(property, semi), extra| {
                 if semi.is_some() {
                     property
                 } else {
-                    Property::MissingSemicolon(property.name().clone(), range)
+                    Property::MissingSemicolon(property.name().clone(), extra.span())
                 }
             }),
             just(';')
                 .repeated()
                 .at_least(1)
                 .padded()
-                .map_with_span(|_, span: Range<usize>| {
+                .map_with(|(), extra| {
+                    let span: Range<usize> = extra.span();
                     let span = span.start..span.end - 1;
-                    Property::ExtraSemicolon(crate::Ident::new(String::new(), span.clone()), span)
+                    Property::ExtraSemicolon(Ident::new(String::new(), span.clone()), span)
                 }),
         ))
     })
@@ -123,14 +123,17 @@ pub fn property() -> impl Parser<char, Property, Error = Simple<char>> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Str, Value};
+    use crate::{
+        Str, Value,
+        parse::testing::{parse, parse_recovery},
+    };
 
     use super::*;
 
     #[test]
     fn array() {
         assert_eq!(
-            property().parse("MyProperty[] = {1,2,3};"),
+            parse(property(), "MyProperty[] = {1,2,3};"),
             Ok(Property::Entry {
                 name: crate::Ident {
                     value: "MyProperty".to_string(),
@@ -162,7 +165,7 @@ mod tests {
     #[test]
     fn array_expand() {
         assert_eq!(
-            property().parse("MyProperty[] += {1,2,3};"),
+            parse(property(), "MyProperty[] += {1,2,3};"),
             Ok(Property::Entry {
                 name: crate::Ident {
                     value: "MyProperty".to_string(),
@@ -194,7 +197,7 @@ mod tests {
     #[test]
     fn array_empty() {
         assert_eq!(
-            property().parse("MyProperty[] = {};"),
+            parse(property(), "MyProperty[] = {};"),
             Ok(Property::Entry {
                 name: crate::Ident {
                     value: "MyProperty".to_string(),
@@ -213,7 +216,7 @@ mod tests {
     #[test]
     fn array_nested() {
         assert_eq!(
-            property().parse("MyProperty[] = {{1,2,3},{4,5,6}};"),
+            parse(property(), "MyProperty[] = {{1,2,3},{4,5,6}};"),
             Ok(Property::Entry {
                 name: crate::Ident {
                     value: "MyProperty".to_string(),
@@ -261,9 +264,7 @@ mod tests {
     #[test]
     fn array_nested_missing() {
         assert_eq!(
-            property()
-                .parse_recovery("MyProperty[] = {{1,2,3},{4,5,6};")
-                .0,
+            parse_recovery(property(), "MyProperty[] = {{1,2,3},{4,5,6};").0,
             Some(Property::Entry {
                 expected_array: true,
                 name: crate::Ident {
@@ -278,7 +279,7 @@ mod tests {
     #[test]
     fn string() {
         assert_eq!(
-            property().parse("MyProperty = \"Hello, World!\";"),
+            parse(property(), "MyProperty = \"Hello, World!\";"),
             Ok(Property::Entry {
                 name: crate::Ident {
                     value: "MyProperty".to_string(),
@@ -296,7 +297,7 @@ mod tests {
     #[test]
     fn number() {
         assert_eq!(
-            property().parse("MyProperty = 1234;"),
+            parse(property(), "MyProperty = 1234;"),
             Ok(Property::Entry {
                 name: crate::Ident {
                     value: "MyProperty".to_string(),
@@ -310,7 +311,7 @@ mod tests {
             })
         );
         assert_eq!(
-            property().parse("MyProperty = 1.2;"),
+            parse(property(), "MyProperty = 1.2;"),
             Ok(Property::Entry {
                 name: crate::Ident {
                     value: "MyProperty".to_string(),
@@ -323,10 +324,10 @@ mod tests {
                 expected_array: false,
             })
         );
-        assert!(property().parse("MyProperty = 1.;").is_err());
-        assert!(property().parse("MyProperty = 1.0.2;").is_err());
-        assert!(property().parse("MyProperty = 1.2;").is_ok());
-        assert!(property().parse("MyProperty = 1 ;").is_ok());
+        assert!(parse(property(), "MyProperty = 1.;").is_err());
+        assert!(parse(property(), "MyProperty = 1.0.2;").is_err());
+        assert!(parse(property(), "MyProperty = 1.2;").is_ok());
+        assert!(parse(property(), "MyProperty = 1 ;").is_ok());
     }
 
     #[test]
@@ -334,7 +335,7 @@ mod tests {
         use super::*;
 
         assert_eq!(
-            property().parse_recovery_verbose("class MyClass;"),
+            parse_recovery(property(), "class MyClass;"),
             (
                 Some(Property::Class(Class::External {
                     name: crate::Ident {
@@ -352,7 +353,7 @@ mod tests {
         use super::*;
 
         assert_eq!(
-            property().parse_recovery_verbose("class MyClass { MyProperty = 1; };"),
+            parse_recovery(property(), "class MyClass { MyProperty = 1; };"),
             (
                 Some(Property::Class(Class::Local {
                     name: crate::Ident {
@@ -381,7 +382,7 @@ mod tests {
     #[test]
     fn no_whitespace() {
         assert_eq!(
-            property().parse("MyProperty=1234;"),
+            parse(property(), "MyProperty=1234;"),
             Ok(Property::Entry {
                 name: crate::Ident {
                     value: "MyProperty".to_string(),
@@ -399,7 +400,7 @@ mod tests {
     #[test]
     fn plenty_whitespace() {
         assert_eq!(
-            property().parse("   MyProperty     =      1234;"),
+            parse(property(), "   MyProperty     =      1234;"),
             Ok(Property::Entry {
                 name: crate::Ident {
                     value: "MyProperty".to_string(),
@@ -417,7 +418,7 @@ mod tests {
     #[test]
     fn math() {
         assert_eq!(
-            property().parse("math = 1 + 1;"),
+            parse(property(), "math = 1 + 1;"),
             Ok(Property::Entry {
                 name: crate::Ident {
                     value: "math".to_string(),
@@ -431,7 +432,7 @@ mod tests {
             })
         );
         assert_eq!(
-            property().parse("math = -0.01*0.5;"),
+            parse(property(), "math = -0.01*0.5;"),
             Ok(Property::Entry {
                 name: crate::Ident {
                     value: "math".to_string(),
@@ -444,13 +445,13 @@ mod tests {
                 expected_array: false,
             })
         );
-        assert!(property().parse("math = 1 + one;").is_err());
+        assert!(parse(property(), "math = 1 + one;").is_err());
     }
 
     #[test]
     fn invalid_external_with_parent() {
         assert_eq!(
-            property().parse_recovery_verbose("class MyClass: MyParent;"),
+            parse_recovery(property(), "class MyClass: MyParent;"),
             (
                 Some(Property::Class(Class::Local {
                     name: crate::Ident {
@@ -472,15 +473,15 @@ mod tests {
     #[test]
     fn invalid_unquoted_text() {
         // Unquoted text should fail (not a valid value type)
-        assert!(property().parse("MyProperty = hello;").is_err());
-        assert!(property().parse("MyProperty = world;").is_err());
-        assert!(property().parse("MyProperty = some_identifier;").is_err());
+        assert!(parse(property(), "MyProperty = hello;").is_err());
+        assert!(parse(property(), "MyProperty = world;").is_err());
+        assert!(parse(property(), "MyProperty = some_identifier;").is_err());
     }
 
     #[test]
     fn invalid_math_expressions() {
         // Incomplete math - trailing operator
-        let (result, _) = property().parse_recovery("math = 1 + 2 +;");
+        let (result, _) = parse_recovery(property(), "math = 1 + 2 +;");
         assert!(result.is_some());
         // Should recover with Invalid value
         if let Some(Property::Entry { value, .. }) = result {
@@ -488,32 +489,32 @@ mod tests {
         }
 
         // Leading operator
-        assert!(property().parse("math = + 1;").is_err());
+        assert!(parse(property(), "math = + 1;").is_err());
 
         // Double operators
-        assert!(property().parse("math = 1 ++ 2;").is_err());
+        assert!(parse(property(), "math = 1 ++ 2;").is_err());
 
         // Invalid function names
-        assert!(property().parse("math = foo(10);").is_err());
-        assert!(property().parse("math = bar(5 + 3);").is_err());
+        assert!(parse(property(), "math = foo(10);").is_err());
+        assert!(parse(property(), "math = bar(5 + 3);").is_err());
 
         // Non-numeric function arguments
-        assert!(property().parse("math = sin(abc);").is_err());
+        assert!(parse(property(), "math = sin(abc);").is_err());
     }
 
     #[test]
     fn invalid_malformed_numbers() {
         // Multiple dots
-        assert!(property().parse("MyProperty = 1.2.3;").is_err());
+        assert!(parse(property(), "MyProperty = 1.2.3;").is_err());
 
         // Text after number without operator
-        assert!(property().parse("MyProperty = 123 abc;").is_err());
+        assert!(parse(property(), "MyProperty = 123 abc;").is_err());
     }
 
     #[test]
     fn invalid_array_mismatched_braces() {
         // Missing closing brace
-        let (result, _) = property().parse_recovery("MyProperty[] = {1, 2, 3;");
+        let (result, _) = parse_recovery(property(), "MyProperty[] = {1, 2, 3;");
         assert!(result.is_some());
         // Should recover with Invalid value
         if let Some(Property::Entry { value, .. }) = result {
@@ -521,7 +522,7 @@ mod tests {
         }
 
         // Missing opening brace - tries to parse "1" as value
-        let result = property().parse("MyProperty[] = 1;");
+        let result = parse(property(), "MyProperty[] = 1;");
         // This succeeds but returns just the number value (not as array)
         assert!(result.is_ok());
     }
@@ -529,20 +530,20 @@ mod tests {
     #[test]
     fn invalid_empty_property_name() {
         // Empty property name
-        assert!(property().parse("= 123;").is_err());
+        assert!(parse(property(), "= 123;").is_err());
     }
 
     #[test]
     fn invalid_missing_equals() {
         // Missing equals sign
-        assert!(property().parse("MyProperty 123;").is_err());
+        assert!(parse(property(), "MyProperty 123;").is_err());
     }
 
     #[test]
     fn valid_math_with_functions() {
         // Valid math functions should work
         assert_eq!(
-            property().parse("math = rad(180);"),
+            parse(property(), "math = rad(180);"),
             Ok(Property::Entry {
                 name: crate::Ident {
                     value: "math".to_string(),
@@ -558,7 +559,7 @@ mod tests {
 
         // sin(0) returns 0 as Int32 (whole number)
         assert_eq!(
-            property().parse("math = sin(0);"),
+            parse(property(), "math = sin(0);"),
             Ok(Property::Entry {
                 name: crate::Ident {
                     value: "math".to_string(),
@@ -574,7 +575,7 @@ mod tests {
 
         // cos(0) returns 1 as Int32 (whole number)
         assert_eq!(
-            property().parse("math = cos(0);"),
+            parse(property(), "math = cos(0);"),
             Ok(Property::Entry {
                 name: crate::Ident {
                     value: "math".to_string(),

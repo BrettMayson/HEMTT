@@ -29,6 +29,11 @@ impl Processor {
     /// Expects the stream to be at the left parenthesis
     ///
     /// The stream is left after the closing parenthesis
+    #[allow(
+        unknown_lints, // the clippy lint is not in stable yet
+        clippy::new_instead_of_clear,
+        reason = "`arg = Vec::new()` is correct (lint is trying to clear() a moved var) see https://github.com/rust-lang/rust-clippy/issues/17966"
+    )]
     pub(crate) fn call_read_args(
         &mut self,
         callsite: &Position,
@@ -292,9 +297,9 @@ impl Processor {
                     callsite.clone(),
                     function.args().len(),
                 );
-                // Store metadata keyed by the token's span for later registration
+                // Where it is in the output is only known at the end
                 self.metadata_by_token
-                    .insert(ident.position().span(), metadata);
+                    .insert(ident.position().clone(), metadata);
                 self.macro_expander.pop_expansion();
 
                 buffer.push(Output::Macro(ident.clone(), layer));
@@ -339,9 +344,9 @@ impl Processor {
                         callsite.clone(),
                         0,
                     );
-                    // Store metadata keyed by the token's span for later registration
+                    // Where it is in the output is only known at the end
                     self.metadata_by_token
-                        .insert(ident.position().span(), metadata);
+                        .insert(ident.position().clone(), metadata);
                     self.macro_expander.pop_expansion();
 
                     buffer.push(Output::Macro(ident.clone(), layer));
@@ -361,6 +366,11 @@ impl Processor {
                 ));
             }
         }
+
+        #[allow(
+            clippy::unnecessary_lazy_evaluations,
+            reason = "for println debug branch"
+        )]
         #[cfg(feature = "lsp")]
         self.usage.get_mut(source.position()).map_or_else(
             || {

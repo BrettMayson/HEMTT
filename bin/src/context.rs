@@ -16,6 +16,34 @@ pub enum PreservePrevious {
 
 pub type State = state::TypeMap![Send + Sync];
 
+/// The HEMTT temporary folder for the current user
+#[must_use]
+pub fn user_tmp() -> PathBuf {
+    let tmp = temp_dir().join("hemtt");
+    // on linux add the user to the path for multiple users
+    if cfg!(target_os = "windows") {
+        tmp
+    } else {
+        tmp.join(whoami::username().unwrap_or_else(|_| String::from("unknownusername")))
+    }
+}
+
+/// The temporary folder used by a build of the project at `root`
+///
+/// # Panics
+/// If the project path is not valid UTF-8
+#[must_use]
+pub fn project_tmp(root: &std::path::Path) -> PathBuf {
+    user_tmp().join(
+        root.components()
+            .skip(2)
+            .collect::<PathBuf>()
+            .to_str()
+            .expect("valid utf-8")
+            .replace(['\\', '/'], "_"),
+    )
+}
+
 #[derive(Debug, Clone)]
 pub struct Context {
     global: GlobalConfig,
@@ -35,7 +63,8 @@ pub struct Context {
 }
 
 impl Context {
-    /// Read the global config from the standard location
+    /// Read the global config from the standard location, or the folder
+    /// `HEMTT_CONFIG_DIR` names
     ///
     /// # Errors
     /// [`hemtt_common::Error::Io`] if the file cannot be read
@@ -44,9 +73,16 @@ impl Context {
     /// # Panics
     /// If the platform does not support a config directory
     pub fn read_global() -> Result<GlobalConfig, hemtt_common::Error> {
-        let config_dir = dirs::config_dir()
-            .expect("Running on an unspported platform? No config directory found.")
-            .join("hemtt");
+        let config_dir = std::env::var_os(hemtt_common::config::CONFIG_DIR_VAR)
+            .filter(|dir| !dir.is_empty())
+            .map_or_else(
+                || {
+                    dirs::config_dir()
+                        .expect("Running on an unspported platform? No config directory found.")
+                        .join("hemtt")
+                },
+                PathBuf::from,
+            );
         debug!("using global config directory: {:?}", config_dir.display());
         let config_file = config_dir.join("config.toml");
         if config_file.exists() {
@@ -87,24 +123,8 @@ impl Context {
     ) -> Result<Self, Error> {
         let root = std::env::current_dir()?;
         let config = Self::read_project()?;
-        let tmp = {
-            let mut tmp = temp_dir().join("hemtt");
-            // on linux add the user to the path for multiple users
-            if !cfg!(target_os = "windows") {
-                tmp = tmp
-                    .join(whoami::username().unwrap_or_else(|_| String::from("unknownusername")));
-            }
-            tmp
-        };
-        let profile = tmp.join("profile");
-        let tmp = tmp.join(
-            root.components()
-                .skip(2)
-                .collect::<PathBuf>()
-                .to_str()
-                .expect("valid utf-8")
-                .replace(['\\', '/'], "_"),
-        );
+        let profile = user_tmp().join("profile");
+        let tmp = project_tmp(&root);
         if tmp.exists() {
             fs_err::remove_dir_all(&tmp)?;
         }
@@ -284,33 +304,35 @@ fn version_check(
     workspace: &WorkspacePath,
     print_info: bool,
 ) -> Result<(), Error> {
+    // Each command reads the version fresh, the files may have changed since the last one
+    config.version().invalidate();
     let version = config.version().get(workspace.vfs());
     if let Err(hemtt_common::Error::Git(_)) = version {
         error!(
             "Failed to find a git repository with at least one commit, if you are not using git add the following to your project.toml"
         );
-        println!("\n[version]\ngit_hash = 0\n");
+        eprintln!("\n[version]\ngit_hash = 0\n");
         std::process::exit(1);
     }
     if let Err(hemtt_common::Error::Version(e)) = version {
         match e {
             hemtt_common::version::Error::UnknownVersion => {
                 error!("HEMTT was not able to determine the version of your project.");
-                println!("\nThere are two ways to define the version of your project");
-                println!(
+                eprintln!("\nThere are two ways to define the version of your project");
+                eprintln!(
                     "\n1. Macros inside `addons/main/script_version.hpp`, or a specified file"
                 );
-                println!("[version]\npath = \"addons/not_main/script_version.hpp\"");
-                println!("\n2. A `version` table in your project.toml");
-                println!("[version]\nmajor = 1\nminor = 0\npatch = 0\nbuild = 0\n");
+                eprintln!("[version]\npath = \"addons/not_main/script_version.hpp\"");
+                eprintln!("\n2. A `version` table in your project.toml");
+                eprintln!("[version]\nmajor = 1\nminor = 0\npatch = 0\nbuild = 0\n");
                 if supports_hyperlinks::on(supports_hyperlinks::Stream::Stdout) {
                     let link = terminal_link::Link::new(
                         "The HEMTT Book",
                         "https://hemtt.dev/configuration/version.html",
                     );
-                    println!("\nRead more about Version Configuration in {link}");
+                    eprintln!("\nRead more about Version Configuration in {link}");
                 } else {
-                    println!(
+                    eprintln!(
                         "\nRead more about Version Configuration at https://hemtt.dev/configuration/version.html"
                     );
                 }
@@ -329,17 +351,17 @@ fn version_check(
             }
             hemtt_common::version::Error::InvalidComponent(s) => {
                 error!("HEMTT is not able to determine the version of your project.");
-                println!("Encountered an invalid version component: {s}");
+                eprintln!("Encountered an invalid version component: {s}");
             }
             hemtt_common::version::Error::VersionPathConflict => {
                 // The version path is defined, and a version table is defined
                 error!("HEMTT is not able to determine the source of the version.");
-                println!("\nThere are two ways to define the version of your project");
-                println!("\n1. The `path` field in the `version` table in your project.toml");
-                println!(
+                eprintln!("\nThere are two ways to define the version of your project");
+                eprintln!("\n1. The `path` field in the `version` table in your project.toml");
+                eprintln!(
                     "\n2. The `major`, `minor`, `patch`, and `build` fields in the `version` table in your project.toml"
                 );
-                println!("Currently both are defined, only one can be used.");
+                eprintln!("Currently both are defined, only one can be used.");
             }
         }
         std::process::exit(1);

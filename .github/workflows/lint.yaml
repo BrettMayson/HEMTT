@@ -41,4 +41,5 @@ jobs:
           toolchain: ${{ matrix.toolchain }}
           components: clippy
       - name: cargo clippy
-        run: cargo clippy --all-targets --all-features
+        # New lints in beta should not fail unrelated changes
+        run: cargo clippy --all-targets --all-features ${{ matrix.toolchain == 'stable' && '-- -D warnings' || '' }}

@@ -2,35 +2,35 @@ use chumsky::prelude::*;
 
 use crate::Str;
 
-pub fn string(delimiter: char) -> impl Parser<char, Str, Error = Simple<char>> {
-    let content = just(delimiter).not().or(just([delimiter; 2]).to(delimiter));
-    let segment = just(delimiter)
-        .ignore_then(content.repeated())
-        .then_ignore(just(delimiter))
-        .collect();
+use super::{Extra, Source};
+
+pub fn string<'src, I: Source<'src>>(
+    delimiter: char,
+) -> impl Parser<'src, I, Str, Extra<'src>> + Clone {
+    let content = none_of(delimiter).or(just([delimiter; 2]).to(delimiter));
+    let segment = content
+        .repeated()
+        .collect::<String>()
+        .delimited_by(just(delimiter), just(delimiter));
     segment
         .separated_by(just("\\n").padded())
         .at_least(1)
         .collect::<Vec<String>>()
-        .map_with_span(|tok, span| (tok, span))
-        .map(|(segments, span)| Str {
-            value: segments
-                .into_iter()
-                .collect::<Vec<_>>()
-                .join("\n")
-                .replace("\\\n", ""),
-            span,
+        .map_with(|segments, extra| Str {
+            value: segments.join("\n").replace("\\\n", ""),
+            span: extra.span(),
         })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parse::testing::parse;
 
     #[test]
     fn simple() {
         assert_eq!(
-            string('"').parse("\"hello world\""),
+            parse(string('"'), "\"hello world\""),
             Ok(Str {
                 value: "hello world".to_string(),
                 span: 0..13
@@ -41,7 +41,7 @@ mod tests {
     #[test]
     fn multiline() {
         assert_eq!(
-            string('"').parse("\"hello\" \\n \"world\""),
+            parse(string('"'), "\"hello\" \\n \"world\""),
             Ok(Str {
                 value: "hello\nworld".to_string(),
                 span: 0..18
@@ -52,14 +52,17 @@ mod tests {
     #[test]
     fn escaped() {
         assert_eq!(
-            string('"').parse("\"hello \"\"world\"\"\""),
+            parse(string('"'), "\"hello \"\"world\"\"\""),
             Ok(Str {
                 value: "hello \"world\"".to_string(),
                 span: 0..17
             })
         );
         assert_eq!(
-            string('"').parse("\"and he said \"\"hello \"\"\"\"world\"\"\"\"\"\"\""),
+            parse(
+                string('"'),
+                "\"and he said \"\"hello \"\"\"\"world\"\"\"\"\"\"\""
+            ),
             Ok(Str {
                 value: "and he said \"hello \"\"world\"\"\"".to_string(),
                 span: 0..37
@@ -70,14 +73,15 @@ mod tests {
     #[test]
     fn multiline_escape() {
         assert_eq!(
-            string('"').parse("\"hello\\\nworld\""),
+            parse(string('"'), "\"hello\\\nworld\""),
             Ok(Str {
                 value: "helloworld".to_string(),
                 span: 0..14
             })
         );
         assert_eq!(
-            string('"').parse(
+            parse(
+                string('"'),
                 r#""\
                 'multi';\
                 'line';\

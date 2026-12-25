@@ -81,17 +81,12 @@ impl LintRunner<LintData> for Runner {
             return Vec::new();
         };
         if command != wiki.name() {
-            let mappings = processed.mappings(target.span().start);
-            let mut definition_location = None;
-            'outer: for mapping in mappings {
-                let original_range = mapping.original_start()..mapping.original_end();
-                for offset in &[original_range.start, original_range.end, original_range.start + 1] {
-                    if let Some(metadata) = processed.expansions.get_at(*offset) {
-                        definition_location = Some((metadata.definition_location.path().clone(), metadata.definition_span.clone()));
-                        break 'outer;
-                    }
-                }
-            }
+            let definition_location = processed.expansions.get_at(target.span().start).map(|metadata| {
+                (
+                    metadata.definition_location.path().clone(),
+                    metadata.definition_span.clone(),
+                )
+            });
 
             return vec![Arc::new(CodeS04CommandCase::new(
                 target.span(),

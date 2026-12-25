@@ -1,4 +1,4 @@
-use std::io::{Cursor, Write};
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 use crate::Error;
@@ -58,8 +58,7 @@ pub fn execute(cmd: &Command) -> Result<(), Error> {
     let root_path = PathBuf::from(&cmd.path);
 
     if !root_path.exists() {
-        error!("Path does not exist: {}", root_path.display());
-        return Ok(());
+        return Err(Error::NotFound(root_path.display().to_string()));
     }
 
     info!("Scanning for PAA files in: {}", root_path.display());
@@ -157,79 +156,39 @@ fn process_paa_file(
 
     // Process each mipmap
     for (mipmap, _) in original_paa.maps() {
-        let width = mipmap.width();
-        let height = mipmap.height();
-        let format = *mipmap.format();
-        let is_already_compressed = mipmap.is_compressed();
-
         stats.total_mipmaps += 1;
-
-        if !is_already_compressed && format.is_dxt() {
-            debug!(
-                "  Trying to compress mipmap: {}x{} (format: {:?})",
-                width, height, format
-            );
-
-            // Get original mipmap size when serialized
-            let mut original_buffer = Cursor::new(Vec::new());
-            mipmap.write(&mut original_buffer)?;
-            let original_mipmap_size = original_buffer.get_ref().len();
-
-            // Try recompressing
-            let image = match mipmap.get_image() {
-                Ok(image) => image,
-                Err(e) => {
-                    warn!("  Failed to decode mipmap {}x{}: {}", width, height, e);
-                    // Keep original if it cannot be decoded
-                    new_paa.push_mipmap(mipmap.clone());
-                    continue;
-                }
-            };
-            match hemtt_paa::MipMap::from_rgba_image(&image.to_rgba8(), format) {
-                Ok(new_mipmap) => {
-                    // Get compressed mipmap size when serialized
-                    let mut compressed_buffer = Cursor::new(Vec::new());
-                    new_mipmap.write(&mut compressed_buffer)?;
-                    let compressed_mipmap_size = compressed_buffer.get_ref().len();
-
-                    if compressed_mipmap_size < original_mipmap_size {
-                        debug!(
-                            "    Compressed: {} → {} (saved {})",
-                            bytes_to_human_readable(original_mipmap_size as u64),
-                            bytes_to_human_readable(compressed_mipmap_size as u64),
-                            bytes_to_human_readable(
-                                (original_mipmap_size - compressed_mipmap_size) as u64
-                            )
-                        );
-                        new_paa.push_mipmap(new_mipmap);
-                        mipmaps_compressed += 1;
-                        stats.compressed_mipmaps += 1;
-                    } else {
-                        debug!(
-                            "    Compression not beneficial: {} vs {}",
-                            bytes_to_human_readable(original_mipmap_size as u64),
-                            bytes_to_human_readable(compressed_mipmap_size as u64)
-                        );
-                        new_paa.push_mipmap(mipmap.clone());
-                    }
-                }
-                Err(e) => {
-                    warn!("  Failed to recompress mipmap {}x{}: {}", width, height, e);
-                    // Keep original if recompression fails
-                    new_paa.push_mipmap(mipmap.clone());
-                }
+        match mipmap.compress() {
+            Ok(Some(compressed)) => {
+                debug!(
+                    "  Compressed mipmap {}x{}: {} → {}",
+                    mipmap.width(),
+                    mipmap.height(),
+                    bytes_to_human_readable(mipmap.data().len() as u64),
+                    bytes_to_human_readable(compressed.data().len() as u64),
+                );
+                new_paa.push_mipmap(compressed);
+                mipmaps_compressed += 1;
+                stats.compressed_mipmaps += 1;
             }
-        } else {
-            new_paa.push_mipmap(mipmap.clone());
+            Ok(None) => new_paa.push_mipmap(mipmap.clone()),
+            Err(e) => {
+                warn!(
+                    "  Failed to compress mipmap {}x{}: {e}",
+                    mipmap.width(),
+                    mipmap.height()
+                );
+                new_paa.push_mipmap(mipmap.clone());
+            }
         }
     }
 
     // If we compressed something and not in dry run mode, write it back
     if mipmaps_compressed > 0 && !dry_run {
         debug!("  Writing compressed PAA: {}", file_path.display());
-        let mut output = fs_err::File::create(file_path)?;
+        // Only touch the file once the whole PAA has been created
+        let mut output = Cursor::new(Vec::new());
         new_paa.write(&mut output)?;
-        output.flush()?;
+        fs_err::write(file_path, output.into_inner())?;
 
         let compressed_size = fs_err::metadata(file_path)?.len();
         stats.bytes_after += compressed_size;

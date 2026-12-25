@@ -2,6 +2,7 @@ pub mod build;
 pub mod check;
 pub mod dev;
 pub mod launch;
+pub mod paa;
 pub mod publish;
 pub mod release;
 
@@ -31,6 +32,7 @@ pub struct HemttConfig {
     release: release::ReleaseOptions,
 
     publish: publish::PublishOptions,
+    paa: paa::PaaOptions,
 }
 
 impl HemttConfig {
@@ -62,6 +64,11 @@ impl HemttConfig {
     /// Get the publish options
     pub const fn publish(&self) -> &publish::PublishOptions {
         &self.publish
+    }
+
+    /// Get the paa options
+    pub const fn paa(&self) -> &paa::PaaOptions {
+        &self.paa
     }
 }
 
@@ -109,6 +116,7 @@ impl RuntimeArguments {
     }
 
     #[must_use]
+    /// The idents of lints enabled with `hemtt check -L`
     pub fn explicit_lints(&self) -> &[String] {
         &self.explicit_lints
     }
@@ -143,6 +151,9 @@ pub struct HemttSectionFile {
 
     #[serde(default)]
     publish: publish::PublishOptionsFile,
+
+    #[serde(default)]
+    paa: paa::PaaOptionsFile,
 }
 
 static DLC_CHECK: Once = Once::new();
@@ -212,7 +223,8 @@ impl HemttSectionFile {
             },
             build: self.build.into(),
             release: self.release.into_config(prefix),
-            publish: self.publish.into_config()?,
+            publish: self.publish.load(path)?,
+            paa: self.paa.into_config(),
         })
     }
 }

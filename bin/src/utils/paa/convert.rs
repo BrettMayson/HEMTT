@@ -1,7 +1,5 @@
 use std::path::PathBuf;
 
-use image::GenericImageView;
-
 use crate::Error;
 
 #[derive(clap::Args)]
@@ -28,8 +26,7 @@ pub fn execute(args: &PaaConvertArgs) -> Result<(), Error> {
     let from = PathBuf::from(&args.src);
     let output = PathBuf::from(&args.dest);
     if output.exists() {
-        error!("Output file already exists");
-        return Ok(());
+        return Err(Error::OutputExists(args.dest.clone()));
     }
     if ["paa", "pac"].contains(
         &from
@@ -48,34 +45,62 @@ pub fn execute(args: &PaaConvertArgs) -> Result<(), Error> {
         info!("PAA converted");
     } else {
         let image = image::open(from)?;
-        let (width, height) = image.dimensions();
-        let format = if !height.is_power_of_two() || !width.is_power_of_two() {
-            warn!(
-                "Image dimensions are not powers of two ({}x{})",
-                width, height
-            );
-            warn!("This is likely unintended and will not work as a standard texture.");
-            if !dialoguer::Confirm::new()
-                .with_prompt("Continue?")
-                .default(false)
-                .interact()?
-            {
-                info!("Aborting conversion");
-                return Ok(());
-            }
-            hemtt_paa::PaXType::ARGB8
-        } else {
-            let has_transparency = image.pixels().any(|p| p.2[3] < 255);
-            if has_transparency {
-                hemtt_paa::PaXType::DXT5
-            } else {
-                hemtt_paa::PaXType::DXT1
-            }
-        };
+        let format = hemtt_paa::PaXType::for_dynamic(&image);
+        let continue_conversion = confirm_format(format, &args.src)?;
+        if !continue_conversion {
+            return Ok(());
+        }
         let paa = hemtt_paa::Paa::from_dynamic(&image, format)?;
         let mut file = fs_err::File::create(output)?;
         paa.write(&mut file)?;
         info!("Image converted to {} PAA", format.to_string());
     }
     Ok(())
+}
+
+/// Confirm whether to use the selected format.
+///
+/// # Errors
+/// Returns an error if the confirmation prompt fails.
+pub fn confirm_format(format: hemtt_paa::PaXType, path: &str) -> Result<bool, Error> {
+    if format == hemtt_paa::PaXType::ARGB8 {
+        warn!("Using ARGB8 format for non-power-of-two image: {}", path);
+        warn!("This is likely unintended and will not work as a standard texture.");
+        if !dialoguer::Confirm::new()
+            .with_prompt("Continue?")
+            .default(false)
+            .interact()?
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PaaConvertArgs, execute};
+    use crate::Error;
+
+    #[test]
+    fn existing_output_is_an_error() {
+        let _directory = hemtt_test::directory::TemporaryDirectory::new();
+        image::RgbaImage::new(4, 4)
+            .save("texture.png")
+            .expect("write png");
+        fs_err::write("texture_co.paa", "keep").expect("write output");
+
+        let result = execute(&PaaConvertArgs {
+            src: "texture.png".to_string(),
+            dest: "texture_co.paa".to_string(),
+        });
+        assert!(
+            matches!(&result, Err(Error::OutputExists(path)) if path == "texture_co.paa"),
+            "expected an output exists error, got {result:?}"
+        );
+        assert_eq!(
+            fs_err::read_to_string("texture_co.paa").expect("read"),
+            "keep"
+        );
+    }
 }

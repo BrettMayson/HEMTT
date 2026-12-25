@@ -27,32 +27,31 @@ pub fn windows(arma3: &Path, executable: &str, args: &[String]) -> Result<Comman
     Ok(cmd)
 }
 
-pub fn linux(args: &[String]) -> Result<Command, Error> {
+pub fn linux(args: &[String], dry_run: bool) -> Result<Command, Error> {
     // check if flatpak steam is installed
     let flatpak = std::process::Command::new("flatpak")
         .arg("list")
         .arg("--app")
         .output()
-        .map_or_else(
-            |_| false,
-            |o| String::from_utf8_lossy(&o.stdout).contains("com.valvesoftware.Steam"),
-        );
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("com.valvesoftware.Steam"));
     let cmd = if flatpak {
-        warn!(
-            "A flatpak override will be created to grant Steam access to the .hemttout directory"
-        );
         info!("Using flatpak steam with:\n  {}", args.join("\n  "));
-        std::process::Command::new("flatpak")
-            .arg("override")
-            .arg("--user")
-            .arg("com.valvesoftware.Steam")
-            .arg(format!("--filesystem={}", {
-                let mut path = std::env::current_dir()?;
-                path.push(".hemttout/dev");
-                path.display().to_string()
-            }))
-            .spawn()?
-            .wait()?;
+        if !dry_run {
+            warn!(
+                "A flatpak override will be created to grant Steam access to the .hemttout directory"
+            );
+            std::process::Command::new("flatpak")
+                .arg("override")
+                .arg("--user")
+                .arg("com.valvesoftware.Steam")
+                .arg(format!("--filesystem={}", {
+                    let mut path = std::env::current_dir()?;
+                    path.push(".hemttout/dev");
+                    path.display().to_string()
+                }))
+                .spawn()?
+                .wait()?;
+        }
         let mut cmd = std::process::Command::new("flatpak");
         cmd.arg("run")
             .arg("com.valvesoftware.Steam")

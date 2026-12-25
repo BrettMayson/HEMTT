@@ -34,6 +34,12 @@ impl Label {
     }
 
     #[must_use]
+    /// The label of what the diagnostic is about, and not of its context
+    pub const fn is_primary(&self) -> bool {
+        matches!(self.style, LabelStyle::Primary)
+    }
+
+    #[must_use]
     pub const fn file(&self) -> &WorkspacePath {
         &self.file
     }
@@ -41,6 +47,11 @@ impl Label {
     #[must_use]
     pub const fn range(&self) -> &Range<usize> {
         &self.span
+    }
+
+    #[must_use]
+    pub fn message(&self) -> Option<&str> {
+        self.message.as_deref()
     }
 
     #[must_use]

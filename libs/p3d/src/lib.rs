@@ -42,6 +42,9 @@ impl P3D {
 
         let mut buffer = [0; 4];
         reader.read_exact(&mut buffer)?;
+        if &buffer == b"ODOL" {
+            return Err(Error::BinarizedP3D);
+        }
         if &buffer != b"MLOD" {
             return Err(Error::UnsupportedP3DType(
                 String::from_utf8_lossy(&buffer).to_string(),
@@ -96,5 +99,16 @@ impl P3D {
             }
         }
         dependencies.into_iter().collect()
+    }
+
+    /// The models used as proxies in any LOD, sorted and without duplicates
+    #[must_use]
+    pub fn proxies(&self) -> Vec<String> {
+        self.lods
+            .iter()
+            .flat_map(LOD::proxies)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect()
     }
 }

@@ -4,31 +4,33 @@
 //!
 //! Requires that files first be tokenized by the [`hemtt_preprocessor`] crate.
 
-use std::{
-    collections::HashSet,
-    sync::{Arc, Mutex},
-};
+use std::sync::Arc;
 
 pub mod analyze;
 pub mod check;
 pub mod display;
 pub mod files;
 mod model;
+mod model_config;
+mod models;
 pub mod parse;
 pub mod rapify;
+pub mod remote_exec;
+mod resolved;
 
 pub use model::*;
 
 use analyze::{Analyze, CfgPatch, ChumskyCode, LintData};
-use chumsky::Parser;
 use hemtt_common::{config::RuntimeArguments, version::Version};
 
 use hemtt_common::config::ProjectConfig;
 use hemtt_workspace::{
-    addons::{Addon, DefinedFunctions, MagazineWellInfo},
+    addons::{
+        Addon, ConfigDependencies, DefinedFunctions, Localizations, MagazineWellInfo,
+        MentionedFunctions,
+    },
     lint::LintManager,
-    position::Position,
-    reporting::{Code, Codes, Processed, Severity},
+    reporting::{Code, Codes, Processed, Severity, Suppression},
 };
 
 /// Parse a config file
@@ -42,13 +44,13 @@ pub fn parse(
     project: Option<&ProjectConfig>,
     processed: &Processed,
 ) -> Result<ConfigReport, Codes> {
-    let (config, errors) = parse::config().parse_recovery(processed.as_str());
+    let (config, errors) = parse::parse(processed);
     config.map_or_else(
         || {
             Err(errors
                 .into_iter()
                 .map(|e| {
-                    let e: Arc<dyn Code> = Arc::new(ChumskyCode::new(e, processed));
+                    let e: Arc<dyn Code> = Arc::new(ChumskyCode::new(&e, processed));
                     e
                 })
                 .collect())
@@ -57,43 +59,36 @@ pub fn parse(
             let mut manager = LintManager::new(
                 project.map_or_else(Default::default, |project| project.lints().config().clone()),
                 project.map_or_else(RuntimeArguments::default, |p| p.runtime().clone()),
-            );
+            )
+            .with_group("config");
             manager.extend(
                 analyze::CONFIG_LINTS
                     .iter()
                     .map(|l| (**l).clone())
                     .collect::<Vec<_>>(),
             )?;
-            let localizations = Arc::new(Mutex::new(vec![]));
-            let functions_defined = Arc::new(Mutex::new(HashSet::new()));
-            let magazine_well_info = Arc::new(Mutex::new((Vec::new(), Vec::new())));
-            let codes = config.analyze(
-                &LintData {
-                    path: String::new(),
-                    localizations: localizations.clone(),
-                    functions_defined: functions_defined.clone(),
-                    magazine_well_info: magazine_well_info.clone(),
-                },
-                project,
-                processed,
-                &manager,
-            );
+            let lint_data = LintData::default();
+            let mut codes = manager.check_suppressions(processed);
+            codes.extend(config.analyze(&lint_data, project, processed, &manager));
+            let (localized, functions_defined, magazine_well_info, dependencies) =
+                lint_data.unpack();
+            let functions_mentioned = processed.entry().map(|(file, _)| MentionedFunctions {
+                file: file.clone(),
+                public: false,
+                names: MentionedFunctions::find(processed.as_str())
+                    .chain(config.functions_run_by_game())
+                    .collect(),
+            });
             Ok(ConfigReport {
                 codes,
                 patches: config.get_patches(),
-                localized: Arc::<Mutex<Vec<(String, Position)>>>::try_unwrap(localizations)
-                    .expect("not poisoned")
-                    .into_inner()
-                    .expect("not poisoned"),
+                localized,
                 config,
-                functions_defined: Arc::<Mutex<DefinedFunctions>>::try_unwrap(functions_defined)
-                    .expect("not poisoned")
-                    .into_inner()
-                    .expect("not poisoned"),
-                magazine_well_info: Arc::<Mutex<MagazineWellInfo>>::try_unwrap(magazine_well_info)
-                    .expect("not poisoned")
-                    .into_inner()
-                    .expect("not poisoned"),
+                functions_defined,
+                functions_mentioned,
+                magazine_well_info,
+                dependencies,
+                suppressions: processed.suppressions().to_vec(),
             })
         },
     )
@@ -104,9 +99,12 @@ pub struct ConfigReport {
     config: Config,
     codes: Codes,
     patches: Vec<CfgPatch>,
-    localized: Vec<(String, Position)>,
+    localized: Localizations,
     functions_defined: DefinedFunctions,
+    functions_mentioned: Option<MentionedFunctions>,
     magazine_well_info: MagazineWellInfo,
+    dependencies: ConfigDependencies,
+    suppressions: Vec<Suppression>,
 }
 
 impl ConfigReport {
@@ -175,36 +173,34 @@ impl ConfigReport {
     }
 
     /// Pushes the report's data into an Addon
-    /// # Panics
-    pub fn push_to_addon(&self, addon: &Addon) {
+    pub fn push_to_addon(self, addon: &Addon) {
         let build_data = addon.build_data();
-        build_data
-            .localizations()
-            .lock()
-            .expect("not poisoned")
-            .extend(
-                self.localized
-                    .iter()
-                    .map(|(s, p)| (s.to_owned(), p.clone())),
-            );
-        build_data
-            .functions_defined()
-            .lock()
-            .expect("not poisoned")
-            .extend(self.functions_defined.clone());
-        let (magazines, magwell_codes) = self.magazine_well_info.clone();
-        build_data
-            .magazine_well_info()
-            .lock()
-            .expect("not poisoned")
-            .0
-            .extend(magazines);
-        build_data
-            .magazine_well_info()
-            .lock()
-            .expect("not poisoned")
-            .1
-            .extend(magwell_codes);
+        if !self.localized.is_empty()
+            && let Ok(mut lock) = build_data.localizations().lock()
+        {
+            lock.extend(self.localized);
+        }
+        if !self.functions_defined.is_empty()
+            && let Ok(mut lock) = build_data.functions_defined().lock()
+        {
+            lock.extend(self.functions_defined);
+        }
+        if let Some(mentioned) = self.functions_mentioned
+            && let Ok(mut lock) = build_data.functions_mentioned().lock()
+        {
+            lock.push(mentioned);
+        }
+        let (magazines, magwell_codes) = self.magazine_well_info;
+        if !(magazines.is_empty() && magwell_codes.is_empty())
+            && let Ok(mut lock) = build_data.magazine_well_info().lock()
+        {
+            lock.0.extend(magazines);
+            lock.1.extend(magwell_codes);
+        }
+        build_data.add_suppressions(self.suppressions);
+        if let Ok(mut lock) = build_data.config_dependencies().lock() {
+            lock.push(self.dependencies);
+        }
     }
 
     #[must_use]
@@ -215,7 +211,7 @@ impl ConfigReport {
 
     #[must_use]
     /// Get the `Localizations`
-    pub const fn localizations(&self) -> &Vec<(String, Position)> {
+    pub const fn localizations(&self) -> &Localizations {
         &self.localized
     }
 

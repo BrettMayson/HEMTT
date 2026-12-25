@@ -1,0 +1,138 @@
+---
+source: libs/sqf/tests/lints.rs
+expression: "lint(stringify! (s60_unknown_value), false).0"
+---
+[0m[1m[38;5;11mwarning[L-S05][0m[1m: assignment to if can be replaced with select[0m
+   [0m[36m┌─[0m s60_unknown_value.sqf:35:17
+   [0m[36m│[0m
+[0m[36m35[0m [0m[36m│[0m private _mode = [0m[33mif (_value) then { "BLEU" } else { "RED" }[0m;
+   [0m[36m│[0m                 [0m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[33muse select[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: the if and else blocks only return constant values
+           select is faster in this case
+   [0m[36m=[0m [32mtry[0m: ["RED", "BLEU"] select (_value)
+
+
+[0m[1m[38;5;11mwarning[L-S05][0m[1m: assignment to if can be replaced with select[0m
+   [0m[36m┌─[0m s60_unknown_value.sqf:40:22
+   [0m[36m│[0m
+[0m[36m40[0m [0m[36m│[0m player setBehaviour ([0m[33mif (_value) then { "SAFE" } else { "CARLESS" }[0m);
+   [0m[36m│[0m                      [0m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[33muse select[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: the if and else blocks only return constant values
+           select is faster in this case
+   [0m[36m=[0m [32mtry[0m: ["CARLESS", "SAFE"] select (_value)
+
+
+[0m[1m[38;5;11mwarning[L-S60][0m[1m: `BIS_fnc_taskSetState` does not accept "SUCEEDED"[0m
+   [0m[36m┌─[0m s60_unknown_value.sqf:17:13
+   [0m[36m│[0m
+[0m[36m17[0m [0m[36m│[0m ["my_task", [0m[33m"SUCEEDED"[0m] call BIS_fnc_taskSetState;
+   [0m[36m│[0m             [0m[33m^^^^^^^^^^[0m [0m[33munknown value for `taskState`[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: accepted values: "CREATED", "ASSIGNED", "SUCCEEDED", "FAILED", "CANCELED"
+   [0m[36m=[0m [32mtry[0m: "SUCCEEDED"
+
+
+[0m[1m[38;5;11mwarning[L-S60][0m[1m: `createDiaryRecord` does not accept "SUCCEDED"[0m
+   [0m[36m┌─[0m s60_unknown_value.sqf:14:65
+   [0m[36m│[0m
+[0m[36m14[0m [0m[36m│[0m player createDiaryRecord ["Diary", ["Title", "Text"], taskNull, [0m[33m"SUCCEDED"[0m];
+   [0m[36m│[0m                                                                 [0m[33m^^^^^^^^^^[0m [0m[33munknown value for `taskState`[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: accepted values: "NONE", "CREATED", "ASSIGNED", "SUCCEEDED", "FAILED", "CANCELED"
+   [0m[36m=[0m [32mtry[0m: "SUCCEEDED"
+
+
+[0m[1m[38;5;11mwarning[L-S60][0m[1m: `disableAI` does not accept "MOVEMENT"[0m
+  [0m[36m┌─[0m s60_unknown_value.sqf:7:18
+  [0m[36m│[0m
+[0m[36m7[0m [0m[36m│[0m player disableAI [0m[33m"MOVEMENT"[0m;
+  [0m[36m│[0m                  [0m[33m^^^^^^^^^^[0m [0m[33munknown value for `feature`[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: accepted values: "ALL", "AUTOTARGET", "MOVE", "TARGET", "TEAMSWITCH", "WEAPONAIM", "ANIM", "FSM", "AIMINGERROR", "SUPPRESSION", "CHECKVISIBLE", "AUTOCOMBAT", "COVER", "PATH", "MINEDETECTION", "LIGHTS", "NVG", "RADIOPROTOCOL", "FIREWEAPON", "COMMAND", "HEARING"
+
+
+[0m[1m[38;5;11mwarning[L-S60][0m[1m: `setBehaviour` does not accept "AWRE"[0m
+  [0m[36m┌─[0m s60_unknown_value.sqf:8:31
+  [0m[36m│[0m
+[0m[36m8[0m [0m[36m│[0m [] call { player setBehaviour [0m[33mMODE[0m };
+  [0m[36m│[0m                               [0m[33m^^^^[0m [0m[33munknown value for `behaviour`[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: accepted values: "CARELESS", "SAFE", "AWARE", "COMBAT", "STEALTH"
+  [0m[36m=[0m [32mtry[0m: "AWARE"
+
+
+[0m[1m[38;5;11mwarning[L-S60][0m[1m: `setBehaviour` does not accept "CARLESS"[0m
+   [0m[36m┌─[0m s60_unknown_value.sqf:40:57
+   [0m[36m│[0m
+[0m[36m40[0m [0m[36m│[0m player setBehaviour (if (_value) then { "SAFE" } else { [0m[33m"CARLESS"[0m });
+   [0m[36m│[0m                      [0m[36m-----------------------------------[0m[33m^^^^^^^^^[0m
+   [0m[36m│[0m                      [0m[36m│[0m                                  [0m[33m│[0m
+   [0m[36m│[0m                      [0m[36m│[0m                                  [0m[33munknown value for `behaviour`[0m
+   [0m[36m│[0m                      [0m[36mused by `setBehaviour`[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: accepted values: "CARELESS", "SAFE", "AWARE", "COMBAT", "STEALTH"
+   [0m[36m=[0m [32mtry[0m: "CARELESS"
+
+
+[0m[1m[38;5;11mwarning[L-S60][0m[1m: `setBehaviour` does not accept "COMABT"[0m
+  [0m[36m┌─[0m s60_unknown_value.sqf:4:21
+  [0m[36m│[0m
+[0m[36m4[0m [0m[36m│[0m player setBehaviour [0m[33m"COMABT"[0m;
+  [0m[36m│[0m                     [0m[33m^^^^^^^^[0m [0m[33munknown value for `behaviour`[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: accepted values: "CARELESS", "SAFE", "AWARE", "COMBAT", "STEALTH"
+  [0m[36m=[0m [32mtry[0m: "COMBAT"
+
+
+[0m[1m[38;5;11mwarning[L-S60][0m[1m: `setBehaviour` does not accept "party"[0m
+   [0m[36m┌─[0m s60_unknown_value.sqf:11:21
+   [0m[36m│[0m
+[0m[36m11[0m [0m[36m│[0m player setBehaviour [0m[33m"party"[0m;
+   [0m[36m│[0m                     [0m[33m^^^^^^^[0m [0m[33munknown value for `behaviour`[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: accepted values: "CARELESS", "SAFE", "AWARE", "COMBAT", "STEALTH"
+
+
+[0m[1m[38;5;11mwarning[L-S60][0m[1m: `setBehaviour` does not accept 'COMABT'[0m
+  [0m[36m┌─[0m s60_unknown_value.sqf:5:21
+  [0m[36m│[0m
+[0m[36m5[0m [0m[36m│[0m player setBehaviour [0m[33m'COMABT'[0m;
+  [0m[36m│[0m                     [0m[33m^^^^^^^^[0m [0m[33munknown value for `behaviour`[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: accepted values: "CARELESS", "SAFE", "AWARE", "COMBAT", "STEALTH"
+  [0m[36m=[0m [32mtry[0m: 'COMBAT'
+
+
+[0m[1m[38;5;11mwarning[L-S60][0m[1m: `setCombatMode` does not accept "BLEU"[0m
+   [0m[36m┌─[0m s60_unknown_value.sqf:35:36
+   [0m[36m│[0m
+[0m[36m35[0m [0m[36m│[0m private _mode = if (_value) then { [0m[33m"BLEU"[0m } else { "RED" };
+   [0m[36m│[0m                                    [0m[33m^^^^^^[0m [0m[33munknown value for `mode`[0m
+[0m[36m36[0m [0m[36m│[0m leader group player setCombatMode _mode;
+   [0m[36m│[0m                                   [0m[36m-----[0m [0m[36mused by `setCombatMode`[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: accepted values: "BLUE", "GREEN", "WHITE", "YELLOW", "RED"
+   [0m[36m=[0m [32mtry[0m: "BLUE"
+
+
+[0m[1m[38;5;11mwarning[L-S60][0m[1m: `setMarkerBrush` does not accept "Sold"[0m
+   [0m[36m┌─[0m s60_unknown_value.sqf:38:29
+   [0m[36m│[0m
+[0m[36m38[0m [0m[36m│[0m if (_value) then { _brush = [0m[33m"Sold"[0m };
+   [0m[36m│[0m                             [0m[33m^^^^^^[0m [0m[33munknown value for `brush`[0m
+[0m[36m39[0m [0m[36m│[0m "marker" setMarkerBrush _brush;
+   [0m[36m│[0m                         [0m[36m------[0m [0m[36mused by `setMarkerBrush`[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: accepted values: "Solid", "SolidFull", "Horizontal", "Vertical", "Grid", "FDiagonal", "BDiagonal", "DiagGrid", "Cross", "Border", "SolidBorder"
+   [0m[36m=[0m [32mtry[0m: "Solid"
+
+
+[0m[1m[38;5;11mwarning[L-S60][0m[1m: `setUnitPos` does not accept "STANDING"[0m
+  [0m[36m┌─[0m s60_unknown_value.sqf:6:19
+  [0m[36m│[0m
+[0m[36m6[0m [0m[36m│[0m player setUnitPos [0m[33m"STANDING"[0m;
+  [0m[36m│[0m                   [0m[33m^^^^^^^^^^[0m [0m[33munknown value for `mode`[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: accepted values: "DOWN", "UP", "MIDDLE", "AUTO"

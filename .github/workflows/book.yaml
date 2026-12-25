@@ -35,6 +35,9 @@ jobs:
 
       - run: mdbook build
 
+      - name: Add descriptions and sitemap
+        run: cargo run --bin hemtt-book-gen -- finish target/book
+
       - name: Setup Pages
         uses: actions/configure-pages@v6
 

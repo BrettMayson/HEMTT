@@ -1,4 +1,8 @@
-use crate::analyze::inspector::{VarSource, game_value::GameValue};
+use crate::analyze::inspector::{
+    VarSource,
+    game_value::GameValue,
+    values::{NewerUsage, PositionMismatch, UnexpectedValue},
+};
 use std::{hash::Hash, ops::Range, vec};
 
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]
@@ -16,6 +20,19 @@ pub enum Issue {
     InvalidReturnType {
         variant: InvalidArgs,
     },
+    CallingUserCode {
+        span: Range<usize>,
+        var: String,
+        /// Saved in the profile of the player, instead of only kept while the game runs
+        saved: bool,
+    },
+    MismatchedTypes {
+        command: String,
+        span: Range<usize>,
+    },
+    UnexpectedValue(UnexpectedValue),
+    PositionMismatch(PositionMismatch),
+    NewerUsage(NewerUsage),
 }
 
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]

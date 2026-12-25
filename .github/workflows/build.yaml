@@ -104,7 +104,7 @@ jobs:
         run: |
           cd mod && hemtt dev
       - name: Install Arma 3 Tools
-        uses: arma-actions/arma3-tools@master
+        uses: arma-actions/arma3-tools@7a1666b84a58503702f56319d8ffa975ec8a463e # master, 2025-02-04
         with:
           toolsUrl: ${{ secrets.ARMA3_TOOLS_URL }}
       - name: Run `hemtt build` on ${{ matrix.mod.repo }}
@@ -151,6 +151,10 @@ jobs:
           name: macos-arm64
           path: release
 
+      - name: Zip MacOS ARM64
+        run: |
+          cd release && zip darwin-arm64.zip hemtt
+
       - name: Rename MacOS ARM64
         run: |
           cd release && mv hemtt darwin-arm64
@@ -163,16 +167,3 @@ jobs:
           draft: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  winget:
-    needs:
-      - release
-    runs-on: windows-latest
-    steps:
-      # Requires forked winget-pkgs: https://github.com/microsoft/winget-pkgs to the same account as this project
-      - name: Submit to WinGet
-        uses: vedantmgoyal2009/winget-releaser@v2
-        with:
-          identifier: BrettMayson.HEMTT
-          installers-regex: 'windows-x64.zip'
-          token: ${{ secrets.WINGET_TOKEN }} # Classic Personal Access Token with [public_repo, workflow] scopes

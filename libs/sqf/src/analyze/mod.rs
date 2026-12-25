@@ -13,20 +13,22 @@ use hemtt_common::{
     toml_lint::{TomlLintDef, TomlLintSqfTarget},
 };
 use hemtt_workspace::{
-    addons::{Addon, DefinedFunctions, UsedFunctions},
+    addons::{Addon, DefinedFunctions, Localizations, MentionedFunctions, UsedFunctions},
     lint::LintManager,
     lint_manager,
-    position::Position,
-    reporting::{Code, Codes, Processed, TomlLintCode},
+    remote_exec::RemoteExecCall,
+    reporting::{Code, Codes, Diagnostic, Processed, Severity, Suppression, TomlLintCode},
 };
 use lints::s02_event_handlers::{
     EventHandlerRunner, LintS02EventIncorrectCommand, LintS02EventInsufficientVersion,
-    LintS02EventUnknown,
+    LintS02EventParams, LintS02EventUnknown,
 };
+
+use inspector::project_functions::ProjectFunctions;
 
 use crate::{
     BinaryCommand, Expression, NularCommand, Statement, Statements, UnaryCommand,
-    parser::database::Database,
+    parser::{code_strings::CodeString, database::Database},
 };
 
 lint_manager!(
@@ -36,6 +38,7 @@ lint_manager!(
             Arc::new(Box::new(LintS02EventUnknown)),
             Arc::new(Box::new(LintS02EventIncorrectCommand)),
             Arc::new(Box::new(LintS02EventInsufficientVersion)),
+            Arc::new(Box::new(LintS02EventParams)),
         ],
         Box::new(EventHandlerRunner),
     )]
@@ -62,40 +65,37 @@ pub fn analyze(
             Err(codes) => return (codes, None),
         }
     };
-    let localizations = Arc::new(Mutex::new(vec![]));
-    let functions_used = Arc::new(Mutex::new(vec![]));
-    let functions_defined = Arc::new(Mutex::new(HashSet::new()));
-    let codes = statements.analyze(
-        &LintData {
-            addon: Some(addon),
-            database,
-            localizations: localizations.clone(),
-            functions_used: functions_used.clone(),
-            functions_defined: functions_defined.clone(),
-        },
-        project,
+    let lint_data = LintData {
+        addon: Some(addon),
+        database,
+        localizations: Arc::default(),
+        functions_used: Arc::default(),
+        functions_defined: Arc::default(),
+        remote_exec_calls: Arc::default(),
+        project_functions: ProjectFunctions::default(),
+    };
+    let project_functions = ProjectFunctions::from_file(
+        statements,
         processed,
-        &manager,
+        lint_data.addon.as_ref().expect("addon was just set"),
+        &lint_data.database,
     );
-
-    let localizations = Arc::<Mutex<Localizations>>::try_unwrap(localizations)
-        .expect("not poisoned")
-        .into_inner()
-        .expect("not poisoned");
-    let functions_used = Arc::<Mutex<UsedFunctions>>::try_unwrap(functions_used)
-        .expect("not poisoned")
-        .into_inner()
-        .expect("not poisoned");
-    let functions_defined = Arc::<Mutex<DefinedFunctions>>::try_unwrap(functions_defined)
-        .expect("not poisoned")
-        .into_inner()
-        .expect("not poisoned");
+    let functions_mentioned = mentioned_functions(statements, processed);
+    let mut codes = manager.check_suppressions(processed);
+    codes.extend(statements.analyze(&lint_data, project, processed, &manager));
+    let remote_exec_calls =
+        std::mem::take(&mut *lint_data.remote_exec_calls.lock().expect("not poisoned"));
+    let (localizations, functions_used, functions_defined) = lint_data.unpack();
     (
         codes,
         Some(SqfReport {
             localizations,
             functions_used,
             functions_defined,
+            functions_mentioned,
+            remote_exec_calls,
+            project_functions,
+            suppressions: processed.suppressions().to_vec(),
         }),
     )
 }
@@ -124,8 +124,6 @@ pub fn analyze_toml(
     }
     codes
 }
-
-pub type Localizations = Vec<(String, Position)>;
 
 #[must_use]
 /// Try to recover the original source text for a span
@@ -207,34 +205,127 @@ pub struct LintData {
     pub(crate) localizations: Arc<Mutex<Localizations>>,
     pub(crate) functions_used: Arc<Mutex<UsedFunctions>>,
     pub(crate) functions_defined: Arc<Mutex<DefinedFunctions>>,
+    pub(crate) remote_exec_calls: Arc<Mutex<Vec<RemoteExecCall>>>,
+    /// Headers and calls of the whole project, empty while checking a single file
+    pub(crate) project_functions: ProjectFunctions,
 }
+impl LintData {
+    fn unpack(self) -> (Localizations, UsedFunctions, DefinedFunctions) {
+        debug_assert_eq!(Arc::strong_count(&self.localizations), 1);
+        (
+            Arc::try_unwrap(self.localizations)
+                .expect("not poisoned")
+                .into_inner()
+                .expect("not poisoned"),
+            Arc::try_unwrap(self.functions_used)
+                .expect("not poisoned")
+                .into_inner()
+                .expect("not poisoned"),
+            Arc::try_unwrap(self.functions_defined)
+                .expect("not poisoned")
+                .into_inner()
+                .expect("not poisoned"),
+        )
+    }
+}
+/// The functions a file uses in code or in strings, but not the ones it defines
+fn mentioned_functions(
+    statements: &Statements,
+    processed: &Processed,
+) -> Option<MentionedFunctions> {
+    let (file, source) = processed.entry()?;
+    let expressions = statements.walk_expressions();
+    // `["path", "name"] call CBA_fnc_compileFunction`
+    let definitions: HashSet<_> = expressions
+        .iter()
+        .filter_map(|expression| match expression {
+            Expression::BinaryCommand(BinaryCommand::Named(command), arguments, function, _)
+                if command.eq_ignore_ascii_case("call") =>
+            {
+                let (Expression::Variable(function, _), Expression::Array(arguments, _)) =
+                    (&**function, &**arguments)
+                else {
+                    return None;
+                };
+                [
+                    "cba_fnc_compilefunction",
+                    "cba_fnc_compilefinal",
+                    "slx_xeh_compile_new",
+                ]
+                .contains(&function.to_ascii_lowercase().as_str())
+                .then_some(arguments)
+            }
+            _ => None,
+        })
+        .flatten()
+        .map(Expression::span)
+        .collect();
+    let names = expressions
+        .into_iter()
+        .filter_map(|expression| match expression {
+            Expression::Variable(name, _) => Some(name.as_str()),
+            Expression::String(content, span, _) if !definitions.contains(span) => Some(&**content),
+            _ => None,
+        })
+        .flat_map(MentionedFunctions::find)
+        .collect();
+    Some(MentionedFunctions {
+        file: file.clone(),
+        public: source.lines().any(|line| {
+            let line = line.trim_matches(|c: char| !c.is_ascii_alphanumeric());
+            line.get(..7)
+                .is_some_and(|start| start.eq_ignore_ascii_case("public:"))
+                && line[7..].trim().eq_ignore_ascii_case("yes")
+        }),
+        names,
+    })
+}
+
 pub struct SqfReport {
     localizations: Localizations,
     functions_used: UsedFunctions,
     functions_defined: DefinedFunctions,
+    functions_mentioned: Option<MentionedFunctions>,
+    remote_exec_calls: Vec<RemoteExecCall>,
+    project_functions: ProjectFunctions,
+    suppressions: Vec<Suppression>,
 }
 
 impl SqfReport {
+    /// Takes the header and the calls of the file, for [`lint_all`]
+    pub fn take_project_functions(&mut self) -> ProjectFunctions {
+        std::mem::take(&mut self.project_functions)
+    }
+
     /// Pushes the report into an Addon
-    /// # Panics
-    pub fn push_to_addon(&self, addon: &Addon) {
+    pub fn push_to_addon(self, addon: &Addon) {
         let build_data = addon.build_data();
-        build_data
-            .localizations()
-            .lock()
-            .expect("not poisoned")
-            .extend(self.localizations.clone());
-        build_data
-            .functions_used()
-            .lock()
-            .expect("not poisoned")
-            .extend(self.functions_used.clone());
-        addon
-            .build_data()
-            .functions_defined()
-            .lock()
-            .expect("not poisoned")
-            .extend(self.functions_defined.clone());
+        if !self.localizations.is_empty()
+            && let Ok(mut lock) = build_data.localizations().lock()
+        {
+            lock.extend(self.localizations);
+        }
+        if !self.functions_used.is_empty()
+            && let Ok(mut lock) = build_data.functions_used().lock()
+        {
+            lock.extend(self.functions_used);
+        }
+        if !self.functions_defined.is_empty()
+            && let Ok(mut lock) = build_data.functions_defined().lock()
+        {
+            lock.extend(self.functions_defined);
+        }
+        if let Some(mentioned) = self.functions_mentioned
+            && let Ok(mut lock) = build_data.functions_mentioned().lock()
+        {
+            lock.push(mentioned);
+        }
+        build_data.add_suppressions(self.suppressions);
+        if !self.remote_exec_calls.is_empty()
+            && let Ok(mut lock) = build_data.remote_exec().lock()
+        {
+            lock.calls.extend(self.remote_exec_calls);
+        }
     }
 
     #[must_use]
@@ -284,7 +375,56 @@ impl Analyze for Statements {
         for statement in self.content() {
             codes.extend(statement.analyze(data, project, processed, manager));
         }
+        for code in self.code_strings().iter().filter_map(CodeString::code) {
+            codes.extend(
+                code.analyze(data, project, processed, manager)
+                    .into_iter()
+                    .map(|code| Arc::new(CodeInString(code)) as Arc<dyn Code>),
+            );
+        }
         codes
+    }
+}
+
+/// A report for code in a string
+///
+/// What it suggests would need different quotes, so it can't be applied as a fix
+struct CodeInString(Arc<dyn Code>);
+
+impl Code for CodeInString {
+    fn token(&self) -> Option<&hemtt_workspace::reporting::Token> {
+        self.0.token()
+    }
+    fn include(&self) -> bool {
+        self.0.include()
+    }
+    fn ident(&self) -> &'static str {
+        self.0.ident()
+    }
+    fn link(&self) -> Option<&str> {
+        self.0.link()
+    }
+    fn message(&self) -> String {
+        self.0.message()
+    }
+    fn label_message(&self) -> String {
+        self.0.label_message()
+    }
+    fn severity(&self) -> Severity {
+        self.0.severity()
+    }
+    fn help(&self) -> Option<String> {
+        self.0.help()
+    }
+    fn note(&self) -> Option<String> {
+        self.0.note()
+    }
+    fn diagnostic(&self) -> Option<Diagnostic> {
+        let mut diagnostic = self.0.diagnostic()?;
+        for suggestion in std::mem::take(&mut diagnostic.suggestions) {
+            diagnostic.help.push(format!("use `{suggestion}`"));
+        }
+        Some(diagnostic)
     }
 }
 
@@ -408,19 +548,19 @@ pub fn lint_all(
     addons: &Vec<Addon>,
     database: Arc<Database>,
     manager: &LintManager<LintData>,
+    project_functions: ProjectFunctions,
 ) -> Codes {
-    manager.run(
-        &LintData {
-            addon: None,
-            database,
-            localizations: Arc::new(Mutex::new(vec![])),
-            functions_used: Arc::new(Mutex::new(vec![])),
-            functions_defined: Arc::new(Mutex::new(HashSet::new())),
-        },
-        project_config,
-        None,
-        addons,
-    )
+    let lint_data = LintData {
+        addon: None,
+        database,
+        localizations: Arc::new(Mutex::new(vec![])),
+        functions_used: Arc::new(Mutex::new(vec![])),
+        functions_defined: Arc::new(Mutex::new(HashSet::new())),
+        remote_exec_calls: Arc::default(),
+        project_functions,
+    };
+
+    manager.run(&lint_data, project_config, None, addons)
 }
 
 /// Creates and configures the SQF lint manager.
@@ -432,13 +572,15 @@ pub fn create_lint_manager(
     let mut manager: LintManager<LintData> = LintManager::new(
         project.map_or_else(Default::default, |project| project.lints().sqf().clone()),
         project.map_or_else(RuntimeArguments::default, |p| p.runtime().clone()),
-    );
+    )
+    .with_group("sqf");
     manager.extend(SQF_LINTS.iter().map(|l| (**l).clone()).collect::<Vec<_>>())?;
     manager.push_group(
         vec![
             Arc::new(Box::new(LintS02EventUnknown)),
             Arc::new(Box::new(LintS02EventIncorrectCommand)),
             Arc::new(Box::new(LintS02EventInsufficientVersion)),
+            Arc::new(Box::new(LintS02EventParams)),
         ],
         Box::new(EventHandlerRunner),
     )?;

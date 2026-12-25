@@ -8,7 +8,10 @@ use crate::{
     reporting::ExpansionMetadataStore,
 };
 
-use super::{Code, Codes, Output, Token, definition::Definition};
+use super::{
+    BranchEdge, CharIndex, Code, Codes, Conditional, Directives, Output, Suppression, Token,
+    definition::Definition, directives::without_comments,
+};
 
 pub type Sources = Vec<(WorkspacePath, String)>;
 
@@ -22,6 +25,7 @@ pub struct Processed {
     clean_output: String,
     clean_output_line_indexes: Vec<(usize, usize)>,
     total_chars: usize,
+    char_index: CharIndex,
 
     /// character offset for each line
     line_offsets: HashMap<WorkspacePath, HashMap<usize, usize>>,
@@ -41,8 +45,11 @@ pub struct Processed {
     /// Warnings
     warnings: Codes,
 
-    /// The preprocessor was able to check the file, but it should not be rapified
-    no_rapify: bool,
+    /// `__A3_DEBUG__` was used, so the output may differ when the game is started with `-debug`
+    uses_debug_macro: bool,
+
+    /// What the directives did, they are not in the output
+    directives: Directives,
 
     /// Macro expansion metadata
     pub expansions: ExpansionMetadataStore,
@@ -59,6 +66,8 @@ struct Processing {
 
     /// string offset(start, stop), source, source position
     mappings: Vec<Mapping>,
+
+    directives: Directives,
 
     line: usize,
     col: usize,
@@ -230,6 +239,16 @@ fn append_output(
                     was_macro: true,
                 });
             }
+            Output::Branch(edge) => {
+                let (BranchEdge::Start(id) | BranchEdge::End(id)) = edge;
+                let output = &mut processing.directives.conditionals[id.conditional].branches
+                    [id.branch]
+                    .output;
+                if let BranchEdge::Start(_) = edge {
+                    output.start = processing.total_chars;
+                }
+                output.end = processing.total_chars;
+            }
         }
     }
     Ok(())
@@ -300,9 +319,12 @@ impl Processed {
         sources: &SourceDatabase,
         #[cfg(feature = "lsp")] usage: HashMap<Position, Vec<Position>>,
         warnings: Codes,
-        no_rapify: bool,
+        directives: Directives,
     ) -> Result<Self, Error> {
-        let mut processing = Processing::default();
+        let mut processing = Processing {
+            directives,
+            ..Processing::default()
+        };
         let mut string_stack = Vec::new();
         let mut next_is_escape = None;
         append_output(
@@ -316,6 +338,8 @@ impl Processed {
         let mut processed = Self {
             sources: processing.sources,
             included_files,
+            char_index: CharIndex::new(&processing.output),
+            directives: processing.directives,
             output: processing.output,
             clean_output: String::new(),
             clean_output_line_indexes: Vec::new(),
@@ -337,7 +361,7 @@ impl Processed {
             #[cfg(feature = "lsp")]
             usage,
             warnings,
-            no_rapify,
+            uses_debug_macro: false,
             expansions: ExpansionMetadataStore::new(),
         };
 
@@ -386,6 +410,16 @@ impl Processed {
     }
 
     #[must_use]
+    /// The file that was preprocessed, and not one of those it includes
+    ///
+    /// `None` if nothing in the output is from that file
+    pub fn entry(&self) -> Option<&(WorkspacePath, String)> {
+        self.sources
+            .iter()
+            .find(|(path, _)| !self.included_files.contains(path))
+    }
+
+    #[must_use]
     /// Get the sources for arianne
     pub fn sources_adrianne(&self) -> Vec<(String, String)> {
         self.sources
@@ -427,6 +461,101 @@ impl Processed {
     }
 
     #[must_use]
+    /// Converts offsets in the output between bytes and characters, spans are in characters
+    pub const fn char_index(&self) -> &CharIndex {
+        &self.char_index
+    }
+
+    #[must_use]
+    /// Every `#if`, `#ifdef` and `#ifndef` that decided what is in the output
+    pub fn conditionals(&self) -> &[Conditional] {
+        &self.directives.conditionals
+    }
+
+    #[must_use]
+    /// The parts of files where lints are suppressed by a `#pragma`
+    pub fn suppressions(&self) -> &[Suppression] {
+        &self.directives.suppressions
+    }
+
+    #[must_use]
+    /// Variables from `#pragma hemtt ignore_variables`
+    pub fn ignored_variables(&self) -> &[String] {
+        &self.directives.ignored_variables
+    }
+
+    #[must_use]
+    /// If the code at an offset is in the output whenever the code at `other` is
+    ///
+    /// It isn't when it is in an `#ifdef` that `other` is not in, with other macros it would have
+    /// been left out.
+    pub fn is_there_with(&self, offset: usize, other: usize) -> bool {
+        self.conditionals()
+            .iter()
+            .flat_map(|conditional| &conditional.branches)
+            .all(|branch| !branch.output.contains(&offset) || branch.output.contains(&other))
+    }
+
+    /// The code that conditional directives left out between two offsets in the output
+    ///
+    /// With other macros defined it would have been there. Code that was left out right before or
+    /// after the span is included.
+    pub fn left_out(&self, span: Range<usize>) -> impl Iterator<Item = &str> {
+        self.conditionals()
+            .iter()
+            .flat_map(|conditional| &conditional.branches)
+            .filter(move |branch| {
+                !branch.active && span.start <= branch.output.start && branch.output.end <= span.end
+            })
+            .filter_map(|branch| {
+                let file = branch.directive.position().path();
+                let (_, source) = self.sources.iter().find(|(path, _)| path == file)?;
+                source.get(branch.body.clone()?)
+            })
+    }
+
+    #[must_use]
+    /// If code that was left out between two offsets has one of the words, in any case
+    pub fn left_out_has(&self, span: Range<usize>, words: &[&str]) -> bool {
+        self.left_out(span).any(|code| {
+            without_comments(code)
+                .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .any(|word| words.iter().any(|w| w.eq_ignore_ascii_case(word)))
+        })
+    }
+
+    #[must_use]
+    /// Where the innermost branch of a conditional directive that an offset is in ends
+    pub fn branch_end(&self, offset: usize) -> Option<usize> {
+        self.conditionals()
+            .iter()
+            .flat_map(|conditional| &conditional.branches)
+            .filter(|branch| branch.output.contains(&offset))
+            .map(|branch| branch.output.end)
+            .min()
+    }
+
+    #[must_use]
+    /// If there is a directive in a part of a file, in bytes
+    pub fn has_directive(&self, file: &WorkspacePath, range: &Range<usize>) -> bool {
+        self.directives.all.iter().any(|directive| {
+            let position = directive.position();
+            range.contains(&position.start().offset()) && position.path() == file
+        })
+    }
+
+    /// Where each use of a macro is in the output, macros in a macro are before it
+    pub fn macro_ranges(&self) -> impl Iterator<Item = (Range<usize>, &Arc<Token>)> {
+        self.mappings
+            .iter()
+            .filter(|mapping| mapping.was_macro)
+            .map(|mapping| {
+                let (start, end) = mapping.processed;
+                (start.offset()..end.offset(), &mapping.token)
+            })
+    }
+
+    #[must_use]
     /// Get the macros defined
     pub const fn macros(&self) -> &HashMap<String, Vec<(Position, Definition)>> {
         &self.macros
@@ -441,7 +570,19 @@ impl Processed {
     #[must_use]
     /// Returns whether the file should not be rapified
     pub const fn no_rapify(&self) -> bool {
-        self.no_rapify
+        self.directives.no_rapify
+    }
+
+    #[must_use]
+    /// Returns whether `__A3_DEBUG__` was used, so the output may differ
+    /// when the game is started with `-debug`
+    pub const fn uses_debug_macro(&self) -> bool {
+        self.uses_debug_macro
+    }
+
+    /// Set whether `__A3_DEBUG__` was used, by the preprocessor
+    pub const fn set_uses_debug_macro(&mut self, value: bool) {
+        self.uses_debug_macro = value;
     }
 
     #[must_use]
@@ -451,17 +592,22 @@ impl Processed {
             warn!("tried to extract an invalid span");
             return Arc::from("");
         }
-        let mut real_start = 0;
-        let mut real_end = 0;
-        self.output.chars().enumerate().for_each(|(p, c)| {
-            if p < span.start {
-                real_start += c.len_utf8();
-            }
-            if p < span.end {
-                real_end += c.len_utf8();
-            }
-        });
-        Arc::from(&self.output[real_start..real_end])
+        let bytes = self.char_index.to_bytes(span.clone());
+        let end = bytes.end.min(self.output.len());
+        Arc::from(&self.output[bytes.start.min(end)..end])
+    }
+
+    #[must_use]
+    /// The lines of the output that a span is on
+    pub fn lines_of(&self, span: &Range<usize>) -> &str {
+        let bytes = self.char_index.to_bytes(span.clone());
+        let start = bytes.start.min(self.output.len());
+        let end = bytes.end.clamp(start, self.output.len());
+        let start = self.output[..start].rfind('\n').map_or(0, |line| line + 1);
+        let end = self.output[end..]
+            .find('\n')
+            .map_or(self.output.len(), |line| end + line);
+        &self.output[start..end]
     }
 
     #[must_use]

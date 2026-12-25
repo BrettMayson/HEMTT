@@ -109,6 +109,40 @@ impl MipMap {
         })
     }
 
+    /// Compress the stored DXT data, without encoding the image again
+    ///
+    /// Returns [`None`] if the `MipMap` should stay as it is: it is already
+    /// compressed, too small to be compressed, not a supported DXT format,
+    /// malformed, or would not be smaller
+    ///
+    /// # Errors
+    /// [`std::io::Error`] if the data cannot be compressed
+    #[cfg(feature = "generate")]
+    pub fn compress(&self) -> Result<Option<Self>, std::io::Error> {
+        if self.is_compressed()
+            || matches!(self.format, PaXType::DXT2 | PaXType::DXT4)
+            || (self.width < COMPRESS_THRESHOLD && self.height < COMPRESS_THRESHOLD)
+            || self.data.len()
+                != self
+                    .format
+                    .image_size(self.width as usize, self.height as usize)
+        {
+            return Ok(None);
+        }
+        let mut data = Vec::with_capacity(hemtt_lzo::lzss::worst_compress(self.data.len()));
+        hemtt_lzo::lzss::compress(&self.data, &mut data)
+            .map_err(|_| std::io::Error::other("Failed to compress MipMap data"))?;
+        if data.len() >= self.data.len() {
+            return Ok(None);
+        }
+        Ok(Some(Self {
+            width: self.width + 32768,
+            height: self.height,
+            data,
+            format: self.format,
+        }))
+    }
+
     #[must_use]
     /// Get the width of the `MipMap`
     pub const fn width(&self) -> u16 {

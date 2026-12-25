@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashSet}, sync::Arc, vec
+    collections::{BTreeMap}, sync::Arc, vec
 };
 
 use hemtt_common::{config::{LintConfig, ProjectConfig}, similar_values};
@@ -10,13 +10,10 @@ use toml::Value;
 
 use crate::{analyze::LintData, BinaryCommand, Expression, Statement};
 
-crate::analyze::lint!(CollectFunctions);
+crate::analyze::lint!(S29FunctionUndefined);
 
-impl Lint<LintData> for CollectFunctions {
-    fn display(&self) -> bool {
-        false
-    }
-
+/// This lint uses data from the Config lint `LintCollectCfgFunctions` 
+impl Lint<LintData> for S29FunctionUndefined {
     fn ident(&self) -> &'static str {
         "function_undefined"
     }
@@ -55,7 +52,7 @@ options.ignore = [
     }
 }
 
-fn is_project_func(var_lower: &str, project: &ProjectConfig) -> bool {
+pub(super) fn is_project_func(var_lower: &str, project: &ProjectConfig) -> bool {
     let prefix = project.prefix().to_lowercase();
     var_lower.starts_with(&prefix) && var_lower.contains("_fnc_")
 }
@@ -192,6 +189,7 @@ struct RunnerFinal;
 impl LintRunner<LintData> for RunnerFinal {
     type Target = Vec<Addon>;
 
+    #[allow(clippy::significant_drop_tightening)]
     fn run(
         &self,
         _project: Option<&hemtt_common::config::ProjectConfig>,
@@ -199,13 +197,13 @@ impl LintRunner<LintData> for RunnerFinal {
         _processed: Option<&hemtt_workspace::reporting::Processed>,
         runtime: &hemtt_common::config::RuntimeArguments,
         target: &Self::Target,
-        _data: &LintData,
+        data: &LintData,
     ) -> Codes {
         let mut codes: Codes = Vec::new();
         if runtime.is_just() { // --just build will be missing EFUNCS
             return codes;
         }
-        let mut all_defined = HashSet::new();
+        let mut all_defined = data.functions_defined.lock().expect("mutex safety");
         for addon in target {
             let defined = addon
                 .build_data()

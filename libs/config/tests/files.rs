@@ -48,10 +48,10 @@ fn rapifiable_extensions() {
 #[test]
 fn checks_every_rapifiable_file() {
     let files = names(checkable(&workspace(), &addon()).unwrap());
-    assert!(files.contains(&"config.cpp".to_string()), "{files:?}");
-    assert!(files.contains(&"checked.rvmat".to_string()), "{files:?}");
-    assert!(files.contains(&"mission.ext".to_string()), "{files:?}");
-    assert!(!files.contains(&"notes.txt".to_string()), "{files:?}");
+    assert!(files.iter().any(|i| i == "config.cpp"), "{files:?}");
+    assert!(files.iter().any(|i| i == "checked.rvmat"), "{files:?}");
+    assert!(files.iter().any(|i| i == "mission.ext"), "{files:?}");
+    assert!(!files.iter().any(|i| i == "notes.txt"), "{files:?}");
 }
 
 /// The editor used to ignore `rapify.exclude`, so it reported diagnostics on
@@ -59,5 +59,24 @@ fn checks_every_rapifiable_file() {
 #[test]
 fn honours_exclude() {
     let files = names(checkable(&workspace(), &addon()).unwrap());
-    assert!(!files.contains(&"skipped.rvmat".to_string()), "{files:?}");
+    assert!(!files.iter().any(|i| i == "skipped.rvmat"), "{files:?}");
+}
+
+/// Used by binarize, so it is checked but never rapified
+#[test]
+fn model_configs_are_checked() {
+    let workspace = hemtt_workspace::Workspace::builder()
+        .physical(&std::path::PathBuf::from("tests/models"), LayerType::Source)
+        .finish(None, false, &hemtt_common::config::PDriveOption::Disallow)
+        .unwrap();
+    let path = workspace.join("addons/main/data/model.cfg").unwrap();
+    assert!(!can_rapify(&path).unwrap());
+    let addon = Addon::new(
+        &std::path::PathBuf::from("tests/models"),
+        "main".to_string(),
+        hemtt_workspace::addons::Location::Addons,
+    )
+    .unwrap();
+    let files = names(checkable(&workspace, &addon).unwrap());
+    assert_eq!(files, ["model.cfg"]);
 }

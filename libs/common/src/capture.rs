@@ -1,10 +1,12 @@
 use std::io::Read;
 
-/// Captures everything written to `stdout` during its lifetime.
+/// Captures everything written to `stdout` and `stderr` during its lifetime.
 ///
 /// Example:
 /// ```
-/// let capture = StdoutCapture::new();
+/// use hemtt_common::capture::OutputCapture;
+///
+/// let capture = OutputCapture::new();
 /// println!("hello world");
 /// let output = capture.finish();
 /// assert!(output.contains("hello world"));
@@ -43,12 +45,15 @@ impl Default for OutputCapture {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write as _;
+
     use super::OutputCapture;
 
     #[test]
     fn test_stdout_capture() {
         let capture = OutputCapture::new();
-        println!("Hello, world!");
+        // `println!` in a test goes to the test harness, unless it is run with `--nocapture`
+        writeln!(std::io::stdout(), "Hello, world!").expect("stdout can be written to");
         let output = capture.finish();
         assert!(output.contains("Hello, world!"));
     }
