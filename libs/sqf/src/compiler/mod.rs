@@ -13,9 +13,9 @@ pub mod coverage;
 pub mod optimizer;
 pub mod serializer;
 
-use std::{ops::Range, sync::Arc};
+use std::{collections::HashMap, ops::Range, sync::Arc};
 
-use hemtt_workspace::reporting::Processed;
+use hemtt_workspace::{WorkspacePath, reporting::Processed};
 use indexmap::IndexSet;
 use serializer::CodePointer;
 
@@ -55,6 +55,7 @@ impl Statements {
                 .iter()
                 .map(|(s, _)| s.as_virtual_str().into())
                 .collect(),
+            file_indexes: HashMap::new(),
         };
         let entrypoint_code = self.compile_to_instructions(processed, &mut ctx, true)?;
         let debug_code = debug
@@ -164,9 +165,7 @@ pub(crate) fn location_to_source(
     let map = processed.mapping(location.start).expect(
         "location not in mapping, this should not happen as the location is from the processed file",
     ).original();
-    let (file_index, _) = ctx
-        .file_names
-        .insert_full(map.path().as_virtual_str().into());
+    let file_index = ctx.file_index(map.path());
     Ok(SourceInfo {
         offset: to_offset(processed.clean_span(location).start)?,
         file_index: file_index
@@ -384,9 +383,19 @@ pub(crate) struct Context {
     names_cache: IndexSet<Arc<str>>,
     /// Files referenced by [`SourceInfo`], shared by the normal and debug entry points
     file_names: IndexSet<Arc<str>>,
+    file_indexes: HashMap<WorkspacePath, usize>,
 }
 
 impl Context {
+    fn file_index(&mut self, path: &WorkspacePath) -> usize {
+        if let Some(index) = self.file_indexes.get(path) {
+            return *index;
+        }
+        let (index, _) = self.file_names.insert_full(path.as_virtual_str().into());
+        self.file_indexes.insert(path.clone(), index);
+        index
+    }
+
     pub(crate) fn add_constant(&mut self, constant: Constant) -> CompileResult<u16> {
         add_or_get_index(
             &mut self.constants_cache,

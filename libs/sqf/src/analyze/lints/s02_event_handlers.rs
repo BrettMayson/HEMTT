@@ -219,7 +219,7 @@ impl LintGroupRunner<LintData> for EventHandlerRunner {
     fn run(
         &self,
         _project: Option<&ProjectConfig>,
-        config: std::collections::HashMap<String, LintConfig>,
+        config: &std::collections::HashMap<String, LintConfig>,
         processed: Option<&Processed>,
         _runtime: &hemtt_common::config::RuntimeArguments,
         target: &Statements,
@@ -252,7 +252,7 @@ impl LintGroupRunner<LintData> for EventHandlerRunner {
                 &eh,
                 processed,
                 &data.database,
-                &config,
+                config,
             ));
             if config.contains_key("event_insufficient_version") {
                 codes.extend(check_version(

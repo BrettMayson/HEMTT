@@ -55,12 +55,10 @@ impl Module for Rapifier {
     fn pre_build(&self, ctx: &Context) -> Result<Report, Error> {
         ctx.state().set(AddonConfigs::default());
         let mut report = Report::new();
-        let mut entries = Vec::new();
-        for addon in ctx.addons() {
-            for entry in hemtt_config::files::checkable(ctx.workspace_path(), addon)? {
-                entries.push((addon, entry));
-            }
-        }
+        let entries = ctx.find_in_addons(|addon| {
+            let files = hemtt_config::files::checkable(ctx.workspace_path(), addon)?;
+            Ok(files.into_iter().map(|file| (addon, file)).collect())
+        })?;
 
         if entries.is_empty() {
             return Ok(report);
@@ -69,6 +67,7 @@ impl Module for Rapifier {
         let auto_added_units = AtomicUsize::new(0);
         let auto_added_weapons = AtomicUsize::new(0);
 
+        let held = ctx.workspace_path().hold();
         let progress = progress_bar(entries.len() as u64).with_message("Rapifying Configs");
         let reports = entries
             .par_iter()
@@ -94,6 +93,7 @@ impl Module for Rapifier {
             info!("Auto-added {} weapons", auto_added_weapons);
         }
         report.extend(lint_all(Some(ctx.config()), &ctx.addons().to_vec()));
+        drop(held);
         Ok(report)
     }
 }

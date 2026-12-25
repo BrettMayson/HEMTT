@@ -24,6 +24,7 @@ clap = { workspace = true, features = ["derive"] }
 dashmap = { workspace = true }
 fs-err = { workspace = true }
 image = "0.25.10"
+mimalloc = { version = "0.1", default-features = false }
 regex = { workspace = true }
 ropey = "1.6.1"
 serde = { workspace = true }

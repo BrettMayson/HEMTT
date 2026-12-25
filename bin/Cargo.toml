@@ -49,6 +49,7 @@ indicatif = "0.18.6"
 libc = "0.2.191"
 lzma-rust2 = "0.15.8" # TODO: remove when not needed, currently breaks build if not specified (still needed Sept2026)
 markdown = "1.0.0"
+mimalloc = { version = "0.1", default-features = false }
 markdown-bbcode = { git = "https://github.com/Totodore/markdown-bbcode", rev = "3380bacd923b6f7f15e20d077f055a8427a2beb8" }
 parse-changelog = { version = "0.6.18", default-features = false }
 paste = { workspace = true }

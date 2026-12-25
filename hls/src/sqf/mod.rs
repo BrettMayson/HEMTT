@@ -21,7 +21,7 @@ use hemtt_sqf::parser::database::Database;
 use hemtt_workspace::{WorkspacePath, addons::DefinedFunctions};
 use url::Url;
 
-use crate::workspace::EditorWorkspace;
+use crate::workspace::{EditorWorkspace, EditorWorkspaces};
 
 #[derive(Clone)]
 pub struct SqfAnalyzer {
@@ -43,16 +43,18 @@ impl SqfAnalyzer {
         self.check_lints(workspace);
     }
 
-    /// Recheck `url` and every file that includes it.
-    pub async fn on_save(&self, url: Url) {
-        self.partial_recheck_lints(url, true).await;
+    /// Recheck files of a workspace, and every file that includes one of them.
+    pub async fn on_save(&self, workspace: EditorWorkspace, changed: &[Url]) {
+        self.partial_recheck_lints(workspace, changed, true).await;
     }
 
     /// Recheck `url` alone, while it is being edited. Files that include it
     /// are left until it is saved, so typing in a shared header doesn't
     /// recheck everything that uses it on every pause.
     pub async fn on_edit(&self, url: Url) {
-        self.partial_recheck_lints(url, false).await;
+        if let Some(workspace) = EditorWorkspaces::get().guess_workspace_retry(&url).await {
+            self.partial_recheck_lints(workspace, &[url], false).await;
+        }
     }
 
     /// Drop the cached command database, so the next use rebuilds it with

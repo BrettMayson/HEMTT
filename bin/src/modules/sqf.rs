@@ -1,4 +1,8 @@
-use std::{io::Write, sync::Arc};
+use std::{
+    io::Write,
+    sync::{Arc, Mutex, OnceLock, PoisonError},
+    thread::JoinHandle,
+};
 
 use hemtt_common::version::Version;
 use hemtt_sqf::{
@@ -20,15 +24,32 @@ use crate::{
 
 use super::Module;
 
+type LoadedDatabase = Result<Database, hemtt_sqf::Error>;
+
 #[derive(Default)]
 pub struct SQFCompiler {
-    pub database: Option<Arc<Database>>,
+    /// Reading the wiki takes long, other modules can already run
+    loading: Mutex<Option<JoinHandle<LoadedDatabase>>>,
+    database: OnceLock<Arc<Database>>,
 }
 
 impl SQFCompiler {
-    #[must_use]
-    pub const fn new() -> Self {
-        Self { database: None }
+    /// Waits until the database is loaded
+    fn database(&self) -> Result<Arc<Database>, Error> {
+        // held until the database is set, others have to wait for it too
+        let mut loading = self.loading.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(thread) = loading.take() {
+            let database = thread
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
+            self.database.get_or_init(|| Arc::new(database));
+        }
+        drop(loading);
+        Ok(self
+            .database
+            .get()
+            .expect("database not initialized")
+            .clone())
     }
 }
 
@@ -41,14 +62,19 @@ impl Module for SQFCompiler {
     }
 
     fn init(&mut self, ctx: &Context) -> Result<Report, Error> {
-        self.database = Some(Arc::new(Database::a3_with_workspace(
-            ctx.workspace_path(),
-            false,
-        )?));
+        let workspace = ctx.workspace_path().clone();
+        *self.loading.lock().unwrap_or_else(PoisonError::into_inner) =
+            Some(std::thread::spawn(move || {
+                Database::a3_with_workspace(&workspace, false)
+            }));
         Ok(Report::new())
     }
 
     fn check(&self, ctx: &Context) -> Result<Report, Error> {
+        // only custom commands can fail, that has to be known before any hooks run
+        if ctx.workspace_path().join("/.hemtt/commands")?.exists()? {
+            self.database()?;
+        }
         let mut report = Report::new();
         report.extend(lint_check(
             ctx.config().lints().sqf().clone(),
@@ -61,32 +87,31 @@ impl Module for SQFCompiler {
         let mut report = Report::new();
         let mut entries = Vec::new();
         let mut fsms = Vec::new();
-        for addon in ctx.addons() {
+        for (addon, entry, mode) in ctx.find_in_addons(|addon| {
             let addon = Arc::new(addon.clone());
             let patterns = SqfcPatterns::new(&addon)?;
+            let folder = format!("/{}/", addon.folder());
+            let mut found = Vec::new();
             for entry in ctx.workspace_path().join(addon.folder())?.walk_dir()? {
+                let mode = if hemtt_fsm::is_fsm(&entry) {
+                    None
+                } else if hemtt_sqf::is_compilation_unit(&entry) {
+                    Some(patterns.mode(entry.as_str().trim_start_matches(&folder)))
+                } else {
+                    continue;
+                };
                 if entry.is_file()? {
-                    if hemtt_fsm::is_fsm(&entry) {
-                        fsms.push((addon.clone(), entry));
-                        continue;
-                    }
-                    if !hemtt_sqf::is_compilation_unit(&entry) {
-                        continue;
-                    }
-                    let mode = patterns.mode(
-                        entry
-                            .as_str()
-                            .trim_start_matches(&format!("/{}/", addon.folder())),
-                    );
-                    entries.push((addon.clone(), entry, mode));
+                    found.push((addon.clone(), entry, mode));
                 }
             }
+            Ok(found)
+        })? {
+            match mode {
+                Some(mode) => entries.push((addon, entry, mode)),
+                None => fsms.push((addon, entry)),
+            }
         }
-        let database = self
-            .database
-            .as_ref()
-            .expect("database not initialized")
-            .clone();
+        let database = self.database()?;
         let manager = match create_lint_manager(Some(ctx.config())) {
             Ok(manager) => Arc::new(manager),
             Err(errors) => {
@@ -96,6 +121,7 @@ impl Module for SQFCompiler {
         };
         let state = ctx.state();
         let coverage = state.try_get::<Coverage>();
+        let held = ctx.workspace_path().hold();
         let progress = progress_bar(entries.len() as u64).with_message("Compiling SQF");
         let reports = entries
             .par_iter()
@@ -239,6 +265,7 @@ impl Module for SQFCompiler {
             &manager,
             project_functions,
         ));
+        drop(held);
 
         Ok(report)
     }
@@ -258,7 +285,7 @@ impl Module for SQFCompiler {
             }
         }
 
-        let database = self.database.as_ref().expect("database not initialized");
+        let database = self.database()?;
 
         let wiki_version = arma3_wiki::model::Version::new(
             u8::try_from(required_version.major()).unwrap_or_default(),
