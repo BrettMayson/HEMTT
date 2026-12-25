@@ -313,6 +313,10 @@ fn shows_the_source_of_rapified_files() {
 /// Files of the game are only known when the P drive is required
 #[sealed_test]
 fn missing_game_files() {
+    // conflicts with real cba on actual p-drive, just skip test
+    if std::path::Path::new("p:").exists() {
+        return;
+    }
     let _directory = cba_project();
     let mut pbo = hemtt_pbo::WritablePbo::new();
     pbo.add_file("data\\tst_real.paa", std::io::Cursor::new(vec![1]))
