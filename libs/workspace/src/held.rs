@@ -2,7 +2,7 @@
 
 use std::{
     collections::HashMap,
-    sync::{Arc, PoisonError, RwLock},
+    sync::{Arc, OnceLock, PoisonError, RwLock},
 };
 
 use vfs::VfsPath;
@@ -131,8 +131,26 @@ impl Held {
 /// The files and folders in a folder, by their names
 #[derive(Debug, Default)]
 pub struct Folder {
-    exact: HashMap<String, VfsPath>,
-    lowercase: HashMap<String, VfsPath>,
+    exact: HashMap<String, Arc<Entry>>,
+    lowercase: HashMap<String, Arc<Entry>>,
+}
+
+/// A file or folder in a [`Folder`]
+#[derive(Debug)]
+pub struct Entry {
+    pub path: VfsPath,
+    exists: OnceLock<bool>,
+}
+
+impl Entry {
+    /// A link to something that is gone is in the folder, but doesn't exist
+    pub fn exists(&self) -> Result<bool, vfs::VfsError> {
+        if let Some(exists) = self.exists.get() {
+            return Ok(*exists);
+        }
+        let exists = self.path.exists()?;
+        Ok(*self.exists.get_or_init(|| exists))
+    }
 }
 
 impl Folder {
@@ -140,6 +158,10 @@ impl Folder {
         let mut folder = Self::default();
         for entry in path.read_dir().ok()? {
             let name = entry.filename();
+            let entry = Arc::new(Entry {
+                path: entry,
+                exists: OnceLock::new(),
+            });
             folder
                 .lowercase
                 .entry(name.to_ascii_lowercase())
@@ -152,7 +174,7 @@ impl Folder {
     /// Finds an entry regardless of case, and if the case is different.
     ///
     /// The one with the same case is preferred, there can be both on some filesystems.
-    pub fn find(&self, name: &str) -> Option<(&VfsPath, bool)> {
+    pub fn find(&self, name: &str) -> Option<(&Arc<Entry>, bool)> {
         self.exact
             .get(name)
             .map(|entry| (entry, false))
@@ -204,6 +226,26 @@ mod tests {
         drop(held);
         assert_eq!(&*content(), "2");
         assert!(find("/b.hpp").is_some());
+        fs_err::remove_dir_all(&folder).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn link_to_nothing_is_not_found() {
+        let folder = std::env::temp_dir().join(format!("hemtt_held_link_{}", std::process::id()));
+        fs_err::create_dir_all(&folder).unwrap();
+        fs_err::write(folder.join("a.hpp"), "").unwrap();
+        fs_err::os::unix::fs::symlink(folder.join("a.hpp"), folder.join("link.hpp")).unwrap();
+        fs_err::os::unix::fs::symlink(folder.join("gone.hpp"), folder.join("broken.hpp")).unwrap();
+        let root = workspace(&folder);
+        let find = |name: &str| root.locate(name).unwrap();
+        for held in [None, Some(root.hold())] {
+            for _ in 0..2 {
+                assert!(find("/link.hpp").is_some());
+                assert!(find("/broken.hpp").is_none());
+            }
+            drop(held);
+        }
         fs_err::remove_dir_all(&folder).unwrap();
     }
 }

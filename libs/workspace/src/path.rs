@@ -489,31 +489,32 @@ fn is_wrong_case(on_disk: &VfsPath, requested: &str) -> bool {
 fn resolve(held: &Held, base: &VfsPath, relative: &str) -> Result<Option<(VfsPath, bool)>, Error> {
     let mut current = base.clone();
     let mut mismatch = false;
-    // an entry of a folder exists, what `..` leads to may not
     let mut any = false;
-    let mut is_entry = false;
+    // `None` after `..`
+    let mut found = None;
     for part in relative.split(['/', '\\']) {
         match part {
             "" | "." => continue,
             ".." => {
                 current = current.parent();
-                is_entry = false;
+                found = None;
                 continue;
             }
             _ => {}
         }
         any = true;
-        is_entry = true;
-        let Some((entry, wrong_case)) = held
-            .folder(&current)
-            .and_then(|folder| folder.find(part).map(|(entry, case)| (entry.clone(), case)))
-        else {
+        let Some((entry, wrong_case)) = held.folder(&current).and_then(|folder| {
+            let (entry, wrong_case) = folder.find(part)?;
+            Some((entry.clone(), wrong_case))
+        }) else {
             return Ok(None);
         };
         mismatch |= wrong_case;
-        current = entry;
+        current = entry.path.clone();
+        found = Some(entry);
     }
-    if !any || !(is_entry || current.exists()?) {
+    let exists = || found.map_or_else(|| current.exists(), |entry| entry.exists());
+    if !any || !exists()? {
         return Ok(None);
     }
     Ok(Some((current, mismatch)))
