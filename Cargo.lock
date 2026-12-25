@@ -1784,6 +1784,7 @@ dependencies = [
  "hemtt-workspace",
  "hemtt-wss",
  "image",
+ "mimalloc",
  "regex",
  "ropey",
  "serde",

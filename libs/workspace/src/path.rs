@@ -177,7 +177,13 @@ impl WorkspacePath {
 
     /// Remember what is on disk until the returned value is dropped
     pub fn hold(&self) -> HeldWorkspace {
-        HeldWorkspace::new(self.data.workspace.clone())
+        HeldWorkspace::new(self.data.workspace.clone(), false)
+    }
+
+    /// Like [`hold`](Self::hold), but nothing that was read before this is used, even when the
+    /// workspace is already held
+    pub fn hold_afresh(&self) -> HeldWorkspace {
+        HeldWorkspace::new(self.data.workspace.clone(), true)
     }
 
     /// Open the file for reading

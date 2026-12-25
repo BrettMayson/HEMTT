@@ -1,42 +1,24 @@
-use std::{
-    collections::HashMap,
-    path::Path,
-    sync::{Arc, LazyLock},
-};
+use std::{path::Path, sync::LazyLock};
 
 use hemtt_workspace::{
     WorkspacePath,
     addons::{Addon, Location},
 };
-use tokio::{sync::RwLock, task::JoinSet};
+use tokio::task::JoinSet;
 use tracing::warn;
 use url::Url;
 
 use crate::{
     config::ConfigAnalyzer,
-    diag_manager::DiagManager,
-    lint::{self, FileDiagnostics, Ticket},
+    lint::{self, Checked, FileDiagnostics, Ticket},
     preprocessor::PreprocessorAnalyzer,
-    workspace::{EditorWorkspace, EditorWorkspaces},
+    workspace::EditorWorkspace,
 };
 
-/// The files each checked root included, so a change to any of them rechecks
-/// the root.
-#[derive(Clone)]
-struct Cache {
-    files: Arc<RwLock<HashMap<WorkspacePath, Vec<WorkspacePath>>>>,
-}
-
-impl Cache {
-    pub fn get() -> Self {
-        static SINGLETON: LazyLock<Cache> = LazyLock::new(|| Cache {
-            files: Arc::new(RwLock::new(HashMap::new())),
-        });
-        (*SINGLETON).clone()
-    }
-}
+static CHECKED: LazyLock<Checked> = LazyLock::new(|| Checked::new("config"));
 
 fn check_addons(workspace: &EditorWorkspace) {
+    let held = workspace.root().hold_afresh();
     let mut futures = JoinSet::new();
     // Every rapifiable file, not just `config.cpp`, and honouring the addon's
     // `rapify` settings - the same set the CLI checks
@@ -50,10 +32,14 @@ fn check_addons(workspace: &EditorWorkspace) {
             }
         };
         for source in files {
-            futures.spawn(check_addon(source, workspace.clone()));
+            futures.spawn(check_addon(
+                CHECKED.ticket(&source),
+                source,
+                workspace.clone(),
+            ));
         }
     }
-    sync_when_done(futures);
+    lint::sync_when_done(futures, held);
 }
 
 /// Every addon in the project. The CLI refuses to build when one addon is
@@ -85,17 +71,10 @@ fn scan(root: &Path) -> Vec<Addon> {
     }
 }
 
-fn sync_when_done(futures: JoinSet<()>) {
-    tokio::spawn(async move {
-        futures.join_all().await;
-        if let Some(manager) = DiagManager::get() {
-            manager.sync().await;
-        }
-    });
-}
-
-async fn check_addon(source: WorkspacePath, workspace: EditorWorkspace) {
-    let ticket = Ticket::begin(format!("config:{}", source.as_str()));
+async fn check_addon(ticket: Ticket, source: WorkspacePath, workspace: EditorWorkspace) {
+    if !ticket.is_current() {
+        return;
+    }
     let config = workspace.config();
     let mut diags = FileDiagnostics::new();
     let sources = match lint::preprocess(&source, config.as_deref(), &mut diags) {
@@ -120,44 +99,28 @@ async fn check_addon(source: WorkspacePath, workspace: EditorWorkspace) {
         Err(sources) => sources,
     };
     ticket.store(&workspace, diags);
-    let cache = Cache::get();
-    if sources.is_empty() {
-        cache.files.write().await.remove(&source);
-    } else {
-        cache.files.write().await.insert(source, sources);
-    }
+    CHECKED.insert(&ticket, sources).await;
 }
 
 pub fn workspace_added(workspace: &EditorWorkspace) {
     check_addons(workspace);
 }
 
-pub async fn process(url: Url) {
-    let Some(workspace) = EditorWorkspaces::get().guess_workspace_retry(&url).await else {
-        return;
-    };
-    if lint::is_project_file(&url) {
+/// Recheck every root that is, or includes, one of the `changed` files.
+pub async fn process(workspace: EditorWorkspace, changed: &[Url]) {
+    if changed.iter().any(lint::is_project_file) {
         // the project config can change which files are checked at all
         check_addons(&workspace);
         return;
     }
-    let Ok(saved) = workspace.join_url(&url) else {
-        warn!("failed to join url {:?}", url);
-        return;
-    };
-    let recheck = Cache::get()
-        .files
-        .read()
-        .await
-        .iter()
-        .filter(|(path, sources)| **path == saved || sources.contains(&saved))
-        .map(|(path, _)| path.clone())
-        .collect::<Vec<_>>();
+    let held = workspace.root().hold_afresh();
+    let changed = lint::paths(&workspace, changed);
+    let recheck = CHECKED.affected(&workspace, &changed).await;
     let mut futures = JoinSet::new();
     for path in recheck {
-        futures.spawn(check_addon(path, workspace.clone()));
+        futures.spawn(check_addon(CHECKED.ticket(&path), path, workspace.clone()));
     }
-    sync_when_done(futures);
+    lint::sync_when_done(futures, held);
 }
 
 #[cfg(test)]

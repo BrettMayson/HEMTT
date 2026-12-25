@@ -87,25 +87,28 @@ impl Module for SQFCompiler {
         let mut report = Report::new();
         let mut entries = Vec::new();
         let mut fsms = Vec::new();
-        for addon in ctx.addons() {
+        for (addon, entry, mode) in ctx.find_in_addons(|addon| {
             let addon = Arc::new(addon.clone());
             let patterns = SqfcPatterns::new(&addon)?;
+            let folder = format!("/{}/", addon.folder());
+            let mut found = Vec::new();
             for entry in ctx.workspace_path().join(addon.folder())?.walk_dir()? {
+                let mode = if hemtt_fsm::is_fsm(&entry) {
+                    None
+                } else if hemtt_sqf::is_compilation_unit(&entry) {
+                    Some(patterns.mode(entry.as_str().trim_start_matches(&folder)))
+                } else {
+                    continue;
+                };
                 if entry.is_file()? {
-                    if hemtt_fsm::is_fsm(&entry) {
-                        fsms.push((addon.clone(), entry));
-                        continue;
-                    }
-                    if !hemtt_sqf::is_compilation_unit(&entry) {
-                        continue;
-                    }
-                    let mode = patterns.mode(
-                        entry
-                            .as_str()
-                            .trim_start_matches(&format!("/{}/", addon.folder())),
-                    );
-                    entries.push((addon.clone(), entry, mode));
+                    found.push((addon.clone(), entry, mode));
                 }
+            }
+            Ok(found)
+        })? {
+            match mode {
+                Some(mode) => entries.push((addon, entry, mode)),
+                None => fsms.push((addon, entry)),
             }
         }
         let database = self.database()?;

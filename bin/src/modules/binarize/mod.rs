@@ -9,7 +9,7 @@ use std::{
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 use hemtt_common::config::PDriveOption;
 use hemtt_p3d::SearchCache;
-use hemtt_workspace::reporting::Severity;
+use hemtt_workspace::{WorkspacePath, addons::Addon, reporting::Severity};
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use vfs::VfsFileType;
 
@@ -52,6 +52,107 @@ impl Binarize {
             prechecked: RwLock::new(Vec::new()),
             search_cache: SearchCache::new(),
         }
+    }
+
+    /// Check a file that may have to be binarized
+    ///
+    /// Returns what has to be binarized, `None` if it is invalid or already binarized
+    fn check_model(
+        &self,
+        ctx: &Context,
+        addon: &Addon,
+        entry: &WorkspacePath,
+        pdrive_option: PDriveOption,
+    ) -> Result<(Report, Option<BinarizeTarget>), Error> {
+        let mut report = Report::new();
+        // skip OLOD & BMTR files as they are already binarized
+        let (buf, mlod) = match read_p3d(entry) {
+            Ok(read) => read,
+            Err(code) => {
+                report.push(code);
+                return Ok((report, None));
+            }
+        };
+        if check_signature(buf) {
+            debug!(
+                "skipping binarization of already binarized {}",
+                entry.as_str()
+            );
+            return Ok((report, None));
+        }
+
+        let mut dependencies = Vec::new();
+
+        // check mlod for textures
+        if let Some(p3d) = mlod {
+            trace!("checking textures & materials for {}", entry.as_str());
+            dependencies = p3d.dependencies();
+            let (missing_textures, missing_materials) =
+                p3d.missing(ctx.workspace_path(), &self.search_cache)?;
+            if !missing_textures.is_empty() {
+                let diag = MissingTextures::code(
+                    entry.as_str().to_string(),
+                    missing_textures,
+                    pdrive_option == PDriveOption::Ignore,
+                );
+                report.push(diag);
+            }
+            if !missing_materials.is_empty() {
+                let diag = MissingMaterials::code(
+                    entry.as_str().to_string(),
+                    missing_materials,
+                    pdrive_option == PDriveOption::Ignore,
+                );
+                report.push(diag);
+            }
+            let missing_proxies =
+                p3d.missing_proxies(ctx.workspace_path(), ctx.config().expected_paths())?;
+            if !missing_proxies.is_empty() {
+                report.push(MissingProxies::code(
+                    entry.as_str().to_string(),
+                    missing_proxies,
+                ));
+            }
+            let odd_sizes = odd_texture_sizes(ctx, &dependencies);
+            if !odd_sizes.is_empty() {
+                report.push(TextureSize::code(entry.as_str().to_string(), odd_sizes));
+            }
+            let (invalid_textures, invalid_materials) = p3d.invalid_paths();
+            let mut invalid_paths = invalid_textures;
+            invalid_paths.extend(invalid_materials);
+            if !invalid_paths.is_empty() {
+                let diag =
+                    InvalidMaterialTexturePath::code(entry.as_str().to_string(), invalid_paths);
+                report.push(diag);
+            }
+        }
+
+        let tmp_sourced = ctx.tmp().join(addon.prefix().as_pathbuf()).join(
+            entry
+                .as_str()
+                .trim_start_matches('/')
+                .trim_start_matches(&addon.folder())
+                .trim_start_matches('/')
+                .trim_end_matches(&entry.filename()),
+        );
+        let tmp_outed = ctx
+            .tmp()
+            .join("hemtt_binarize_output")
+            .join(entry.parent().as_str().trim_start_matches('/'));
+
+        let target = BinarizeTarget {
+            source: tmp_sourced
+                .to_str()
+                .expect("tmp source path should be valid utf-8")
+                .to_owned(),
+            output: tmp_outed
+                .to_str()
+                .expect("tmp output path should be valid utf-8")
+                .to_owned(),
+            entry: entry.filename().trim_start_matches('/').to_owned(),
+            dependencies,
+        };
+        Ok((report, Some(target)))
     }
 }
 
@@ -116,146 +217,58 @@ impl Module for Binarize {
         };
 
         let mut report = Report::new();
-        let tmp_out = ctx.tmp().join("hemtt_binarize_output");
         if let Some(pdrive) = ctx.workspace().pdrive() {
             info!("P Drive at {}", pdrive.link().display());
         } else if pdrive_option == &PDriveOption::Require {
             report.push(MissingPDrive::code());
         }
-        for addon in ctx.addons() {
+        let models = ctx.find_in_addons(|addon| {
+            let mut models = Vec::new();
             if let Some(config) = addon.config()
                 && !config.binarize().enabled()
             {
                 debug!("binarization disabled for {}", addon.name());
-                continue;
+                return Ok(models);
             }
-            for entry in ctx
-                .workspace_path()
-                .join(addon.folder())
-                .expect("workspace should be able to join the addon folder")
-                .walk_dir()
-                .expect("should be able to walk the vfs addon directory")
-            {
-                if entry
-                    .metadata()
-                    .expect("should be able to get metadata for the vfs entry")
-                    .file_type
-                    == VfsFileType::File
-                    && ["rtm", "p3d", "wrp"]
-                        .contains(&entry.extension().unwrap_or_default().as_str())
+            let excludes = addon
+                .config()
+                .map(|config| {
+                    config
+                        .binarize()
+                        .exclude()
+                        .iter()
+                        .map(|file| glob::Pattern::new(file))
+                        .collect::<Result<Vec<_>, glob::PatternError>>()
+                })
+                .transpose()?
+                .unwrap_or_default();
+            let folder = format!("/{}/", addon.folder());
+            for entry in ctx.workspace_path().join(addon.folder())?.walk_dir()? {
+                if !["rtm", "p3d", "wrp"].contains(&entry.extension().unwrap_or_default().as_str())
+                    || entry.metadata()?.file_type != VfsFileType::File
                 {
-                    if let Some(config) = addon.config()
-                        && config
-                            .binarize()
-                            .exclude()
-                            .iter()
-                            .map(|file| glob::Pattern::new(file))
-                            .collect::<Result<Vec<_>, glob::PatternError>>()?
-                            .iter()
-                            .any(|pat| {
-                                pat.matches(
-                                    entry
-                                        .as_str()
-                                        .trim_start_matches(&format!("/{}/", addon.folder())),
-                                )
-                            })
-                    {
-                        debug!("skipping binarization of {}", entry.as_str());
-                        continue;
-                    }
-
-                    // skip OLOD & BMTR files as they are already binarized
-                    let (buf, mlod) = match read_p3d(&entry) {
-                        Ok(read) => read,
-                        Err(code) => {
-                            report.push(code);
-                            continue;
-                        }
-                    };
-                    if check_signature(buf) {
-                        debug!(
-                            "skipping binarization of already binarized {}",
-                            entry.as_str()
-                        );
-                        continue;
-                    }
-
-                    let mut dependencies = Vec::new();
-
-                    // check mlod for textures
-                    if let Some(p3d) = mlod {
-                        trace!("checking textures & materials for {}", entry.as_str());
-                        dependencies = p3d.dependencies();
-                        let (missing_textures, missing_materials) =
-                            p3d.missing(ctx.workspace_path(), &self.search_cache)?;
-                        if !missing_textures.is_empty() {
-                            let diag = MissingTextures::code(
-                                entry.as_str().to_string(),
-                                missing_textures,
-                                *pdrive_option == PDriveOption::Ignore,
-                            );
-                            report.push(diag);
-                        }
-                        if !missing_materials.is_empty() {
-                            let diag = MissingMaterials::code(
-                                entry.as_str().to_string(),
-                                missing_materials,
-                                *pdrive_option == PDriveOption::Ignore,
-                            );
-                            report.push(diag);
-                        }
-                        let missing_proxies = p3d
-                            .missing_proxies(ctx.workspace_path(), ctx.config().expected_paths())?;
-                        if !missing_proxies.is_empty() {
-                            report.push(MissingProxies::code(
-                                entry.as_str().to_string(),
-                                missing_proxies,
-                            ));
-                        }
-                        let odd_sizes = odd_texture_sizes(ctx, &dependencies);
-                        if !odd_sizes.is_empty() {
-                            report.push(TextureSize::code(entry.as_str().to_string(), odd_sizes));
-                        }
-                        let (invalid_textures, invalid_materials) = p3d.invalid_paths();
-                        let mut invalid_paths = invalid_textures;
-                        invalid_paths.extend(invalid_materials);
-                        if !invalid_paths.is_empty() {
-                            let diag = InvalidMaterialTexturePath::code(
-                                entry.as_str().to_string(),
-                                invalid_paths,
-                            );
-                            report.push(diag);
-                        }
-                    }
-
-                    let tmp_sourced = ctx.tmp().join(addon.prefix().as_pathbuf()).join(
-                        entry
-                            .as_str()
-                            .trim_start_matches('/')
-                            .trim_start_matches(&addon.folder())
-                            .trim_start_matches('/')
-                            .trim_end_matches(&entry.filename()),
-                    );
-                    let tmp_outed = tmp_out.join(entry.parent().as_str().trim_start_matches('/'));
-
-                    self.prechecked
-                        .write()
-                        .expect("can write in check")
-                        .push(BinarizeTarget {
-                            source: tmp_sourced
-                                .to_str()
-                                .expect("tmp source path should be valid utf-8")
-                                .to_owned(),
-                            output: tmp_outed
-                                .to_str()
-                                .expect("tmp output path should be valid utf-8")
-                                .to_owned(),
-                            entry: entry.filename().trim_start_matches('/').to_owned(),
-                            dependencies,
-                        });
+                    continue;
                 }
+                let path = entry.as_str().trim_start_matches(&folder);
+                if excludes.iter().any(|exclude| exclude.matches(path)) {
+                    debug!("skipping binarization of {}", entry.as_str());
+                    continue;
+                }
+                models.push((addon, entry));
             }
+            Ok(models)
+        })?;
+        let checked = models
+            .par_iter()
+            .map(|(addon, entry)| self.check_model(ctx, addon, entry, *pdrive_option))
+            .collect::<Vec<_>>();
+        let mut prechecked = self.prechecked.write().expect("can write in check");
+        for checked in checked {
+            let (model_report, target) = checked?;
+            report.merge(model_report);
+            prechecked.extend(target);
         }
+        drop(prechecked);
         info!(
             "Validated {} files for binarization",
             self.prechecked

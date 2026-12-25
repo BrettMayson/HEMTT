@@ -55,12 +55,10 @@ impl Module for Rapifier {
     fn pre_build(&self, ctx: &Context) -> Result<Report, Error> {
         ctx.state().set(AddonConfigs::default());
         let mut report = Report::new();
-        let mut entries = Vec::new();
-        for addon in ctx.addons() {
-            for entry in hemtt_config::files::checkable(ctx.workspace_path(), addon)? {
-                entries.push((addon, entry));
-            }
-        }
+        let entries = ctx.find_in_addons(|addon| {
+            let files = hemtt_config::files::checkable(ctx.workspace_path(), addon)?;
+            Ok(files.into_iter().map(|file| (addon, file)).collect())
+        })?;
 
         if entries.is_empty() {
             return Ok(report);
