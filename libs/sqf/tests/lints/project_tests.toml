@@ -47,8 +47,39 @@ options.always = [
 [lints.sqf.count_skipable]
 enabled = true
 
+[lints.sqf.calling_user_code]
+enabled = true
+options.ignore = ["my_cf_code"]
+
 [lints.sqf.foreach_apply]
 enabled = true
 
 [lints.sqf.string_concat_format]
 enabled = true
+
+[lints.sqf.branch_types_mismatch]
+enabled = true
+
+[lints.sqf.remote_exec_code]
+enabled = true
+
+[lints.sqf.unknown_value]
+options.ignore = [
+    "my_brush",
+]
+
+[lints.sqf.event_unknown]
+options.ignore = [
+    "MyModEvent",
+]
+
+[lints.sqf.cognitive_complexity]
+enabled = true
+options.max = 70
+
+[lints.sqf.wait_until]
+enabled = true
+
+[lints.sqf.function_length]
+enabled = true
+options.max = 200

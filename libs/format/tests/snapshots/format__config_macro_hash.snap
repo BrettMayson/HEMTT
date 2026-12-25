@@ -1,0 +1,8 @@
+---
+source: libs/format/tests/format.rs
+expression: "file(concat! (stringify! (config), \"/\", stringify! (macro_hash), \".hpp\"),\nLanguage :: Config,)"
+---
+#define MACRO_ADDWEAPON(WEAPON,COUNT) class _xx_##WEAPON { \
+    weapon = #WEAPON; \
+    count = COUNT; \
+}

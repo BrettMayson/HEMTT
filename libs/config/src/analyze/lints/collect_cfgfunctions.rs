@@ -6,9 +6,10 @@ use hemtt_workspace::{
 
 use crate::{analyze::LintData, Class, Config, Property, Value};
 
-crate::analyze::lint!(LintColectCfgFunctions);
+crate::analyze::lint!(LintCollectCfgFunctions);
 
-impl Lint<LintData> for LintColectCfgFunctions {
+/// This lint provides data to the sqf lint `S29FunctionUndefined`
+impl Lint<LintData> for LintCollectCfgFunctions {
     fn display(&self) -> bool {
         false
     }

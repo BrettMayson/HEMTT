@@ -50,8 +50,10 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
 #[cfg(test)]
 mod tests {
     use clap::Parser as _;
+    // the whole output of the process is captured, other tests would be in it
+    use sealed_test::prelude::*;
 
-    #[test]
+    #[sealed_test]
     fn workspace_post_release_math() {
         let _directory =
             hemtt_test::directory::TemporaryDirectory::copy(&std::path::PathBuf::from(format!(
@@ -62,10 +64,10 @@ mod tests {
         crate::execute(&crate::Cli::parse_from(vec!["hemtt", "script", "math"]))
             .expect("Failed to run script");
         let output = capture.finish();
-        insta::assert_snapshot!(output);
+        insta::assert_snapshot!("workspace_post_release_math", output);
     }
 
-    #[test]
+    #[sealed_test]
     fn workspace_post_release_vfs() {
         let _directory =
             hemtt_test::directory::TemporaryDirectory::copy(&std::path::PathBuf::from(format!(
@@ -75,10 +77,10 @@ mod tests {
         let capture = hemtt_common::capture::OutputCapture::new();
         let _ = crate::execute(&crate::Cli::parse_from(vec!["hemtt", "script", "vfs"]));
         let output = capture.finish();
-        insta::assert_snapshot!(output);
+        insta::assert_snapshot!("workspace_post_release_vfs", output);
     }
 
-    #[test]
+    #[sealed_test]
     fn workspace_bad_script() {
         let _directory =
             hemtt_test::directory::TemporaryDirectory::copy(&std::path::PathBuf::from(format!(
@@ -86,11 +88,15 @@ mod tests {
                 env!("CARGO_MANIFEST_DIR")
             )));
         let capture = hemtt_common::capture::OutputCapture::new();
-        let _ = crate::execute(&crate::Cli::parse_from(vec!["hemtt", "dev"]));
+        let result = crate::execute(&crate::Cli::parse_from(vec!["hemtt", "dev"]));
         let output = capture.finish();
-        insta::assert_snapshot!(output);
+        assert!(
+            matches!(result, Err(crate::Error::ReportFailed)),
+            "expected the failed hook to fail the command, got {result:?}"
+        );
+        insta::assert_snapshot!("workspace_bad_script", output);
     }
-    #[test]
+    #[sealed_test]
     fn workspace_pboprefix() {
         let _directory =
             hemtt_test::directory::TemporaryDirectory::copy(&std::path::PathBuf::from(format!(
@@ -100,6 +106,6 @@ mod tests {
         let capture = hemtt_common::capture::OutputCapture::new();
         let _ = crate::execute(&crate::Cli::parse_from(vec!["hemtt", "check"]));
         let output = capture.finish();
-        insta::assert_snapshot!(output);
+        insta::assert_snapshot!("workspace_pboprefix", output);
     }
 }

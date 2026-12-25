@@ -116,6 +116,7 @@ impl RuntimeArguments {
     }
 
     #[must_use]
+    /// The idents of lints enabled with `hemtt check -L`
     pub fn explicit_lints(&self) -> &[String] {
         &self.explicit_lints
     }
@@ -222,7 +223,7 @@ impl HemttSectionFile {
             },
             build: self.build.into(),
             release: self.release.into_config(prefix),
-            publish: self.publish.into_config()?,
+            publish: self.publish.load(path)?,
             paa: self.paa.into_config(),
         })
     }

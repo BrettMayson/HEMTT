@@ -1,4 +1,6 @@
-use git2::Repository;
+use std::path::{Path, PathBuf};
+
+use git2::{Repository, Status};
 
 use crate::{Error, context::Context, modules::Module, report::Report};
 
@@ -15,48 +17,7 @@ impl Module for Git {
                 let entry = entry?;
                 let name = entry.file_name().to_string_lossy();
                 if name.ends_with(".hemttprivatekey") || name.ends_with(".biprivatekey") {
-                    let rel_path = entry
-                        .path()
-                        .strip_prefix(ctx.project_folder())
-                        .unwrap_or_else(|_| entry.path());
-                    let potential_leak = {
-                        let mut revwalk = repo.revwalk()?;
-                        revwalk.push_head()?;
-                        revwalk.any(|oid_result| {
-                            if let Ok(oid) = oid_result
-                                && let Ok(commit) = repo.find_commit(oid)
-                                && let Ok(tree) = commit.tree()
-                            {
-                                return tree.get_name(&rel_path.display().to_string()).is_some();
-                            }
-                            false
-                        })
-                    };
-                    let status = repo.status_file(rel_path);
-                    if !potential_leak
-                        && (status == Ok(git2::Status::IGNORED)
-                            || status == Ok(git2::Status::WT_NEW))
-                    {
-                        continue;
-                    }
-                    error!("==== STOP ====");
-                    error!("You are tracking a private key in git: {}", name);
-                    error!(
-                        "This is a serious security risk, as anyone with access to the repository will be able to sign PBOs as you."
-                    );
-                    if potential_leak {
-                        error!("The key has been committed to the repository history.");
-                        println!();
-                        error!("You must consider the key compromised, and generate a new one.");
-                        println!();
-                    } else {
-                        error!(
-                            "The key is only present in the working directory, and has not been committed yet."
-                        );
-                    }
-                    error!("HEMTT will refuse to build until this is resolved.");
-                    error!("==== STOP ====");
-                    std::process::exit(1);
+                    check_key(&repo, entry.path())?;
                 }
             }
         } else if ctx.config().version().git_hash().is_some() {
@@ -86,17 +47,12 @@ impl Module for Git {
                         && let Some(ext) = path.extension()
                         && (ext == "hemttprivatekey" || ext == "biprivatekey")
                     {
-                        error!("==== STOP ====");
-                        error!(
-                            "You have private key files in your project directory: {}",
+                        return Err(Error::PrivateKey(format!(
+                            "You have private key files in your project directory: {}
+These files are not ignored by git, which is a serious security risk.
+Add `*.hemttprivatekey` and `*.biprivatekey` to `.gitignore`.",
                             path.display()
-                        );
-                        error!(
-                            "These files are not ignored by git, which is a serious security risk."
-                        );
-                        error!("HEMTT will refuse to build until this is resolved.");
-                        error!("==== STOP ====");
-                        std::process::exit(1);
+                        )));
                     }
                 }
             }
@@ -104,4 +60,59 @@ impl Module for Git {
 
         Ok(Report::new())
     }
+}
+
+/// Refuse a private key that git knows about, as anyone with the repository could have a copy
+fn check_key(repo: &Repository, key: &Path) -> Result<(), Error> {
+    let Some(path) = path_in_repo(repo, key)? else {
+        return Ok(());
+    };
+    let advice = if was_committed(repo, &path)? {
+        "The key has been committed to the repository history. You must consider the key compromised, and generate a new one."
+    } else if matches!(
+        repo.status_file(&path),
+        Ok(Status::IGNORED | Status::WT_NEW)
+    ) {
+        return Ok(());
+    } else {
+        "The key has not been committed yet. Unstage it with `git rm --cached`, and add it to `.gitignore`."
+    };
+    Err(Error::PrivateKey(format!(
+        "You are tracking a private key in git: {}
+This is a serious security risk, as anyone with access to the repository will be able to sign PBOs as you.
+{advice}
+HEMTT will refuse to build until this is resolved.",
+        key.display()
+    )))
+}
+
+/// The path relative to the root of the repository, which may be above the project
+fn path_in_repo(repo: &Repository, path: &Path) -> Result<Option<PathBuf>, Error> {
+    let Some(root) = repo.workdir() else {
+        return Ok(None);
+    };
+    let root = fs_err::canonicalize(root)?;
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+        return Ok(None);
+    };
+    let folder = fs_err::canonicalize(folder)?;
+    Ok(folder
+        .strip_prefix(root)
+        .ok()
+        .map(|folder| folder.join(name)))
+}
+
+/// Is the file in any commit leading to the current one
+fn was_committed(repo: &Repository, path: &Path) -> Result<bool, Error> {
+    // There are no commits yet
+    if repo.head().is_err() {
+        return Ok(false);
+    }
+    let mut revwalk = repo.revwalk()?;
+    revwalk.push_head()?;
+    Ok(revwalk.any(|oid| {
+        oid.and_then(|oid| repo.find_commit(oid))
+            .and_then(|commit| commit.tree())
+            .is_ok_and(|tree| tree.get_path(path).is_ok())
+    }))
 }

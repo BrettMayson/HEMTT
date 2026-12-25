@@ -16,17 +16,20 @@ pub use paste;
 
 pub mod addons;
 pub mod error;
+mod held;
 pub mod lint;
 pub mod missing;
 pub mod path;
 pub mod pdrive;
 pub mod position;
+pub mod remote_exec;
 pub mod reporting;
 pub mod source;
 
 use pdrive::search as pdrive_search;
 
 pub use error::Error;
+pub use held::HeldWorkspace;
 #[allow(clippy::module_name_repetitions)]
 pub use path::WorkspacePath;
 #[allow(clippy::module_name_repetitions)]
@@ -42,6 +45,7 @@ pub struct Workspace {
     pub(crate) addons: Vec<VfsPath>,
     pub(crate) missions: Vec<VfsPath>,
     pub(crate) pdrive: Option<PDrive>,
+    pub(crate) held: held::Held,
 }
 
 impl Workspace {
@@ -86,6 +90,7 @@ impl Workspace {
             } else {
                 None
             },
+            held: held::Held::default(),
         };
         if discovery {
             workspace.discover()?;
@@ -124,7 +129,8 @@ impl Workspace {
                     _ => {
                         if FILES.contains(&entry.filename().to_lowercase().as_str()) {
                             trace!("Prefix: {:?}", entry);
-                            let prefix = Prefix::new(&entry.read_to_string()?)?;
+                            let prefix = Prefix::new(&entry.read_to_string()?)
+                                .map_err(|e| e.in_file(entry.as_str()))?;
                             let prefix_str = format!(
                                 "/{}",
                                 prefix.to_string().to_lowercase().replace('\\', "/")

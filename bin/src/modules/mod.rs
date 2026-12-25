@@ -21,7 +21,7 @@ pub(crate) mod sign;
 pub mod summary;
 pub mod tex_headers;
 
-pub use binarize::Binarize;
+pub use binarize::{Binarize, CompatibiltyTool, locate as locate_binarize};
 pub use file_patching::FilePatching;
 pub use files::Files;
 pub use hook::Hooks;
@@ -32,11 +32,15 @@ pub use sign::Sign;
 pub use sqf::SQFCompiler;
 pub use stringtables::Stringtables;
 
-pub trait Module {
+pub trait Module: Send + Sync {
     fn name(&self) -> &'static str;
     /// priority (lower goes first)
     fn priority(&self) -> i32 {
         0
+    }
+    /// The `check` phase can ask the user something, so it has to run after the others
+    fn asks(&self) -> bool {
+        false
     }
     /// Executes the module's `init` phase
     ///
@@ -46,6 +50,8 @@ pub trait Module {
         Ok(Report::new())
     }
     /// Executes the module's `check` phase
+    ///
+    /// Runs at the same time as the checks of other modules, unless it [`asks`](Self::asks).
     ///
     /// # Errors
     /// Any error that the module encounters

@@ -161,7 +161,8 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
 
     let mut controller = Controller::new();
     controller.add_action(Box::new(ps));
-    controller.run(&ctx, &LaunchArgs::default(), &launch)?;
+    let (launch_report, _) = controller.run(&ctx, &LaunchArgs::default(), &launch)?;
+    report.merge(launch_report);
 
     Ok(report)
 }
@@ -204,8 +205,8 @@ impl Photoshoot {
 
     fn next_message(&self) -> toarma::Message {
         let mut pending = self.pending.lock().expect("pending lock");
-        pending.pop().map_or_else(
-            || toarma::Message::Photoshoot(toarma::Photoshoot::Done),
+        pending.pop().map_or(
+            toarma::Message::Photoshoot(toarma::Photoshoot::Done),
             toarma::Message::Photoshoot,
         )
     }

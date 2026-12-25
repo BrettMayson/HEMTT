@@ -93,7 +93,7 @@ impl LOD {
                 let null_pos = name_buffer.iter().position(|&b| b == 0).unwrap_or(64);
                 String::from_utf8_lossy(&name_buffer[..null_pos]).into_owned()
             } else {
-                input.read_cstring()?
+                input.read_cstring_lossy()?
             };
             let size = input.read_u32::<LittleEndian>()?;
             let mut buffer = vec![0; size as usize].into_boxed_slice();
@@ -249,6 +249,18 @@ impl LOD {
         "Unknown"
     }
 
+    /// The models used as proxies, with their extension
+    ///
+    /// A proxy is a named selection such as `proxy:\a3\data_f\example.001`, where the number only
+    /// tells apart the proxies that use the same model.
+    #[must_use]
+    pub fn proxies(&self) -> Vec<String> {
+        self.taggs
+            .iter()
+            .filter_map(|(name, _)| proxy_model(name))
+            .collect()
+    }
+
     /// Writes the LOD to a given output stream.
     ///
     /// # Errors
@@ -300,5 +312,51 @@ impl LOD {
         output.write_f32::<LittleEndian>(self.resolution)?;
 
         Ok(())
+    }
+}
+
+/// The path of the model of a proxy, if the selection is a proxy
+fn proxy_model(selection: &str) -> Option<String> {
+    let (kind, path) = selection.split_once(':')?;
+    if !kind.eq_ignore_ascii_case("proxy") {
+        return None;
+    }
+    let path = match path.rsplit_once('.') {
+        Some((path, index)) if index.bytes().all(|b| b.is_ascii_digit()) => path,
+        _ => path,
+    };
+    if path.is_empty() {
+        return None;
+    }
+    if path.to_ascii_lowercase().ends_with(".p3d") {
+        Some(path.to_string())
+    } else {
+        Some(format!("{path}.p3d"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::proxy_model;
+
+    #[test]
+    fn proxy_models() {
+        let model = |selection| proxy_model(selection);
+        assert_eq!(
+            model(r"proxy:\z\test\addons\main\wheel.001").as_deref(),
+            Some(r"\z\test\addons\main\wheel.p3d")
+        );
+        assert_eq!(
+            model(r"Proxy:z\test\wheel.p3d.12").as_deref(),
+            Some(r"z\test\wheel.p3d")
+        );
+        assert_eq!(
+            model(r"proxy:z\test\wheel_v1.5").as_deref(),
+            Some(r"z\test\wheel_v1.p3d")
+        );
+        assert_eq!(model("proxy:Driver.01").as_deref(), Some("Driver.p3d"));
+        assert_eq!(model("proxy:.001"), None);
+        assert_eq!(model("camo"), None);
+        assert_eq!(model("#Mass#"), None);
     }
 }

@@ -11,20 +11,26 @@ pub mod check;
 pub mod display;
 pub mod files;
 mod model;
+mod model_config;
+mod models;
 pub mod parse;
 pub mod rapify;
+pub mod remote_exec;
+mod resolved;
 
 pub use model::*;
 
 use analyze::{Analyze, CfgPatch, ChumskyCode, LintData};
-use chumsky::Parser;
 use hemtt_common::{config::RuntimeArguments, version::Version};
 
 use hemtt_common::config::ProjectConfig;
 use hemtt_workspace::{
-    addons::{Addon, DefinedFunctions, Localizations, MagazineWellInfo},
+    addons::{
+        Addon, ConfigDependencies, DefinedFunctions, Localizations, MagazineWellInfo,
+        MentionedFunctions,
+    },
     lint::LintManager,
-    reporting::{Code, Codes, Processed, Severity},
+    reporting::{Code, Codes, Processed, Severity, Suppression},
 };
 
 /// Parse a config file
@@ -38,13 +44,13 @@ pub fn parse(
     project: Option<&ProjectConfig>,
     processed: &Processed,
 ) -> Result<ConfigReport, Codes> {
-    let (config, errors) = parse::config().parse_recovery(processed.as_str());
+    let (config, errors) = parse::parse(processed);
     config.map_or_else(
         || {
             Err(errors
                 .into_iter()
                 .map(|e| {
-                    let e: Arc<dyn Code> = Arc::new(ChumskyCode::new(e, processed));
+                    let e: Arc<dyn Code> = Arc::new(ChumskyCode::new(&e, processed));
                     e
                 })
                 .collect())
@@ -53,7 +59,8 @@ pub fn parse(
             let mut manager = LintManager::new(
                 project.map_or_else(Default::default, |project| project.lints().config().clone()),
                 project.map_or_else(RuntimeArguments::default, |p| p.runtime().clone()),
-            );
+            )
+            .with_group("config");
             manager.extend(
                 analyze::CONFIG_LINTS
                     .iter()
@@ -61,15 +68,27 @@ pub fn parse(
                     .collect::<Vec<_>>(),
             )?;
             let lint_data = LintData::default();
-            let codes = config.analyze(&lint_data, project, processed, &manager);
-            let (localized, functions_defined, magazine_well_info) = lint_data.unpack();
+            let mut codes = manager.check_suppressions(processed);
+            codes.extend(config.analyze(&lint_data, project, processed, &manager));
+            let (localized, functions_defined, magazine_well_info, dependencies) =
+                lint_data.unpack();
+            let functions_mentioned = processed.entry().map(|(file, _)| MentionedFunctions {
+                file: file.clone(),
+                public: false,
+                names: MentionedFunctions::find(processed.as_str())
+                    .chain(config.functions_run_by_game())
+                    .collect(),
+            });
             Ok(ConfigReport {
                 codes,
                 patches: config.get_patches(),
                 localized,
                 config,
                 functions_defined,
+                functions_mentioned,
                 magazine_well_info,
+                dependencies,
+                suppressions: processed.suppressions().to_vec(),
             })
         },
     )
@@ -82,7 +101,10 @@ pub struct ConfigReport {
     patches: Vec<CfgPatch>,
     localized: Localizations,
     functions_defined: DefinedFunctions,
+    functions_mentioned: Option<MentionedFunctions>,
     magazine_well_info: MagazineWellInfo,
+    dependencies: ConfigDependencies,
+    suppressions: Vec<Suppression>,
 }
 
 impl ConfigReport {
@@ -163,12 +185,21 @@ impl ConfigReport {
         {
             lock.extend(self.functions_defined);
         }
+        if let Some(mentioned) = self.functions_mentioned
+            && let Ok(mut lock) = build_data.functions_mentioned().lock()
+        {
+            lock.push(mentioned);
+        }
         let (magazines, magwell_codes) = self.magazine_well_info;
         if !(magazines.is_empty() && magwell_codes.is_empty())
             && let Ok(mut lock) = build_data.magazine_well_info().lock()
         {
             lock.0.extend(magazines);
             lock.1.extend(magwell_codes);
+        }
+        build_data.add_suppressions(self.suppressions);
+        if let Ok(mut lock) = build_data.config_dependencies().lock() {
+            lock.push(self.dependencies);
         }
     }
 

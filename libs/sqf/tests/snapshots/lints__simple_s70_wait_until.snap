@@ -1,0 +1,20 @@
+---
+source: libs/sqf/tests/lints.rs
+expression: "lint(stringify! (s70_wait_until), true).0"
+---
+[0m[1m[38;5;14mhelp[L-S70][0m[1m: `waitUntil` without a `sleep`[0m
+  [0m[36m┌─[0m s70_wait_until.sqf:1:1
+  [0m[36m│[0m
+[0m[36m1[0m [0m[36m│[0m [0m[36mwaitUntil[0m { !alive player };
+  [0m[36m│[0m [0m[36m^^^^^^^^^[0m [0m[36mchecked on every frame[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [33mhelp[0m: add a `sleep` to the condition, or use an event handler or `CBA_fnc_waitUntilAndExecute`
+
+
+[0m[1m[38;5;14mhelp[L-S70][0m[1m: `waitUntil` without a `sleep`[0m
+  [0m[36m┌─[0m s70_wait_until.sqf:2:1
+  [0m[36m│[0m
+[0m[36m2[0m [0m[36m│[0m [0m[36mwaitUntil[0m {
+  [0m[36m│[0m [0m[36m^^^^^^^^^[0m [0m[36mchecked on every frame[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [33mhelp[0m: add a `sleep` to the condition, or use an event handler or `CBA_fnc_waitUntilAndExecute`

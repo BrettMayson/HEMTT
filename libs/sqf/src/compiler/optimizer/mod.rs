@@ -4,6 +4,7 @@ use std::{ops::Range, sync::Arc};
 #[allow(unused_imports)]
 use tracing::{trace, warn};
 
+mod short_circuit;
 mod statements;
 
 impl Statements {
@@ -286,6 +287,9 @@ impl Expression {
                         {
                             return eval;
                         }
+                    }
+                    BinaryCommand::And | BinaryCommand::Or => {
+                        return Self::nest_short_circuit(op_type, left_o, right_o, range.clone());
                     }
                     BinaryCommand::Else => {
                         if let (Self::Code(_), Self::Code(_)) = (&left_o, &right_o) {

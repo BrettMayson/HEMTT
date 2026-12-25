@@ -10,13 +10,21 @@ mod pdrive;
 mod project;
 
 pub use addon::AddonConfig;
-pub use global::GlobalConfig;
+pub use global::{CONFIG_DIR_VAR, GlobalConfig};
 pub use pdrive::PDriveOption;
 pub use project::{
     ProjectConfig,
-    hemtt::{RuntimeArguments, launch::LaunchOptions, paa::Argb8Option},
+    format::{FormatIndent, FormatOptions},
+    hemtt::{
+        RuntimeArguments,
+        launch::LaunchOptions,
+        paa::Argb8Option,
+        publish::{AdditionalPreview, PublishOptions, Visibility},
+    },
+    inspector::InspectorOptions,
     lint::{LintConfig, LintConfigOverride, LintEnabled},
     preprocessor::PreprocessorOptions,
+    rapify::AutoAdd,
 };
 
 fn deprecated(file: &str, key: &str, replacement: &str, info: Option<&str>) {

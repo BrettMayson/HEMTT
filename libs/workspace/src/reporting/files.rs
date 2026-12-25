@@ -2,7 +2,7 @@ use std::{collections::HashMap, ops::Range, rc::Rc, sync::RwLock};
 
 use codespan_reporting::files;
 
-use crate::WorkspacePath;
+use crate::{SourceDatabase, WorkspacePath};
 
 #[derive(Debug, Clone)]
 pub struct WorkspaceFile {
@@ -13,6 +13,21 @@ pub struct WorkspaceFile {
 }
 
 impl WorkspaceFile {
+    fn new(source: String) -> Self {
+        let line_starts = source
+            .split('\n')
+            .scan(0, |pos, line| {
+                let start = *pos;
+                *pos += line.len() + 1;
+                Some(start)
+            })
+            .collect();
+        Self {
+            source: source.into(),
+            line_starts,
+        }
+    }
+
     fn line_start(&self, line_index: usize) -> Result<usize, files::Error> {
         use std::cmp::Ordering;
 
@@ -34,6 +49,10 @@ impl WorkspaceFile {
 #[derive(Default)]
 pub struct WorkspaceFiles {
     cache: RwLock<HashMap<WorkspacePath, WorkspaceFile>>,
+    /// Where to read files from instead of the workspace, so positions are
+    /// computed against the same content that was checked, such as an
+    /// editor's unsaved buffer
+    database: Option<SourceDatabase>,
 }
 
 impl WorkspaceFiles {
@@ -42,7 +61,49 @@ impl WorkspaceFiles {
     pub fn new() -> Self {
         Self {
             cache: RwLock::new(HashMap::with_capacity(1024)),
+            database: None,
         }
+    }
+
+    /// Read files through `database`, so its overlays are what positions are
+    /// computed against.
+    #[must_use]
+    pub fn with_database(database: SourceDatabase) -> Self {
+        Self {
+            cache: RwLock::new(HashMap::with_capacity(64)),
+            database: Some(database),
+        }
+    }
+
+    /// Use `sources` for these files, instead of what is in the workspace now
+    ///
+    /// # Panics
+    /// Panics if the cache is poisoned
+    #[must_use]
+    pub fn with_sources(self, sources: &HashMap<WorkspacePath, String>) -> Self {
+        self.cache
+            .write()
+            .expect("failed to lock workspace files cache")
+            .extend(
+                sources
+                    .iter()
+                    .map(|(path, source)| (path.clone(), WorkspaceFile::new(source.clone()))),
+            );
+        self
+    }
+
+    #[must_use]
+    /// The content of a file, empty if it can't be read
+    pub fn content(&self, path: &WorkspacePath) -> Rc<str> {
+        self.get(path).source
+    }
+
+    #[must_use]
+    /// The line of the file that contains the offset
+    pub fn line_at(&self, path: &WorkspacePath, offset: usize) -> Option<String> {
+        let source = self.get(path).source;
+        let start = source.get(..offset)?.rfind('\n').map_or(0, |line| line + 1);
+        source.get(start..)?.lines().next().map(str::to_string)
     }
 
     /// Get the file corresponding to the given id.
@@ -54,19 +115,15 @@ impl WorkspaceFiles {
         cache
             .entry(file_id.clone())
             .or_insert_with(|| {
-                let source = file_id.read_to_string().unwrap_or_default();
-                let line_starts = source
-                    .split('\n')
-                    .scan(0, |pos, line| {
-                        let start = *pos;
-                        *pos += line.len() + 1;
-                        Some(start)
-                    })
-                    .collect();
-                WorkspaceFile {
-                    source: source.into(),
-                    line_starts,
-                }
+                WorkspaceFile::new(self.database.as_ref().map_or_else(
+                    || file_id.read_to_string().unwrap_or_default(),
+                    |database| {
+                        database.source_for_path(file_id).map_or_else(
+                            |_| String::new(),
+                            |(_, snapshot)| snapshot.content().to_string(),
+                        )
+                    },
+                ))
             })
             .clone()
     }

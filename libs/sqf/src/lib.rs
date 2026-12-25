@@ -1,8 +1,6 @@
-#[cfg(feature = "parser")]
 pub mod check;
 #[cfg(feature = "compiler")]
 pub mod compiler;
-#[cfg(feature = "parser")]
 pub mod parser;
 
 pub mod analyze;
@@ -12,12 +10,12 @@ use std::{ops::Range, sync::Arc};
 
 pub use self::error::Error;
 
-use analyze::inspector::Issue;
+use analyze::inspector::{Issue, project_functions::FunctionCall};
 use arma3_wiki::model::Version;
 #[doc(no_inline)]
 pub use float_ord::FloatOrd as Scalar;
-use hemtt_workspace::WorkspacePath;
-use parser::database::Database;
+use hemtt_workspace::{WorkspacePath, reporting::Processed};
+use parser::{code_strings::CodeString, database::Database};
 
 #[must_use]
 /// Is this a `.sqf` file that can be compiled and linted on its own?
@@ -48,6 +46,10 @@ pub struct Statements {
     source: Arc<str>,
     span: Range<usize>,
     issues: Vec<Issue>,
+    /// Calls to check once every function of the project is known
+    calls: Vec<FunctionCall>,
+    /// The code in strings, only for the statements of a whole file
+    code_strings: Vec<CodeString>,
 }
 
 impl Statements {
@@ -67,8 +69,44 @@ impl Statements {
     }
 
     #[must_use]
+    /// Everything between the brackets of a code block
+    ///
+    /// The span is only from the first statement to the last. An `#ifdef` before or after them that
+    /// is left out is not in it, there are no tokens that it could be a part of.
+    pub fn block_span(&self, processed: &Processed) -> Range<usize> {
+        let blank = |c: char| c.is_whitespace() || c == ';';
+        let output = processed.as_str();
+        let bytes = processed.char_index().to_bytes(self.span.clone());
+        // the span of nothing is the closing bracket
+        let end = if self.content.is_empty() {
+            bytes.start
+        } else {
+            bytes.end
+        };
+        let (Some(before), Some(after)) = (output.get(..bytes.start), output.get(end..)) else {
+            return self.span.clone();
+        };
+        let start = before.trim_end_matches(blank).len();
+        let end = output.len() - after.trim_start_matches(blank).len();
+        processed.char_index().to_chars(start..end)
+    }
+
+    #[must_use]
     pub const fn issues(&self) -> &Vec<Issue> {
         &self.issues
+    }
+
+    #[must_use]
+    pub(crate) const fn calls(&self) -> &Vec<FunctionCall> {
+        &self.calls
+    }
+
+    #[must_use]
+    /// Strings that are run as code by the command they are passed to
+    ///
+    /// Only the statements of a whole file have them
+    pub const fn code_strings(&self) -> &Vec<CodeString> {
+        &self.code_strings
     }
 
     #[must_use]

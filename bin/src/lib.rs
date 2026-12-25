@@ -4,14 +4,17 @@ pub use error::Error;
 #[macro_use]
 extern crate tracing;
 
+pub mod baseline;
 pub mod commands;
 pub mod context;
 pub mod controller;
+pub mod coverage;
 pub mod error;
 pub mod executor;
 pub mod link;
 pub mod logging;
 pub mod modules;
+pub mod output;
 mod progress;
 pub mod report;
 pub mod update;
@@ -20,6 +23,25 @@ pub mod utils;
 pub const TEXT_EXTENSIONS: [&str; 10] = [
     "sqf", "hpp", "cpp", "rvmat", "ext", "sqm", "fsm", "bikb", "bisurf", "xml",
 ];
+
+/// Files that are checked for, and can be fixed of, a UTF-8 BOM
+///
+/// The BOM check and `hemtt utils bom` must use the same list, otherwise the
+/// check reports files that the util will never fix
+pub const BOM_EXTENSIONS: [&str; 13] = [
+    "sqf", "hpp", "cpp", "rvmat", "ext", "sqm", "fsm", "bikb", "bisurf", "xml", "inc", "h", "lip",
+];
+
+/// Project folders that are checked for, and fixed of, a UTF-8 BOM
+pub const BOM_FOLDERS: [&str; 3] = ["addons", "optionals", "include"];
+
+#[must_use]
+/// Should the file at `path` be checked for a UTF-8 BOM
+pub fn should_check_bom(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(std::ffi::OsStr::to_str)
+        .is_some_and(|ext| BOM_EXTENSIONS.contains(&ext.to_lowercase().as_str()))
+}
 
 #[derive(clap::Parser)]
 #[command(arg_required_else_help = true)]
@@ -56,6 +78,11 @@ enum Commands {
     New(commands::new::Command),
     Check(commands::check::Command),
     Dev(commands::dev::Command),
+    Docs(commands::docs::Command),
+    Doctor(commands::doctor::Command),
+    Explain(commands::explain::Command),
+    #[clap(alias = "fmt")]
+    Format(commands::format::Command),
     Launch(commands::launch::Command),
     License(commands::license::Command),
     Link(commands::link::Command),
@@ -67,6 +94,7 @@ enum Commands {
     #[clap(alias = "ln")]
     Localization(commands::localization::Command),
     Script(commands::script::Command),
+    Test(commands::test::Command),
     Utils(commands::utils::Command),
     Value(commands::value::Command),
     Wiki(commands::wiki::Command),
@@ -101,6 +129,11 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
 
     let debug = cfg!(debug_assertions);
 
+    let format = match &cli.command {
+        Some(Commands::Check(cmd)) => cmd.format(),
+        _ => output::Format::Human,
+    };
+
     let is_simple_command = matches!(
         cli.command,
         Some(
@@ -112,19 +145,31 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
                 | Commands::License(_)
                 | Commands::Manage(_)
                 | Commands::Value(_)
+                | Commands::Doctor(_)
+                | Commands::Explain(_)
+                | Commands::Format(_)
         )
     );
 
     if debug {
         static INIT: std::sync::Once = std::sync::Once::new();
         INIT.call_once(|| {
-            logging::init(cli.global.verbosity, false).expect("Failed to initialize logging");
+            logging::init(cli.global.verbosity, false, format.is_machine())
+                .expect("Failed to initialize logging");
         });
     } else if !matches!(cli.command, Some(Commands::Value(_))) {
-        logging::init(cli.global.verbosity, !is_simple_command)?;
+        logging::init(
+            cli.global.verbosity,
+            !is_simple_command,
+            format.is_machine(),
+        )?;
     }
 
-    let update_thread = if debug || std::env::var("HEMTT_FROM_LAUNCHER").is_ok() {
+    // doctor reports the update status itself
+    let update_thread = if debug
+        || std::env::var("HEMTT_FROM_LAUNCHER").is_ok()
+        || matches!(cli.command, Some(Commands::Doctor(_)))
+    {
         std::thread::spawn(|| None)
     } else {
         std::thread::spawn(check_for_update)
@@ -149,9 +194,13 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
 
     let report = match cli.command.as_ref().expect("Handled above") {
         Commands::Book(cmd) => commands::book::execute(cmd),
-        Commands::New(cmd) => commands::new::execute(cmd, debug),
+        Commands::New(cmd) => commands::new::execute(cmd),
         Commands::Check(cmd) => commands::check::execute(cmd),
         Commands::Dev(cmd) => commands::dev::execute(cmd, &[], false).map(|(r, _)| r),
+        Commands::Docs(cmd) => commands::docs::execute(cmd),
+        Commands::Doctor(cmd) => commands::doctor::execute(cmd),
+        Commands::Explain(cmd) => commands::explain::execute(cmd),
+        Commands::Format(cmd) => commands::format::execute(cmd),
         Commands::Launch(cmd) => commands::launch::execute(cmd),
         Commands::License(cmd) => commands::license::execute(cmd),
         Commands::Link(cmd) => commands::link::execute(cmd),
@@ -162,6 +211,7 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
         Commands::Publish(cmd) => commands::publish::execute(cmd),
         Commands::Localization(cmd) => commands::localization::execute(cmd),
         Commands::Script(cmd) => commands::script::execute(cmd),
+        Commands::Test(cmd) => commands::test::execute(cmd),
         Commands::Utils(cmd) => commands::utils::execute(cmd),
         Commands::Value(cmd) => commands::value::execute(cmd),
         Commands::Wiki(cmd) => commands::wiki::execute(cmd),
@@ -172,19 +222,28 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
 
     match report {
         Ok(report) => {
-            report.write_to_stdout();
+            if format.is_machine() {
+                println!("{}", output::machine(&report, format)?);
+            } else {
+                report.write_to_stdout();
+            }
             if !is_simple_command {
                 report.write_ci_annotations()?;
             }
-            if report.failed() && !debug {
+            if report.failed() {
+                if debug {
+                    // Return instead of exiting, so tests can observe the failure
+                    return Err(Error::ReportFailed);
+                }
                 std::process::exit(1);
             }
         }
         Err(e) => {
             error!("Failed to execute command:\n{e}");
-            if !debug {
-                std::process::exit(1);
+            if debug {
+                return Err(e);
             }
+            std::process::exit(1);
         }
     }
 

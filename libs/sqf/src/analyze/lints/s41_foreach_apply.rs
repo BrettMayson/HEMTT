@@ -10,6 +10,8 @@ use crate::{
     BinaryCommand, Expression, Statement, Statements, analyze::LintData,
 };
 
+use super::s76_delete_each::single_command;
+
 crate::analyze::lint!(LintS41ForeachApply);
 
 impl Lint<LintData> for LintS41ForeachApply {
@@ -68,7 +70,7 @@ impl LintRunner<LintData> for Runner {
         processed: Option<&hemtt_workspace::reporting::Processed>,
         _runtime: &hemtt_common::config::RuntimeArguments,
         target: &Self::Target,
-        _data: &LintData,
+        data: &LintData,
     ) -> Codes {
         let Some(processed) = processed else {
             return Vec::new();
@@ -85,7 +87,13 @@ impl LintRunner<LintData> for Runner {
         let Expression::Code(body) = lhs.as_ref() else {
             return Vec::new();
         };
-        if body_uses_for_each_index(body) {
+        if body_uses_for_each_index(body)
+            || processed.left_out_has(body.block_span(processed), &["_forEachIndex"])
+        {
+            return Vec::new();
+        }
+        // no loop is needed at all, which `delete_each` reports
+        if single_command(expression, data).is_some() {
             return Vec::new();
         }
         vec![Arc::new(CodeS41ForeachApply::new(

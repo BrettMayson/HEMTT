@@ -114,7 +114,7 @@ impl LintRunner<LintData> for Runner {
         }
         let original = crate::analyze::recover_original_source(processed, condition.span().start);
         vec![Arc::new(CodeS07SelectParseNumber::new(
-            expression.full_span(),
+            expression.full_span().start..condition.full_span().end,
             (**condition).clone(),
             processed,
             negate,
@@ -131,11 +131,11 @@ fn safe_command(command: &str, database: &Database) -> bool {
     let Some(cmd) = database.wiki().commands().get(command) else {
         return false;
     };
-    cmd.syntax().iter().all(|s| match &s.ret().0 {
-        Value::Boolean | Value::String => true,
+    cmd.syntax().iter().all(|s| match s.ret().typ() {
+        Value::Boolean | Value::String | Value::StringEnum(_) => true,
         Value::OneOf(rets) => rets
             .iter()
-            .all(|(r, _)| matches!(r, Value::String | Value::Boolean)),
+            .all(|r| matches!(r.typ, Value::String | Value::StringEnum(_) | Value::Boolean)),
         _ => false,
     })
 }
@@ -265,10 +265,9 @@ impl CodeS07SelectParseNumber {
         .generate_processed(processed)
     }
 
-    #[allow(clippy::range_plus_one)]
     fn generate_processed(mut self, processed: &Processed) -> Self {
         self.diagnostic =
-            Diagnostic::from_code_processed(&self, self.span.start..self.span.end + 1, processed);
+            Diagnostic::from_code_processed(&self, self.span.clone(), processed);
         self
     }
 }

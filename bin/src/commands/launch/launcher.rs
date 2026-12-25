@@ -56,7 +56,7 @@ impl<'a> Launcher<'a> {
         options: &LaunchOptions,
     ) -> Result<(Report, Option<Self>), Error> {
         let mut report = Report::new();
-        let Some(arma3) = steam::find_app(107_410) else {
+        let Some(arma3) = steam::find_arma3() else {
             report.push(ArmaNotFound::code());
             return Ok((report, None));
         };
@@ -70,7 +70,7 @@ impl<'a> Launcher<'a> {
             workshop: options.workshop().to_vec(),
             mission: options.mission().map(std::string::ToString::to_string),
             options: {
-                let mut args = ["-skipIntro", "-noSplash", "-showScriptErrors", "-debug"]
+                let mut args = ["-skipIntro", "-noSplash", "-showScriptErrors"]
                     .iter()
                     .map(std::string::ToString::to_string)
                     .collect::<Vec<_>>();
@@ -315,39 +315,23 @@ impl<'a> Launcher<'a> {
             instances.push(args);
         }
 
-        if instances.len() == 1 {
+        let mut first = None;
+        for instance in &instances {
             let mut cmd = if cfg!(target_os = "windows") {
-                super::platforms::windows(&self.arma3, &self.executable, &instances[0])
+                super::platforms::windows(&self.arma3, &self.executable, instance)
             } else if cfg!(target_os = "macos") {
-                super::platforms::macos(&instances[0])
+                super::platforms::macos(instance)
             } else {
-                super::platforms::linux(&instances[0])
+                super::platforms::linux(instance, dry_run)
             }?;
             if dry_run {
                 println!("Dry run, not launching: {cmd:?}");
-                Ok(None)
-            } else {
-                let child = cmd.spawn()?;
-                Ok(Some(child))
+                continue;
             }
-        } else {
-            let mut children = Vec::new();
-            for instance in instances {
-                children.push(
-                    if cfg!(target_os = "windows") {
-                        super::platforms::windows(&self.arma3, &self.executable, &instance)?
-                    } else if cfg!(target_os = "macos") {
-                        super::platforms::macos(&instance)?
-                    } else {
-                        super::platforms::linux(&instance)?
-                    }
-                    .spawn()?,
-                );
-            }
-            Ok(Some(
-                children.into_iter().next().expect("At least one child"),
-            ))
+            let child = cmd.spawn()?;
+            first.get_or_insert(child);
         }
+        Ok(first)
     }
 
     #[must_use]

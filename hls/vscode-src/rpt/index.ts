@@ -54,18 +54,18 @@ export function init(client: LanguageClient, channel: vscode.OutputChannel, cont
 }
 
 async function linuxRptPath(client: LanguageClient, channel: vscode.OutputChannel): Promise<string> {
-  let compat_path = "compatdata/107410/pfx/drive_c/users/steamuser/AppData/Local/Arma 3/";
+  let compatPath = "compatdata/107410/pfx/drive_c/users/steamuser/AppData/Local/Arma 3/";
   if (process.env.HOME) {
-    let rptPath = path.join(process.env.HOME, ".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/" + compat_path);
+    let rptPath = path.join(process.env.HOME, ".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/" + compatPath);
     if (existsSync(rptPath)) {
       return rptPath;
     }
-    rptPath = path.join(process.env.HOME, "/.steam/steam/steamapps/" + compat_path);
+    rptPath = path.join(process.env.HOME, "/.steam/steam/steamapps/" + compatPath);
     if (existsSync(rptPath)) {
       return rptPath;
     }
   }
-  const located: string = await client.sendRequest("hemtt/rpt/locate", {}) + '/../../' + compat_path;
+  const located: string = await client.sendRequest("hemtt/rpt/locate", {}) + '/../../' + compatPath;
   channel.appendLine(`Located rpt path via backend: ${located}`);
   if (existsSync(located)) {
     return located;

@@ -3,7 +3,10 @@ use std::sync::Arc;
 use hemtt_common::similar_values;
 use hemtt_workspace::reporting::{Code, Token};
 
-use crate::{processor::pragma::Suppress, Error};
+use crate::{
+    processor::pragma::{LINT_GROUPS, Suppress},
+    Error,
+};
 
 #[allow(unused)]
 /// An unknown `#pragma hemtt suppress` code
@@ -34,7 +37,11 @@ impl Code for PragmaInvalidSuppress {
     }
 
     fn help(&self) -> Option<String> {
-        let similar = similar_values(self.token.to_string().as_str(), Suppress::as_slice());
+        let code = self.token.to_string();
+        if LINT_GROUPS.contains(&code.as_str()) {
+            return Some(format!("add the name of a lint, like `{code}.name_of_lint`"));
+        }
+        let similar = similar_values(code.as_str(), Suppress::as_slice());
         if similar.is_empty() {
             None
         } else {

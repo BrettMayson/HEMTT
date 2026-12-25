@@ -7,8 +7,8 @@ use hemtt_workspace::{
     SourceDatabase, WorkspacePath,
     position::Position,
     reporting::{
-        Codes, Definition, ExpansionMetadata, ExpansionMetadataStore, MacroExpander, Output,
-        Processed, Symbol, Token,
+        Codes, Definition, Directives, ExpansionMetadata, ExpansionMetadataStore, MacroExpander,
+        Output, Processed, Symbol, Token,
     },
 };
 use peekmore::{PeekMore, PeekMoreIterator};
@@ -23,8 +23,9 @@ use crate::defines::Defines;
 use crate::ifstate::IfStates;
 use crate::{Error, codes::pe29_circular_include::CircularInclude};
 
-use self::pragma::Pragma;
+use self::{conditionals::OpenBranch, pragma::Pragma};
 
+mod conditionals;
 mod defines;
 mod directives;
 pub mod pragma;
@@ -62,8 +63,11 @@ pub struct Processor {
     /// Warnings
     pub(crate) warnings: Codes,
 
-    /// The preprocessor was able to run checks, but the output should not be rapified
-    pub(crate) no_rapify: bool,
+    /// What the directives did, for what uses the output
+    pub(crate) directives: Directives,
+
+    /// The branches that are open, `None` for the conditionals in code that is left out
+    pub(crate) open_branches: Vec<Option<OpenBranch>>,
 
     /// Macro expander for tracking expansion history and recursion
     pub(crate) macro_expander: MacroExpander,
@@ -73,8 +77,7 @@ pub struct Processor {
 
     /// Map from token position to expansion metadata
     /// Used to link macro tokens to their expansion info
-    pub(crate) metadata_by_token:
-        std::collections::HashMap<std::ops::Range<usize>, ExpansionMetadata>,
+    pub(crate) metadata_by_token: HashMap<Position, ExpansionMetadata>,
 }
 
 impl Processor {
@@ -134,6 +137,7 @@ impl Processor {
         };
 
         processor.defines.option_runtime(options.runtime_macros());
+        processor.defines.option_debug(options.debug());
 
         processor.file_stack.push(path.clone());
 
@@ -174,17 +178,20 @@ impl Processor {
             #[cfg(feature = "lsp")]
             processor.usage,
             processor.warnings,
-            processor.no_rapify,
+            processor.directives,
         )
         .map_err(|e| (processor.included_files, e.into()))?;
 
         // Set expansions on the processed struct
         let mut expansions_store = ExpansionMetadataStore::new();
-        for (token_span, metadata) in processor.metadata_by_token {
-            expansions_store.register(token_span, metadata);
+        for (range, token) in processed.macro_ranges() {
+            if let Some(metadata) = processor.metadata_by_token.get(token.position()) {
+                expansions_store.register(range, metadata.clone());
+            }
         }
         expansions_store.build_interval_tree();
         processed.expansions = expansions_store;
+        processed.set_uses_debug_macro(processor.defines.debug_used());
 
         Ok(processed)
     }
@@ -219,7 +226,10 @@ impl Processor {
         } else {
             self.skip_to_after_newline(stream, None);
         }
-        pragma.clear_line();
+        for suppression in pragma.clear_line() {
+            self.directives.suppressions[suppression].range.1 =
+                stream.peek().map(|token| token.position().start().offset());
+        }
         Ok(())
     }
 
@@ -536,5 +546,39 @@ pub mod tests {
             sources.dependents_of(included_id),
             [] as [hemtt_workspace::FileId; 0]
         );
+    }
+
+    /// A file that isn't open in the editor can still change on disk, such as
+    /// by a `git checkout`, and its old tokens must not be reused.
+    #[test]
+    fn run_with_sources_sees_changes_on_disk() {
+        use hemtt_workspace::SourceDatabase;
+
+        let workspace = hemtt_workspace::Workspace::builder()
+            .memory()
+            .finish(None, false, &hemtt_common::config::PDriveOption::Disallow)
+            .unwrap();
+        let included = workspace.join("included.hpp").unwrap();
+        let root = workspace.join("root.hpp").unwrap();
+        root.create_file()
+            .unwrap()
+            .write_all(b"#include \"included.hpp\"\n")
+            .unwrap();
+
+        let sources = SourceDatabase::new();
+        for value in ["old_value", "new_value"] {
+            included
+                .create_file()
+                .unwrap()
+                .write_all(value.as_bytes())
+                .unwrap();
+            let processed = crate::Processor::run_with_sources(
+                &root,
+                &hemtt_common::config::PreprocessorOptions::default(),
+                &sources,
+            )
+            .unwrap();
+            assert_eq!(processed.as_str().trim(), value);
+        }
     }
 }

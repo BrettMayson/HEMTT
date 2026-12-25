@@ -17,7 +17,7 @@ pub struct IfIncompatibleType {
 
 impl Code for IfIncompatibleType {
     fn ident(&self) -> &'static str {
-        "PE15"
+        "PE16"
     }
 
     fn message(&self) -> String {

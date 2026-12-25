@@ -8,9 +8,9 @@ use hemtt_workspace::{
 
 use crate::{analyze::LintData, Item, Value};
 
-crate::analyze::lint!(LintColectStringtables);
+crate::analyze::lint!(LintCollectStringtables);
 
-impl Lint<LintData> for LintColectStringtables {
+impl Lint<LintData> for LintCollectStringtables {
     fn display(&self) -> bool {
         false
     }

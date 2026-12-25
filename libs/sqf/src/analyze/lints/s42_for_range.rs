@@ -24,7 +24,7 @@ impl Lint<LintData> for LintS42ForRange {
     }
 
     fn documentation(&self) -> &'static str {
-        r"### Example
+        r#"### Example
 
 **Incorrect**
 ```sqf
@@ -34,7 +34,7 @@ for [{_i = 0}, {_i < 10}, {_i = _i + 1}] do {
 ```
 **Correct**
 ```sqf
-for _i from 0 to 10 do {
+for "_i" from 0 to 9 do {
     // code
 };
 ```
@@ -42,7 +42,9 @@ for _i from 0 to 10 do {
 ### Explanation
 
 For loops using `for [{},{},{}]` are less efficient than using `for .. from .. to .. do`. The latter is more readable and performs better, as it avoids the overhead of evaluating the loop condition and increment expressions on each iteration.
-"
+
+`to` is inclusive, so a loop that used `<` or `>` needs to end one step earlier.
+"#
     }
 
     fn default_config(&self) -> LintConfig {
@@ -97,59 +99,47 @@ impl LintRunner<LintData> for Runner {
         if statements.len() != 1 {
             return Vec::new();
         }
-        let Some(Statement::AssignGlobal(variable, from_value, _)) = statements.first() else {
+        let Some(Statement::AssignGlobal(variable, Expression::Number(from, _), _)) = statements.first() else {
             return Vec::new();
-        };
-        #[allow(clippy::cast_possible_truncation)]
-        let from_value = match from_value {
-            Expression::Number(n, _) => n.0 as i32,
-            _ => return Vec::new(),
         };
 
         // Second part is a comparison
         let Some(Expression::Code(Statements { content: statements, .. })) = parts.get(1) else {
             return Vec::new();
         };
-        if statements.len() != 1 {
-            return Vec::new();
-        }
-        let Some(Statement::Expression(Expression::BinaryCommand(cmp_cmd, _, rhs, _), _)) = statements.first() else {
+        let [Statement::Expression(Expression::BinaryCommand(comparison, compared, limit, _), _)] = statements.as_slice() else {
             return Vec::new();
         };
-        match cmp_cmd {
-            BinaryCommand::Less | BinaryCommand::LessEq | BinaryCommand::Greater | BinaryCommand::GreaterEq => {},
-            _ => return Vec::new(),
-        }
-        #[allow(clippy::cast_possible_truncation)]
-        let to_value = match rhs.as_ref() {
-            Expression::Number(n, _) => n.0 as i32,
-            _ => return Vec::new(),
+        let Expression::Number(limit, _) = limit.as_ref() else {
+            return Vec::new();
         };
 
         // Third part is an increment
         let Some(Expression::Code(Statements { content: statements, .. })) = parts.get(2) else {
             return Vec::new();
         };
-        if statements.len() != 1 {
+        let [Statement::AssignGlobal(assigned, Expression::BinaryCommand(operation, changed, step, _), _)] = statements.as_slice() else {
+            return Vec::new();
+        };
+        let Expression::Number(step, _) = step.as_ref() else {
+            return Vec::new();
+        };
+        let step = match operation {
+            BinaryCommand::Add => step.0,
+            BinaryCommand::Sub => -step.0,
+            _ => return Vec::new(),
+        };
+
+        // All three parts need to be about the same variable
+        let is_variable = |expression: &Expression| {
+            matches!(expression, Expression::Variable(name, _) if name.eq_ignore_ascii_case(variable))
+        };
+        if !assigned.eq_ignore_ascii_case(variable) || !is_variable(compared) || !is_variable(changed) {
             return Vec::new();
         }
-        let Some(Statement::AssignGlobal(_, assignment, _)) = statements.first() else {
+
+        let Some(to) = last_value(from.0, comparison, limit.0, step) else {
             return Vec::new();
-        };
-        let Expression::BinaryCommand(inc_command, _, inc_rhs, _) = assignment else {
-            return Vec::new();
-        };
-        #[allow(clippy::cast_possible_truncation)]
-        let step = match inc_command {
-            BinaryCommand::Add => match **inc_rhs {
-                Expression::Number(n, _) => n.0 as i32,
-                _ => return Vec::new(),
-            },
-            BinaryCommand::Sub => match **inc_rhs {
-                Expression::Number(n, _) => -(n.0 as i32),
-                _ => return Vec::new(),
-            },
-            _ => return Vec::new(),
         };
 
         vec![
@@ -158,12 +148,41 @@ impl LintRunner<LintData> for Runner {
                 processed,
                 config.severity(),
                 variable.clone(),
-                from_value,
-                to_value,
+                from.0,
+                to,
                 step,
             ))
         ]
     }
+}
+
+/// The value to use for `to`, which is inclusive
+///
+/// Returns `None` if the loop never runs or never ends, or if the last value can't be known exactly
+fn last_value(from: f32, comparison: &BinaryCommand, limit: f32, step: f32) -> Option<f32> {
+    let (ascending, inclusive) = match comparison {
+        BinaryCommand::Less => (true, false),
+        BinaryCommand::LessEq => (true, true),
+        BinaryCommand::Greater => (false, false),
+        BinaryCommand::GreaterEq => (false, true),
+        _ => return None,
+    };
+    if step == 0.0 || ascending != (step > 0.0) {
+        return None;
+    }
+    let distance = (limit - from) * step.signum();
+    if distance < 0.0 || (distance == 0.0 && !inclusive) {
+        return None;
+    }
+    if inclusive {
+        return Some(limit);
+    }
+    // Adding fractions is not exact, so it isn't certain which value is the last one before the limit
+    if [from, limit, step].iter().any(|n| n.fract() != 0.0) {
+        return None;
+    }
+    let steps = (distance / step.abs()).ceil() - 1.0;
+    Some(steps.mul_add(step, from))
 }
 
 #[allow(clippy::module_name_repetitions)]
@@ -172,9 +191,9 @@ pub struct CodeS42ForRange {
     severity: Severity,
     diagnostic: Option<Diagnostic>,
     variable: String,
-    from_value: i32,
-    to_value: i32,
-    step: i32,
+    from: f32,
+    to: f32,
+    step: f32,
 }
 
 impl Code for CodeS42ForRange {
@@ -191,7 +210,7 @@ impl Code for CodeS42ForRange {
     }
 
     fn message(&self) -> String {
-        String::from("Use `for .. from .. to .. do` instead of `for [{{}},{{}},{{}}]`")
+        String::from("Use `for .. from .. to .. do` instead of `for [{},{},{}]`")
     }
 
     fn label_message(&self) -> String {
@@ -199,10 +218,10 @@ impl Code for CodeS42ForRange {
     }
 
     fn suggestion(&self) -> Option<String> {
-        if self.step == 1 {
-            Some(format!("for {} from {} to {} do", self.variable, self.from_value, self.to_value))
+        if (self.step - 1.0).abs() < f32::EPSILON {
+            Some(format!("for \"{}\" from {} to {} do", self.variable, self.from, self.to))
         } else {
-            Some(format!("for {} from {} to {} step {} do", self.variable, self.from_value, self.to_value, self.step))
+            Some(format!("for \"{}\" from {} to {} step {} do", self.variable, self.from, self.to, self.step))
         }
     }
 
@@ -217,14 +236,14 @@ impl Code for CodeS42ForRange {
 
 impl CodeS42ForRange {
     #[must_use]
-    pub fn new(span: Range<usize>, processed: &Processed, severity: Severity, variable: String, from_value: i32, to_value: i32, step: i32) -> Self {
+    pub fn new(span: Range<usize>, processed: &Processed, severity: Severity, variable: String, from: f32, to: f32, step: f32) -> Self {
         Self {
             span,
             severity,
             diagnostic: None,
             variable,
-            from_value,
-            to_value,
+            from,
+            to,
             step,
         }
         .generate_processed(processed)

@@ -131,6 +131,8 @@ expression: ast
                     source: "private thinghi = _x + \"test\";",
                     span: 94..124,
                     issues: [],
+                    calls: [],
+                    code_strings: [],
                 },
             ),
             Array(

@@ -1,0 +1,5 @@
+# Used in CI, with `NEXTEST_PROFILE=ci`
+[profile.ci]
+# Windows sometimes denies starting the process of a test, which fails tests at random.
+# Tests that pass on a later try are still reported as flaky.
+retries = 2

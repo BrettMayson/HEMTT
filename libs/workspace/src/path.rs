@@ -7,7 +7,10 @@ use std::{
 use hemtt_common::strip::StripInsensitive;
 use vfs::{SeekAndWrite, VfsPath};
 
-use super::{Error, LayerType, Workspace};
+use super::{
+    Error, LayerType, Workspace,
+    held::{Held, HeldWorkspace},
+};
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct WorkspacePathData {
@@ -108,7 +111,9 @@ impl WorkspacePath {
     /// # Errors
     /// [`Error::Vfs`] if the file could not be created
     pub fn create_file(&self) -> Result<Box<dyn SeekAndWrite + Send>, Error> {
-        self.data.path.create_file().map_err(Into::into)
+        let file = self.data.path.create_file()?;
+        self.data.workspace.held.created(&self.data.path);
+        Ok(file)
     }
 
     /// Create a directory in the workspace
@@ -117,6 +122,7 @@ impl WorkspacePath {
     /// [`Error::Vfs`] if the directory could not be created
     pub fn create_dir(&self) -> Result<(), Error> {
         self.data.path.create_dir()?;
+        self.data.workspace.held.created(&self.data.path);
         Ok(())
     }
 
@@ -154,6 +160,30 @@ impl WorkspacePath {
             .read_to_string()
             .map(|s| s.replace('\r', ""))
             .map_err(Into::into)
+    }
+
+    /// Read the path to a string that can be shared
+    ///
+    /// Only reads it once while the workspace is held
+    ///
+    /// # Errors
+    /// [`Error::Vfs`] if the path could not be read
+    pub fn read_shared(&self) -> Result<Arc<str>, Error> {
+        self.data
+            .workspace
+            .held
+            .file(&self.data.path, || self.read_to_string())
+    }
+
+    /// Remember what is on disk until the returned value is dropped
+    pub fn hold(&self) -> HeldWorkspace {
+        HeldWorkspace::new(self.data.workspace.clone(), false)
+    }
+
+    /// Like [`hold`](Self::hold), but nothing that was read before this is used, even when the
+    /// workspace is already held
+    pub fn hold_afresh(&self) -> HeldWorkspace {
+        HeldWorkspace::new(self.data.workspace.clone(), true)
     }
 
     /// Open the file for reading
@@ -310,100 +340,37 @@ impl WorkspacePath {
     fn locate_internal(&self, path: &str) -> Result<Option<LocateResult>, Error> {
         let path = path.replace('\\', "/");
         let path_lower = path.to_lowercase();
-        if path.starts_with('/') {
-            if self.data.workspace.vfs.join(&path)?.exists()? {
-                let ret_path = self.data.workspace.vfs.join(&path)?;
-                return Ok(Some(LocateResult {
-                    case_mismatch: if is_wrong_case(&ret_path, &path) {
-                        Some(ret_path.as_str().to_string())
-                    } else {
-                        None
-                    },
-                    path: Self {
-                        data: Arc::new(WorkspacePathData {
-                            path: ret_path,
-                            workspace: self.data.workspace.clone(),
-                        }),
-                    },
-                }));
-            }
-            if let Some((base, root)) = self
+        let Workspace { vfs, held, .. } = &*self.data.workspace;
+        let found = if path.starts_with('/') {
+            if let Some(found) = resolve(held, &vfs.root(), &path)? {
+                Some(found)
+            } else if let Some((base, root)) = self
                 .data
                 .workspace
                 .pointers
                 .iter()
                 .find(|(p, _)| path_lower.starts_with(&format!("{}/", p.to_lowercase())))
             {
-                let ret_path = root.join(
-                    path.strip_prefix_insensitive(base)
-                        .unwrap_or(&path)
-                        .strip_prefix('/')
-                        .unwrap_or(&path),
-                )?;
-                let path_str = ret_path.as_str().trim_start_matches('/');
-                if ret_path.exists()? {
-                    return Ok(Some(LocateResult {
-                        case_mismatch: if is_wrong_case(&ret_path, &path) {
-                            Some(ret_path.as_str().to_string())
-                        } else {
-                            None
-                        },
-                        path: Self {
-                            data: Arc::new(WorkspacePathData {
-                                path: ret_path,
-                                workspace: self.data.workspace.clone(),
-                            }),
-                        },
-                    }));
-                } else if let Some(insensitive) = exists_case_insensitive(Path::new(path_str)) {
-                    return Ok(Some(LocateResult {
-                        case_mismatch: Some(insensitive.to_string_lossy().to_string()),
-                        path: Self {
-                            data: Arc::new(WorkspacePathData {
-                                path: self
-                                    .data
-                                    .workspace
-                                    .vfs
-                                    .join(insensitive.to_str().expect("utf-8"))?,
-                                workspace: self.data.workspace.clone(),
-                            }),
-                        },
-                    }));
-                }
-            } else if let Some(insensitive) = exists_case_insensitive(Path::new(&path)) {
-                return Ok(Some(LocateResult {
-                    case_mismatch: Some(insensitive.to_string_lossy().to_string()),
-                    path: Self {
-                        data: Arc::new(WorkspacePathData {
-                            path: self
-                                .data
-                                .workspace
-                                .vfs
-                                .join(insensitive.to_str().expect("utf-8"))?,
-                            workspace: self.data.workspace.clone(),
-                        }),
-                    },
-                }));
+                resolve(
+                    held,
+                    root,
+                    path.strip_prefix_insensitive(base).unwrap_or(&path),
+                )?
+            } else {
+                resolve(held, &vfs.join("include")?, &path)?
             }
-        }
-        let ret_path = self.data.path.parent().join(&path)?;
-        if ret_path.exists()? {
-            Ok(Some(LocateResult {
-                case_mismatch: if is_wrong_case(&ret_path, &path) {
-                    Some(ret_path.as_str().to_string())
-                } else {
-                    None
-                },
-                path: Self {
-                    data: Arc::new(WorkspacePathData {
-                        path: ret_path,
-                        workspace: self.data.workspace.clone(),
-                    }),
-                },
-            }))
         } else {
-            Ok(None)
-        }
+            resolve(held, &self.data.path.parent(), &path)?
+        };
+        Ok(found.map(|(found, case_mismatch)| LocateResult {
+            case_mismatch: case_mismatch.then(|| found.as_str().to_string()),
+            path: Self {
+                data: Arc::new(WorkspacePathData {
+                    path: found,
+                    workspace: self.data.workspace.clone(),
+                }),
+            },
+        }))
     }
 
     #[must_use]
@@ -519,35 +486,42 @@ fn is_wrong_case(on_disk: &VfsPath, requested: &str) -> bool {
     on_disk.eq_ignore_ascii_case(requested) && on_disk != requested
 }
 
-/// Check if a path exists in a case-insensitive manner.
-fn exists_case_insensitive(path: &Path) -> Option<PathBuf> {
-    exists_case_insensitive_from(path, PathBuf::from("."))
-        .or_else(|| exists_case_insensitive_from(path, PathBuf::from("./include")))
-}
-
-fn exists_case_insensitive_from(path: &Path, from: PathBuf) -> Option<PathBuf> {
-    let mut current_path = from;
-    for component in path.components() {
-        if let std::path::Component::Normal(name) = component {
-            let mut found = false;
-            if let Ok(entries) = fs_err::read_dir(&current_path) {
-                for entry in entries.filter_map(Result::ok) {
-                    if entry.file_name().eq_ignore_ascii_case(name) {
-                        current_path.push(entry.file_name());
-                        found = true;
-                        break;
-                    }
-                }
+/// Find `relative` under `base`, matching each part of the path regardless of case.
+///
+/// Returns the path with the case it has on disk, and whether that differs from
+/// the request. The directories are read to find the real names, so the result
+/// is the same on case-sensitive and case-insensitive filesystems, Arma itself
+/// does not care about case.
+fn resolve(held: &Held, base: &VfsPath, relative: &str) -> Result<Option<(VfsPath, bool)>, Error> {
+    let mut current = base.clone();
+    let mut mismatch = false;
+    let mut any = false;
+    // `None` after `..`
+    let mut found = None;
+    for part in relative.split(['/', '\\']) {
+        match part {
+            "" | "." => continue,
+            ".." => {
+                current = current.parent();
+                found = None;
+                continue;
             }
-            if !found {
-                return None;
-            }
+            _ => {}
         }
+        any = true;
+        let Some((entry, wrong_case)) = held.folder(&current).and_then(|folder| {
+            let (entry, wrong_case) = folder.find(part)?;
+            Some((entry.clone(), wrong_case))
+        }) else {
+            return Ok(None);
+        };
+        mismatch |= wrong_case;
+        current = entry.path.clone();
+        found = Some(entry);
     }
-
-    if current_path.exists() {
-        Some(current_path)
-    } else {
-        None
+    let exists = || found.map_or_else(|| current.exists(), |entry| entry.exists());
+    if !any || !exists()? {
+        return Ok(None);
     }
+    Ok(Some((current, mismatch)))
 }

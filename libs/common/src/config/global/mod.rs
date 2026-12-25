@@ -2,6 +2,10 @@ use crate::{Error, config::global::launch::LaunchConfig};
 
 mod launch;
 
+/// The environment variable that overrides the folder of the global
+/// configuration file, `config.toml`
+pub const CONFIG_DIR_VAR: &str = "HEMTT_CONFIG_DIR";
+
 #[allow(clippy::module_name_repetitions)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Global configuration for HEMTT

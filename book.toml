@@ -1,6 +1,6 @@
 [book]
-title = "The HEMTT Book"
-description = "Everything you need to build Arma 3 mods with HEMTT"
+title = "HEMTT - Arma 3 Mod Build Tool"
+description = "HEMTT is a free, open source build tool, linter, and VS Code extension for Arma 3 mods"
 authors = ["Brett Mayson"]
 language = "en"
 src = "book"

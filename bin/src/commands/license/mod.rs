@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use clap::builder::PossibleValuesParser;
 use dialoguer::{Confirm, Input};
 
 use crate::{context::Context, error::Error, modules::Licenses, report::Report};
@@ -22,7 +23,7 @@ use crate::{context::Context, error::Error, modules::Licenses, report::Report};
 /// - mit (MIT)
 /// - unlicense (Unlicense)
 pub struct Command {
-    #[clap(name = "name", verbatim_doc_comment)]
+    #[clap(name = "name", verbatim_doc_comment, ignore_case = true, value_parser = PossibleValuesParser::new(Licenses::names()))]
     /// The name of the license to add
     ///
     /// If not provided, you will be prompted to select a license interactively.
@@ -42,23 +43,6 @@ pub struct Command {
 pub fn execute(cmd: &Command) -> Result<Report, Error> {
     let report = Report::new();
 
-    // If a license name is provided, validate it early
-    if let Some(name) = &cmd.name {
-        // Quick validation before prompting for anything
-        if Licenses::get_by_name(name, "dummy").is_none() {
-            eprintln!("Error: Unknown license name: {name}");
-            eprintln!("\nAvailable licenses:");
-            eprintln!("  - apl-sa (Arma Public License Share Alike)");
-            eprintln!("  - apl (Arma Public License)");
-            eprintln!("  - apl-nd (Arma Public License No Derivatives)");
-            eprintln!("  - apache (Apache 2.0)");
-            eprintln!("  - gpl (GNU GPL v3)");
-            eprintln!("  - mit (MIT)");
-            eprintln!("  - unlicense (Unlicense)");
-            return Ok(report);
-        }
-    }
-
     // Get author from project.toml if it exists, otherwise prompt
     let author = get_author_from_project_or_prompt()?;
 
@@ -77,7 +61,7 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
     }
 
     let license_text = if let Some(name) = &cmd.name {
-        // Use the provided license name (already validated above)
+        // Use the provided license name (validated by clap)
         Licenses::get_by_name(name, &author).expect("License name already validated")
     } else {
         // Interactive selection

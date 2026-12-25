@@ -1,0 +1,11 @@
+---
+source: libs/sqf/tests/lints.rs
+expression: "lint(stringify! (s76_conditional), true).0"
+---
+[0m[1m[38;5;14mhelp[L-S76][0m[1m: `deleteVehicle` can delete all of them at once[0m
+   [0m[36m┌─[0m s76_conditional.sqf:14:3
+   [0m[36m│[0m
+[0m[36m14[0m [0m[36m│[0m { [0m[36mdeleteVehicle _x } forEach _objects[0m; // the whole loop is in the branch
+   [0m[36m│[0m   [0m[36m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[36mdeletes one by one[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [32mtry[0m: deleteVehicle _objects

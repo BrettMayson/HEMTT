@@ -6,7 +6,7 @@ use hemtt_workspace::{
     addons::Addon, lint::{AnyLintRunner, Lint, LintGroupRunner}, reporting::{Code, Codes, Diagnostic, Label, Processed, Severity}, WorkspacePath
 };
 
-use crate::{analyze::{extract_constant, LintData}, parser::database::Database, BinaryCommand, Expression, Statements, UnaryCommand};
+use crate::{analyze::{extract_constant, inspector::event_handlers::{find_events, has_known_parameters}, LintData}, parser::database::Database, BinaryCommand, Expression, Statement, Statements, UnaryCommand};
 
 pub struct LintS02EventInsufficientVersion;
 
@@ -158,13 +158,68 @@ _this addMPEventHandler ["MPHit", {
     }
 }
 
+pub struct LintS02EventParams;
+
+impl Lint<LintData> for LintS02EventParams {
+    fn ident(&self) -> &'static str {
+        "event_params"
+    }
+
+    fn sort(&self) -> u32 {
+        23
+    }
+
+    fn doc_ident(&self) -> String {
+        "02EP".to_string()
+    }
+
+    fn description(&self) -> &'static str {
+        "Checks for `params` in event handlers that the event does not pass"
+    }
+
+    fn documentation(&self) -> &'static str {
+r#"### Example
+
+**Incorrect**
+```sqf
+_unit addEventHandler ["Engine", {
+    params ["_vehicle", "_engineState", "_driver"]; // Engine only passes 2 parameters
+}];
+```
+**Correct**
+```sqf
+_unit addEventHandler ["Engine", {
+    params ["_vehicle", "_engineState"];
+    private _driver = driver _vehicle;
+}];
+```
+
+### Explanation
+
+A variable for a parameter that the event does not pass is always undefined.
+
+Parameters that were added to the event in a newer version than the `requiredVersion` in `CfgPatches` are reported too. Variables with a default value are never reported.
+
+Check [the wiki](https://community.bistudio.com/wiki/Arma_3:_Event_Handlers) to see what is passed to each event.
+"#
+    }
+
+    fn default_config(&self) -> LintConfig {
+        LintConfig::warning()
+    }
+
+    fn runners(&self) -> Vec<Box<dyn AnyLintRunner<LintData>>> {
+        vec![]
+    }
+}
+
 pub struct EventHandlerRunner;
 impl LintGroupRunner<LintData> for EventHandlerRunner {
     type Target = Statements;
     fn run(
         &self,
         _project: Option<&ProjectConfig>,
-        config: std::collections::HashMap<String, LintConfig>,
+        config: &std::collections::HashMap<String, LintConfig>,
         processed: Option<&Processed>,
         _runtime: &hemtt_common::config::RuntimeArguments,
         target: &Statements,
@@ -185,6 +240,9 @@ impl LintGroupRunner<LintData> for EventHandlerRunner {
                 // Requires arma3-wiki to parse and provide https://community.bistudio.com/wiki/inputAction/actions
                 continue;
             }
+            if let Some(config) = config.get("event_params") {
+                codes.extend(check_params(expression, &ns, &id.0, processed, data, config));
+            }
             let eh = data.database.wiki().event_handler(&id.0);
             codes.extend(check_unknown(
                 &ns,
@@ -194,11 +252,13 @@ impl LintGroupRunner<LintData> for EventHandlerRunner {
                 &eh,
                 processed,
                 &data.database,
-                config.get("event_unknown"),
+                config,
             ));
-            codes.extend(check_version(
-                data.addon.as_ref().expect("addon will exist"), &ns, &name, &id, &eh, processed, &data.database,
-            ));
+            if config.contains_key("event_insufficient_version") {
+                codes.extend(check_version(
+                    data.addon.as_ref().expect("addon will exist"), &ns, &name, &id, &eh, processed, &data.database,
+                ));
+            }
         }
         codes
     }
@@ -213,15 +273,20 @@ fn check_unknown(
     eh: &[(EventHandlerNamespace, &ParsedEventHandler)],
     processed: &Processed,
     database: &Database,
-    config: Option<&LintConfig>,
+    configs: &std::collections::HashMap<String, LintConfig>,
 ) -> Codes {
-    if let Some(config) = config
-        && let Some(toml::Value::Array(ignore)) = config.option("ignore")
-            && ignore.iter().any(|i| i.as_str() == Some(name)) {
-                return Vec::new();
-            }
-
     if eh.is_empty() {
+        // not in the configs if it is disabled
+        let Some(config) = configs.get("event_unknown") else {
+            return Vec::new();
+        };
+        if let Some(toml::Value::Array(ignore)) = config.option("ignore")
+            && ignore
+                .iter()
+                .any(|i| i.as_str().is_some_and(|i| i.eq_ignore_ascii_case(&id.0)))
+        {
+            return Vec::new();
+        }
         return vec![Arc::new(CodeS02UnknownEvent::new(
             ns,
             id.1.clone(),
@@ -229,11 +294,13 @@ fn check_unknown(
             id.0.clone(),
             processed,
             database,
-            config.map_or(Severity::Warning, LintConfig::severity),
+            config.severity(),
         ))];
     }
 
-    if ns.iter().any(|n| eh.iter().any(|(ns, _)| ns == n)) {
+    if !configs.contains_key("event_incorrect_command")
+        || ns.iter().any(|n| eh.iter().any(|(ns, _)| ns == n))
+    {
         return Vec::new();
     }
     vec![Arc::new(CodeS02IncorrectCommand::new(
@@ -286,6 +353,119 @@ fn check_version(
         )));
     }
     errors
+}
+
+/// Check the variables that `params` creates from `_this` against what the event passes
+fn check_params(
+    expression: &Expression,
+    ns: &[EventHandlerNamespace],
+    event: &str,
+    processed: &Processed,
+    data: &LintData,
+    config: &LintConfig,
+) -> Codes {
+    let (Expression::UnaryCommand(_, arguments, _) | Expression::BinaryCommand(_, _, arguments, _)) =
+        expression
+    else {
+        return Vec::new();
+    };
+    let Expression::Array(arguments, _) = &**arguments else {
+        return Vec::new();
+    };
+    let Some(Expression::Code(code)) = arguments.get(1) else {
+        return Vec::new();
+    };
+    let events = find_events(&data.database, ns, event);
+    if events.is_empty() || !events.iter().all(|(_, event)| has_known_parameters(event)) {
+        return Vec::new();
+    }
+    let required = data
+        .addon
+        .as_ref()
+        .and_then(|addon| addon.build_data().required_version());
+    let mut codes: Codes = Vec::new();
+    for (index, (name, span)) in code.content().iter().find_map(this_params).unwrap_or_default() {
+        // with the same name in several namespaces, the one that passes the most is used
+        let passed: Vec<_> = events
+            .iter()
+            .filter_map(|(_, event)| event.params().get(index).map(|param| (event, param)))
+            .collect();
+        let problem = if passed.is_empty() {
+            let count = events.iter().map(|(_, event)| event.params().len()).max();
+            ParamProblem::NotPassed(count.unwrap_or_default())
+        } else {
+            let since = passed
+                .iter()
+                .map(|(event, param)| {
+                    let since = param.since()?.arma_3()?;
+                    // the event itself has its own lint
+                    let event = event.since().and_then(|since| since.arma_3());
+                    event.is_none_or(|event| event < since).then_some(*since)
+                })
+                .min_by_key(|since| since.map(|since| (since.major(), since.minor())))
+                .flatten();
+            let (Some(since), Some(required)) = (since, &required) else {
+                continue;
+            };
+            let version = Version::new(
+                u8::try_from(required.0.major()).unwrap_or_default(),
+                u8::try_from(required.0.minor()).unwrap_or_default(),
+            );
+            if version >= since {
+                continue;
+            }
+            ParamProblem::Newer {
+                since,
+                required: (version, required.1.clone(), required.2.clone()),
+            }
+        };
+        codes.push(Arc::new(CodeS02EventParams::new(
+            span,
+            event.to_string(),
+            name.to_string(),
+            problem,
+            config.severity(),
+            processed,
+        )));
+    }
+    codes
+}
+
+/// The variables without a default value in `params [...]` or `_this params [...]`, and their index
+#[allow(clippy::type_complexity)]
+fn this_params(statement: &Statement) -> Option<Vec<(usize, (Arc<str>, Range<usize>))>> {
+    let Statement::Expression(expression, _) = statement else {
+        return None;
+    };
+    let variables = match expression {
+        Expression::UnaryCommand(UnaryCommand::Named(name), variables, _)
+            if name.eq_ignore_ascii_case("params") =>
+        {
+            variables
+        }
+        Expression::BinaryCommand(BinaryCommand::Named(name), this, variables, _)
+            if name.eq_ignore_ascii_case("params")
+                && matches!(&**this, Expression::Variable(this, _) if this.eq_ignore_ascii_case("_this")) =>
+        {
+            variables
+        }
+        _ => return None,
+    };
+    let Expression::Array(variables, _) = &**variables else {
+        return None;
+    };
+    Some(
+        variables
+            .iter()
+            .enumerate()
+            .filter_map(|(index, variable)| match variable {
+                Expression::String(name, span, _) if !name.is_empty() => {
+                    Some((index, (name.clone(), span.clone())))
+                }
+                _ => None,
+            })
+            .collect(),
+    )
 }
 
 #[allow(clippy::type_complexity)]
@@ -465,6 +645,10 @@ impl Code for CodeS02IncorrectCommand {
         format!("not supported by command `{}`", self.command)
     }
 
+    fn can_replace(&self) -> bool {
+        false
+    }
+
     fn suggestion(&self) -> Option<String> {
         if self.alternatives.len() == 1 {
             if self.alternatives[0].1 {
@@ -554,6 +738,113 @@ impl CodeS02IncorrectCommand {
     }
 }
 
+enum ParamProblem {
+    /// The event passes fewer parameters, with how many it does
+    NotPassed(usize),
+    Newer {
+        since: Version,
+        required: (Version, WorkspacePath, Range<usize>),
+    },
+}
+
+#[allow(clippy::module_name_repetitions)]
+pub struct CodeS02EventParams {
+    span: Range<usize>,
+    event: String,
+    variable: String,
+    problem: ParamProblem,
+    severity: Severity,
+    diagnostic: Option<Diagnostic>,
+}
+
+impl Code for CodeS02EventParams {
+    fn ident(&self) -> &'static str {
+        "L-S02EP"
+    }
+
+    fn link(&self) -> Option<&str> {
+        Some("/lints/sqf.html#event_params")
+    }
+
+    fn severity(&self) -> Severity {
+        self.severity
+    }
+
+    fn message(&self) -> String {
+        match &self.problem {
+            ParamProblem::NotPassed(_) => {
+                format!("Event `{}` does not pass a value for `{}`", self.event, self.variable)
+            }
+            ParamProblem::Newer { since, .. } => {
+                format!("`{}` of event `{}` requires version {since}", self.variable, self.event)
+            }
+        }
+    }
+
+    fn label_message(&self) -> String {
+        match &self.problem {
+            ParamProblem::NotPassed(_) => "always undefined".to_string(),
+            ParamProblem::Newer { since, .. } => format!("requires version {since}"),
+        }
+    }
+
+    fn note(&self) -> Option<String> {
+        match &self.problem {
+            ParamProblem::NotPassed(count) => Some(format!(
+                "`{}` only passes {count} parameter{}",
+                self.event,
+                if *count == 1 { "" } else { "s" }
+            )),
+            ParamProblem::Newer { .. } => None,
+        }
+    }
+
+    fn diagnostic(&self) -> Option<Diagnostic> {
+        self.diagnostic.clone()
+    }
+}
+
+impl CodeS02EventParams {
+    #[must_use]
+    fn new(
+        span: Range<usize>,
+        event: String,
+        variable: String,
+        problem: ParamProblem,
+        severity: Severity,
+        processed: &Processed,
+    ) -> Self {
+        Self {
+            span,
+            event,
+            variable,
+            problem,
+            severity,
+            diagnostic: None,
+        }
+        .generate_processed(processed)
+    }
+
+    fn generate_processed(mut self, processed: &Processed) -> Self {
+        let diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
+        self.diagnostic = match &self.problem {
+            ParamProblem::NotPassed(_) => diagnostic,
+            ParamProblem::Newer { required: (version, path, span), .. } => diagnostic.map(|diagnostic| {
+                diagnostic.with_label(
+                    Label::secondary(path.clone(), span.clone()).with_message(
+                        if version.major() == 0 && version.minor() == 0 {
+                            "`CfgPatches` entry doesn't specify `requiredVersion`".to_string()
+                        } else {
+                            format!("`CfgPatches` entry requires version {version}")
+                        },
+                    ),
+                )
+            }),
+        };
+        self
+    }
+}
+
 pub struct CodeS02InsufficientVersion {
     event: String,
     span: Range<usize>,
@@ -632,8 +923,8 @@ impl CodeS02InsufficientVersion {
         self.diagnostic = Some(diag.with_label(
             Label::secondary(self.required.1.clone(), self.required.2.clone()).with_message(
                 self.required.0.map_or_else(
-                    || "CfgPatches entry doesn't specify `requiredVersion`".to_string(),
-                    |required| format!("CfgPatches entry requires version {required}"),
+                    || "`CfgPatches` entry doesn't specify `requiredVersion`".to_string(),
+                    |required| format!("`CfgPatches` entry requires version {required}"),
                 ),
             ),
         ));

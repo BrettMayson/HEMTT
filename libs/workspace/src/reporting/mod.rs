@@ -2,10 +2,13 @@
 
 use std::fmt::Debug;
 
+mod char_index;
 mod definition;
 pub mod diagnostic;
+mod directives;
 mod expansion_metadata_store;
 mod files;
+mod fix;
 mod macro_expander;
 mod macros;
 mod output;
@@ -15,11 +18,16 @@ mod token;
 mod toml_lint;
 mod whitespace;
 
+pub use char_index::CharIndex;
 pub use codespan_reporting::diagnostic::Severity;
 pub use definition::{Definition, FunctionDefinition};
 pub use diagnostic::{Diagnostic, Label};
+pub use directives::{
+    Branch, BranchEdge, BranchId, Conditional, Directives, Suppression, without_comments,
+};
 pub use expansion_metadata_store::ExpansionMetadataStore;
 pub use files::{WorkspaceFile, WorkspaceFiles};
+pub use fix::Fix;
 pub use macro_expander::{ExpansionMetadata, MacroExpander};
 pub use macros::{MacroExpansionContext, MacroFrame};
 pub use output::Output;
@@ -78,6 +86,10 @@ pub trait Code: Send + Sync {
     fn suggestion(&self) -> Option<String> {
         None
     }
+    /// If the suggestion can replace the code that is labelled, and is not only an example
+    fn can_replace(&self) -> bool {
+        true
+    }
 
     /// A diagnostic for the LSP / terminal
     fn diagnostic(&self) -> Option<Diagnostic> {
@@ -97,6 +109,7 @@ pub trait Code: Send + Sync {
         if let Some(suggestion) = self.suggestion() {
             diag = diag.with_suggestion(suggestion);
         }
+        diag.can_replace = self.can_replace();
         diag = self.expand_diagnostic(diag);
         Some(diag)
     }

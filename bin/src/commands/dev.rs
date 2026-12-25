@@ -48,7 +48,7 @@ pub struct Command {
     pub(crate) global: crate::GlobalArgs,
 }
 
-#[derive(clap::Args, Debug)]
+#[derive(Clone, clap::Args, Debug)]
 #[allow(clippy::module_name_repetitions)]
 pub struct DevArgs {
     #[arg(long, short, action = clap::ArgAction::Append, verbatim_doc_comment)]
@@ -129,7 +129,7 @@ pub fn context(
         .map(|s| s.to_lowercase())
         .collect::<Vec<_>>();
 
-    let mut ctx = Context::new(
+    let ctx = Context::new(
         Some("dev"),
         if just.is_empty() {
             crate::context::PreservePrevious::Remove
@@ -138,8 +138,9 @@ pub fn context(
             crate::context::PreservePrevious::Keep
         },
         true,
-    )?
-    .filter(|a, config| {
+    )?;
+    super::check_just(&ctx, &just)?;
+    let mut ctx = ctx.filter(|a, config| {
         if !just.is_empty() && !just.contains(&a.name().to_lowercase()) {
             return false;
         }
