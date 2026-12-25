@@ -1,6 +1,6 @@
 use std::{collections::HashSet, ops::Range, sync::Arc};
 
-use hemtt_common::config::{LintConfig, ProjectConfig};
+use hemtt_common::config::{LintConfig, PreprocessorOptions, ProjectConfig};
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
@@ -78,7 +78,7 @@ impl LintRunner<LintData> for Runner {
     type Target = Config;
     fn run(
         &self,
-        _project: Option<&ProjectConfig>,
+        project: Option<&ProjectConfig>,
         config: &LintConfig,
         processed: Option<&Processed>,
         _runtime: &hemtt_common::config::RuntimeArguments,
@@ -88,6 +88,8 @@ impl LintRunner<LintData> for Runner {
         let Some(processed) = processed else {
             return Vec::new();
         };
+        let default = PreprocessorOptions::default();
+        let options = project.map_or(&default, ProjectConfig::preprocessor);
         let mut codes: Codes = Vec::new();
         let mut seen = HashSet::new();
         models::visit(target, &mut |class| {
@@ -109,7 +111,7 @@ impl LintRunner<LintData> for Runner {
             if info.empty {
                 return;
             }
-            let sections = Sections::of(&path);
+            let sections = Sections::of(&path, options);
             for selection in selections {
                 let name = selection.value();
                 if name.is_empty() {
@@ -157,7 +159,7 @@ enum Sections {
 }
 
 impl Sections {
-    fn of(model: &WorkspacePath) -> Self {
+    fn of(model: &WorkspacePath, options: &PreprocessorOptions) -> Self {
         let filename = model.filename();
         let name = filename
             .rsplit_once('.')
@@ -166,7 +168,7 @@ impl Sections {
         if models::has_other_config(&folder, name) {
             return Self::Unknown;
         }
-        let Some(config) = model_config::load(&folder, None) else {
+        let Some(config) = model_config::load(&folder, None, options) else {
             return Self::Unknown;
         };
         let Some(models) = config.class("CfgModels") else {

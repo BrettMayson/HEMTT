@@ -23,7 +23,7 @@ pub use project::{
     },
     inspector::InspectorOptions,
     lint::{LintConfig, LintConfigOverride, LintEnabled},
-    preprocessor::PreprocessorOptions,
+    preprocessor::{MacroDefinition, PreprocessorOptions},
     rapify::AutoAdd,
 };
 

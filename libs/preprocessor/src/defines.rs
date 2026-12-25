@@ -1,4 +1,8 @@
-use std::{cell::Cell, collections::HashMap, sync::Arc};
+use std::{
+    cell::Cell,
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use hemtt_workspace::{
     WorkspacePath,
@@ -12,6 +16,7 @@ pub enum DefineSource {
     Source(Vec<WorkspacePath>),
     Generated,
     Argument,
+    CommandLine,
 }
 
 type InnerDefines = HashMap<Arc<str>, (Arc<Token>, Definition, DefineSource)>;
@@ -31,6 +36,9 @@ pub struct Defines {
 
     /// `__A3_DEBUG__` was looked up
     debug_used: Cell<bool>,
+
+    /// Built-in macros that were defined or undefined on the command line
+    overridden: HashSet<Arc<str>>,
 }
 
 /// Defined by the game, as `1`, when started with `-debug`
@@ -99,6 +107,27 @@ impl Defines {
         self.debug_used.get()
     }
 
+    /// Define a macro from the command line, `None` is the same as a `#define` with only a name
+    ///
+    /// The position of the tokens is not used, see [`used_at`]
+    pub fn define_command_line(&mut self, name: Arc<Token>, value: Option<Vec<Arc<Token>>>) {
+        let key = name.to_string();
+        self.override_builtin(&key);
+        let definition = value.map_or(Definition::Unit, |value| Definition::Value(Arc::new(value)));
+        self.insert(&key, (name, definition, DefineSource::CommandLine));
+    }
+
+    /// Don't use the built-in macro, only a definition from the command line if there is one
+    pub fn override_builtin(&mut self, key: &str) {
+        if Self::is_builtin(key) {
+            self.overridden.insert(Arc::from(key));
+        }
+    }
+
+    pub fn can_undefine(key: &str) -> bool {
+        !BUILTIN_SPECIAL.contains(&key) && !BUILTIN_PROTEST.contains(&key)
+    }
+
     pub fn is_builtin(key: &str) -> bool {
         BUILTIN_GEN.contains(&key)
             || BUILTIN_SPECIAL.contains(&key)
@@ -116,13 +145,15 @@ impl Defines {
     }
 
     pub fn contains_key(&self, key: &str) -> bool {
-        if BUILTIN_GEN.contains(&key) {
-            return true;
-        }
-        if key == DEBUG_MACRO {
-            self.debug_used.set(true);
-            if self.debug {
+        if !self.overridden.contains(key) {
+            if BUILTIN_GEN.contains(&key) {
                 return true;
+            }
+            if key == DEBUG_MACRO {
+                self.debug_used.set(true);
+                if self.debug {
+                    return true;
+                }
             }
         }
         if let Some(last) = self.stack.last() {
@@ -142,6 +173,9 @@ impl Defines {
         site: Option<&Position>,
     ) -> Option<(Arc<Token>, Definition, DefineSource)> {
         let ident = key.to_string();
+        if self.overridden.contains(ident.as_str()) {
+            return self.get_readonly(&ident).map(|found| used_at(found, key));
+        }
         if ident == DEBUG_MACRO {
             self.debug_used.set(true);
             if self.debug {
@@ -294,7 +328,7 @@ impl Defines {
                 }
             }
         }
-        let ret = self.get_readonly(&ident);
+        let ret = self.get_readonly(&ident).map(|found| used_at(found, key));
         if let Some((_, Definition::Function(body), _)) = &ret {
             if key.position().path() != body.position().path() {
                 return ret;
@@ -402,4 +436,25 @@ impl Defines {
         similar.truncate(3);
         similar.into_iter().map(|(n, _)| n).collect::<Vec<_>>()
     }
+}
+
+/// Macros from the command line are not in a file. Like for the built-in ones,
+/// the tokens get the position of where the macro is used
+fn used_at(
+    (token, definition, source): (Arc<Token>, Definition, DefineSource),
+    key: &Arc<Token>,
+) -> (Arc<Token>, Definition, DefineSource) {
+    if source != DefineSource::CommandLine {
+        return (token, definition, source);
+    }
+    let definition = match definition {
+        Definition::Value(tokens) => Definition::Value(Arc::new(
+            tokens
+                .iter()
+                .map(|t| Arc::new(Token::new(t.symbol().clone(), key.position().clone())))
+                .collect(),
+        )),
+        other => other,
+    };
+    (key.clone(), definition, source)
 }

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
 #[allow(clippy::module_name_repetitions)]
@@ -9,6 +11,18 @@ pub struct PreprocessorOptions {
     ///
     /// Not configurable, used to build the debug code block of SQFC
     debug: bool,
+    /// Not configurable, from `--define-macro`
+    defined_macros: Arc<[MacroDefinition]>,
+    /// Not configurable, from `--undefine-macro`
+    undefined_macros: Arc<[String]>,
+}
+
+#[derive(PartialEq, Eq, Debug, Clone)]
+/// A macro that is defined before a file is preprocessed
+pub struct MacroDefinition {
+    pub name: String,
+    /// `None` is the same as a `#define` with only a name
+    pub value: Option<String>,
 }
 
 impl PreprocessorOptions {
@@ -36,6 +50,31 @@ impl PreprocessorOptions {
         self.debug = value;
         self
     }
+
+    #[must_use]
+    /// Macros that are defined before a file is preprocessed
+    ///
+    /// The last one is used if there are several with the same name
+    pub fn defined_macros(&self) -> &[MacroDefinition] {
+        &self.defined_macros
+    }
+
+    #[must_use]
+    /// Macros that are not defined before a file is preprocessed
+    ///
+    /// Takes precedence over [`PreprocessorOptions::defined_macros`]
+    pub fn undefined_macros(&self) -> &[String] {
+        &self.undefined_macros
+    }
+
+    #[must_use]
+    pub fn with_macros(self, defined: Vec<MacroDefinition>, undefined: Vec<String>) -> Self {
+        Self {
+            defined_macros: defined.into(),
+            undefined_macros: undefined.into(),
+            ..self
+        }
+    }
 }
 
 #[allow(clippy::module_name_repetitions)]
@@ -49,7 +88,7 @@ impl From<PreprocessorOptionsFile> for PreprocessorOptions {
     fn from(file: PreprocessorOptionsFile) -> Self {
         Self {
             runtime_macros: file.runtime_macros.unwrap_or(false),
-            debug: false,
+            ..Self::default()
         }
     }
 }

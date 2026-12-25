@@ -357,7 +357,7 @@ impl Processor {
                 #[allow(clippy::redundant_clone)] // behind hls feature flag
                 return Err(ExpectedFunctionOrValue::code(
                     ident.as_ref().clone(),
-                    source.as_ref().clone(),
+                    (define_source != DefineSource::CommandLine).then(|| source.as_ref().clone()),
                     stream
                         .peek()
                         .expect("peeked by caller")

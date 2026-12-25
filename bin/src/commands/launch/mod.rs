@@ -311,7 +311,7 @@ pub struct LaunchArgs {
     ///
     /// If unspecified, it will default to 1.
     instances: Option<u8>,
-    #[arg(long = "quick", short = 'Q')]
+    #[arg(long = "quick", short = 'Q', conflicts_with_all = ["define_macro", "undefine_macro"])]
     /// Skips the build step, launching the last built version
     ///
     /// Will throw an error if no build has been made, or no symlink exists.

@@ -128,6 +128,9 @@ pub struct CheckArgs {
     /// Can be used multiple times.
     /// Example: `hemtt check -L S14 -L unused_external`
     lints: Vec<String>,
+
+    #[clap(flatten)]
+    macros: super::MacroArgs,
 }
 
 impl Command {
@@ -154,6 +157,8 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
         crate::context::PreservePrevious::Remove,
         true,
     )?;
+
+    ctx = cmd.check.macros.apply(ctx);
 
     if cmd.check.pedantic {
         let runtime = ctx.config().runtime().clone().with_pedantic(true);

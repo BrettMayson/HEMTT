@@ -9,8 +9,8 @@ use crate::Error;
 pub struct ExpectedFunctionOrValue {
     /// The [`Token`] that was found
     token: Box<Token>,
-    /// The [`Token`] of the function
-    source: Box<Token>,
+    /// The [`Token`] of the function, `None` if it is from the command line
+    source: Option<Box<Token>>,
     /// Likely a function
     likely_function: bool,
 }
@@ -40,10 +40,19 @@ impl Code for ExpectedFunctionOrValue {
         }
     }
 
+    fn note(&self) -> Option<String> {
+        self.source
+            .is_none()
+            .then(|| "defined as a unit on the command line".to_string())
+    }
+
     fn expand_diagnostic(&self, diag: Diagnostic) -> Diagnostic {
+        let Some(source) = &self.source else {
+            return diag;
+        };
         diag.with_labels(vec![Label::secondary(
-            self.source.position().path().clone(),
-            self.source.position().span(),
+            source.position().path().clone(),
+            source.position().span(),
         )
         .with_message("defined as a unit")])
     }
@@ -51,7 +60,7 @@ impl Code for ExpectedFunctionOrValue {
 
 impl ExpectedFunctionOrValue {
     #[must_use]
-    pub const fn new(token: Box<Token>, source: Box<Token>, likely_function: bool) -> Self {
+    pub const fn new(token: Box<Token>, source: Option<Box<Token>>, likely_function: bool) -> Self {
         Self {
             token,
             source,
@@ -60,10 +69,10 @@ impl ExpectedFunctionOrValue {
     }
 
     #[must_use]
-    pub fn code(token: Token, source: Token, likely_function: bool) -> Error {
+    pub fn code(token: Token, source: Option<Token>, likely_function: bool) -> Error {
         Error::Code(Arc::new(Self::new(
             Box::new(token),
-            Box::new(source),
+            source.map(Box::new),
             likely_function,
         )))
     }
