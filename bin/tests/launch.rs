@@ -206,3 +206,80 @@ fn needs_a_mainprefix() {
     );
     launch(&[]).prints("BCLE5").fails();
 }
+
+/// The path of a file in the project as the game sees it, as printed by a dry run
+fn game_path(file: &str) -> String {
+    let root = std::env::current_dir().unwrap().display().to_string();
+    let root = if cfg!(windows) {
+        root
+    } else {
+        format!("Z:{}", root.replace('/', "\\"))
+    };
+    // the command is printed with escaped backslashes
+    format!("{}{file}", root.replace('\\', "\\\\"))
+}
+
+#[sealed_test]
+fn project_root_is_replaced_in_parameters() {
+    let _directory = project();
+    write(
+        ".hemtt/launch.toml",
+        r#"
+[base]
+parameters = ["-config={{HEMTT_PROJECT_ROOT}}/.hemtt/server.cfg"]
+[server]
+extends = "base"
+parameters = ["-name={{OTHER}}"]
+"#,
+    );
+    write(
+        "config/config.toml",
+        "[launch.profiles.logs]\nparameters = [\"-cfg={{HEMTT_PROJECT_ROOT}}/basic.cfg\"]\n",
+    );
+    launch(&[
+        "server",
+        "@logs",
+        "--",
+        "-bepath={{HEMTT_PROJECT_ROOT}}/my files",
+    ])
+    .succeeds()
+    // the quotes show each is a single argument, also with a space
+    .prints(&format!("\"-config={}\"", game_path("/.hemtt/server.cfg")))
+    .prints(&format!("\"-cfg={}\"", game_path("/basic.cfg")))
+    .prints(&format!("\"-bepath={}\"", game_path("/my files")))
+    .prints("-name={{OTHER}}")
+    .does_not_print("{{HEMTT_");
+}
+
+#[sealed_test]
+fn project_root_can_contain_spaces() {
+    let _directory = project();
+    let root = std::env::current_dir().unwrap().join("My Mods");
+    fs_err::create_dir(&root).unwrap();
+    for path in [".hemtt", "addons", "include", "mod.cpp", "README.md"] {
+        fs_err::rename(path, root.join(path)).unwrap();
+    }
+    std::env::set_current_dir(&root).unwrap();
+    let result = launch(&["--", "-config={{HEMTT_PROJECT_ROOT}}/server.cfg"]);
+    let expected = game_path("/server.cfg");
+    assert!(expected.contains("My Mods"));
+    result.succeeds().prints(&format!("\"-config={expected}\""));
+}
+
+#[sealed_test]
+fn unknown_placeholders_fail_before_building() {
+    let _directory = project();
+    write(
+        ".hemtt/launch.toml",
+        "[default]\nparameters = [\"-config={{HEMTT_ROOT}}/server.cfg\"]\n[empty]\n",
+    );
+    launch(&[])
+        .prints("BCLE13")
+        .prints("Unknown placeholder `{{HEMTT_ROOT}}`")
+        .does_not_print("Dry run")
+        .fails();
+    launch(&["empty", "--", "-name={{HEMTT_NOPE}}"])
+        .prints("BCLE13")
+        .fails();
+    assert!(!Path::new(".hemttout/dev").exists());
+}

@@ -18,8 +18,9 @@ use crate::{
             bcle1_preset_not_found::PresetNotFound, bcle4_arma_not_found::ArmaNotFound,
             bcle10_pointer_mod_not_found::PointerModNotFound,
             bcle11_pointer_not_found::PointerNotFound, bcle12_ace_not_loaded::AceNotLoaded,
+            bcle13_unknown_placeholder::UnknownPlaceholder,
         },
-        preset,
+        placeholders, preset,
     },
     report::Report,
 };
@@ -76,6 +77,15 @@ impl<'a> Launcher<'a> {
                     .collect::<Vec<_>>();
                 args.append(&mut options.parameters().to_vec());
                 args.append(&mut launch.passthrough.clone().unwrap_or_default());
+                let root = placeholders::project_root(&std::env::current_dir()?);
+                for arg in &mut args {
+                    match placeholders::substitute(arg, &root) {
+                        Ok(substituted) => *arg = substituted,
+                        Err(unknown) => {
+                            report.push(UnknownPlaceholder::code(unknown, arg.clone()));
+                        }
+                    }
+                }
                 args
             },
             arma3,
