@@ -1,6 +1,7 @@
 pub mod macros;
 
 use std::{
+    any::TypeId,
     collections::{BTreeSet, HashMap, HashSet},
     sync::Arc,
 };
@@ -52,7 +53,9 @@ pub trait LintRunner<D> {
     }
 }
 
-pub trait AnyLintRunner<D> {
+pub trait AnyLintRunner<D>: Send + Sync {
+    /// The type of the targets it runs for
+    fn target(&self) -> TypeId;
     fn run(
         &self,
         project: Option<&ProjectConfig>,
@@ -64,7 +67,11 @@ pub trait AnyLintRunner<D> {
     ) -> Codes;
 }
 
-impl<T: LintRunner<D>, D> AnyLintRunner<D> for T {
+impl<T: LintRunner<D> + Send + Sync, D> AnyLintRunner<D> for T {
+    fn target(&self) -> TypeId {
+        TypeId::of::<T::Target>()
+    }
+
     fn run(
         &self,
         project: Option<&ProjectConfig>,
@@ -89,7 +96,7 @@ pub trait LintGroupRunner<D> {
     fn run(
         &self,
         project: Option<&ProjectConfig>,
-        config: HashMap<String, LintConfig>,
+        config: &HashMap<String, LintConfig>,
         processed: Option<&Processed>,
         _runtime: &hemtt_common::config::RuntimeArguments,
         target: &Self::Target,
@@ -100,10 +107,12 @@ pub trait LintGroupRunner<D> {
 }
 
 pub trait AnyLintGroupRunner<D>: Send + Sync {
+    /// The type of the targets it runs for
+    fn target(&self) -> TypeId;
     fn run(
         &self,
         project: Option<&ProjectConfig>,
-        config: HashMap<String, LintConfig>,
+        config: &HashMap<String, LintConfig>,
         processed: Option<&Processed>,
         _runtime: &hemtt_common::config::RuntimeArguments,
         target: &dyn std::any::Any,
@@ -112,10 +121,14 @@ pub trait AnyLintGroupRunner<D>: Send + Sync {
 }
 
 impl<T: LintGroupRunner<D> + Send + Sync, D> AnyLintGroupRunner<D> for T {
+    fn target(&self) -> TypeId {
+        TypeId::of::<T::Target>()
+    }
+
     fn run(
         &self,
         project: Option<&ProjectConfig>,
-        config: HashMap<String, LintConfig>,
+        config: &HashMap<String, LintConfig>,
         processed: Option<&Processed>,
         runtime: &hemtt_common::config::RuntimeArguments,
         target: &dyn std::any::Any,
@@ -130,11 +143,25 @@ impl<T: LintGroupRunner<D> + Send + Sync, D> AnyLintGroupRunner<D> for T {
 }
 
 pub type Lints<D> = Vec<Arc<Box<dyn Lint<D>>>>;
+type LintWithConfig<D> = (Arc<Box<dyn Lint<D>>>, LintConfig);
+
+struct EnabledLint<D> {
+    lint: Arc<Box<dyn Lint<D>>>,
+    config: LintConfig,
+    runners: Vec<Box<dyn AnyLintRunner<D>>>,
+}
+
+struct EnabledGroup<D> {
+    configs: HashMap<String, LintConfig>,
+    runner: Box<dyn AnyLintGroupRunner<D>>,
+}
 
 #[allow(clippy::module_name_repetitions)]
 pub struct LintManager<D> {
-    lints: Lints<D>,
-    groups: Vec<(Lints<D>, Box<dyn AnyLintGroupRunner<D>>)>,
+    lints: Vec<EnabledLint<D>>,
+    /// The runners for each type of target, as the lint and one of its runners
+    runners: HashMap<TypeId, Vec<(usize, usize)>>,
+    groups: Vec<EnabledGroup<D>>,
     configs: HashMap<String, LintConfigOverride>,
     used_configs: HashSet<String>,
     runtime: RuntimeArguments,
@@ -149,6 +176,7 @@ impl<D> LintManager<D> {
     pub fn new(configs: HashMap<String, LintConfigOverride>, runtime: RuntimeArguments) -> Self {
         Self {
             lints: vec![],
+            runners: HashMap::new(),
             groups: vec![],
             configs,
             used_configs: HashSet::new(),
@@ -170,10 +198,7 @@ impl<D> LintManager<D> {
     /// # Errors
     /// Returns a list of codes if the lint config is invalid
     pub fn push(&mut self, lint: Arc<Box<dyn Lint<D>>>) -> Result<(), Codes> {
-        let lints: Lints<D> = vec![lint];
-        let lints = self.check_and_filter(lints)?;
-        self.lints.extend(lints);
-        Ok(())
+        self.extend(vec![lint])
     }
 
     /// Extend the manager with a list of lints
@@ -181,8 +206,20 @@ impl<D> LintManager<D> {
     /// # Errors
     /// Returns a list of codes if the lint config is invalid
     pub fn extend(&mut self, lints: Lints<D>) -> Result<(), Codes> {
-        let lints = self.check_and_filter(lints)?;
-        self.lints.extend(lints);
+        for (lint, config) in self.check_and_filter(lints)? {
+            let runners = lint.runners();
+            for (index, runner) in runners.iter().enumerate() {
+                self.runners
+                    .entry(runner.target())
+                    .or_default()
+                    .push((self.lints.len(), index));
+            }
+            self.lints.push(EnabledLint {
+                lint,
+                config,
+                runners,
+            });
+        }
         Ok(())
     }
 
@@ -195,16 +232,19 @@ impl<D> LintManager<D> {
         lints: Lints<D>,
         runner: Box<dyn AnyLintGroupRunner<D>>,
     ) -> Result<(), Codes> {
-        let lints = self.check_and_filter(lints)?;
-        self.groups.push((lints, runner));
+        let configs = self
+            .check_and_filter(lints)?
+            .into_iter()
+            .map(|(lint, config)| (lint.ident().to_string(), config))
+            .collect::<HashMap<_, _>>();
+        if !configs.is_empty() {
+            self.groups.push(EnabledGroup { configs, runner });
+        }
         Ok(())
     }
 
-    /// Check if the lints are valid
-    ///
-    /// # Errors
-    /// Returns a list of lints that are enabled OR codes if the lint config is invalid
-    pub fn check_and_filter(&mut self, lints: Lints<D>) -> Result<Lints<D>, Codes> {
+    /// Returns the lints that are enabled with their config, or codes if the config is invalid
+    fn check_and_filter(&mut self, lints: Lints<D>) -> Result<Vec<LintWithConfig<D>>, Codes> {
         fn enabled(ident: &str, config: &LintConfig, runtime: &RuntimeArguments) -> bool {
             config.enabled() == LintEnabled::Enabled
                 || (runtime.is_pedantic() && config.enabled() == LintEnabled::Pedantic)
@@ -214,7 +254,7 @@ impl<D> LintManager<D> {
         let mut errors: Codes = vec![];
         for lint in lints {
             self.known.insert(lint.ident());
-            if self.lints.iter().any(|l| l.ident() == lint.ident()) {
+            if self.lints.iter().any(|l| l.lint.ident() == lint.ident()) {
                 errors.push(Arc::new(InvalidLintConfig {
                     message: format!("Lint `{}` already exists", lint.ident()),
                 }));
@@ -241,7 +281,7 @@ impl<D> LintManager<D> {
                 }
             }
             if enabled(lint.ident(), &config, &self.runtime) {
-                enabled_lints.push(lint);
+                enabled_lints.push((lint, config));
             }
         }
         if errors.is_empty() {
@@ -251,15 +291,17 @@ impl<D> LintManager<D> {
         }
     }
 
-    pub fn run(
+    pub fn run<T: std::any::Any>(
         &self,
         data: &D,
         project: Option<&ProjectConfig>,
         processed: Option<&Processed>,
-        target: &dyn std::any::Any,
+        target: &T,
     ) -> Codes {
+        let typ = TypeId::of::<T>();
+        let mut codes = Codes::new();
         // lints for the whole project don't have a file, the addons kept what is suppressed
-        let of_addons = target
+        let of_addons = (target as &dyn std::any::Any)
             .downcast_ref::<Vec<Addon>>()
             .filter(|_| processed.is_none())
             .map_or_else(Vec::new, |addons| {
@@ -269,46 +311,41 @@ impl<D> LintManager<D> {
                     .collect::<Vec<_>>()
             });
         let suppressions = processed.map_or(of_addons.as_slice(), Processed::suppressions);
-        self.lints
+        for (lint, runner) in self.runners.get(&typ).into_iter().flatten() {
+            let lint = &self.lints[*lint];
+            let mut found = lint.runners[*runner].run(
+                project,
+                &lint.config,
+                processed,
+                &self.runtime,
+                target,
+                data,
+            );
+            found.retain(|code| !self.is_suppressed(lint.lint.ident(), code, suppressions));
+            codes.append(&mut found);
+        }
+        for group in self
+            .groups
             .iter()
-            .flat_map(|lint| {
-                let config = self
-                    .configs
-                    .get(lint.ident())
-                    .cloned()
-                    .map_or_else(|| lint.default_config(), |c| c.apply(lint.default_config()));
-                lint.runners()
-                    .iter()
-                    .flat_map(|runner| {
-                        runner.run(project, &config, processed, &self.runtime, target, data)
-                    })
-                    .filter(|code| !self.is_suppressed(lint.ident(), code, suppressions))
-                    .collect::<Codes>()
-            })
-            .chain(self.groups.iter().flat_map(|(lints, runner)| {
-                let mut configs = HashMap::with_capacity(lints.len());
-                for lint in lints {
-                    let config = self
-                        .configs
-                        .get(lint.ident())
-                        .cloned()
-                        .map_or_else(|| lint.default_config(), |c| c.apply(lint.default_config()));
-                    configs.insert(lint.ident().to_string(), config);
-                }
-                if configs.is_empty() {
-                    return vec![];
-                }
-                let mut codes =
-                    runner.run(project, configs, processed, &self.runtime, target, data);
-                // only the link of a code has which lint of the group it is from
-                codes.retain(|code| {
-                    code.link()
-                        .and_then(|link| link.rsplit_once('#'))
-                        .is_none_or(|(_, lint)| !self.is_suppressed(lint, code, suppressions))
-                });
-                codes
-            }))
-            .collect()
+            .filter(|group| group.runner.target() == typ)
+        {
+            let mut found = group.runner.run(
+                project,
+                &group.configs,
+                processed,
+                &self.runtime,
+                target,
+                data,
+            );
+            // only the link of a code has which lint of the group it is from
+            found.retain(|code| {
+                code.link()
+                    .and_then(|link| link.rsplit_once('#'))
+                    .is_none_or(|(_, lint)| !self.is_suppressed(lint, code, suppressions))
+            });
+            codes.append(&mut found);
+        }
+        codes
     }
 
     fn is_suppressed(
@@ -368,7 +405,7 @@ impl<D> LintManager<D> {
             .keys()
             .filter(|config| !self.used_configs.contains(*config))
             .map(|config| {
-                let possible = self.lints.iter().find_map(|lint| {
+                let possible = self.lints.iter().find_map(|EnabledLint { lint, .. }| {
                     if config.eq_ignore_ascii_case(
                         format!("{}{:02}", lint_prefix, lint.sort() / 10).as_str(),
                     ) || config.eq_ignore_ascii_case(
@@ -594,15 +631,10 @@ mod tests {
 
     #[test]
     fn lint_manager() {
-        let manager = LintManager {
-            lints: vec![Arc::new(Box::new(LintA)), Arc::new(Box::new(LintB))],
-            groups: vec![],
-            configs: HashMap::new(),
-            used_configs: HashSet::new(),
-            runtime: RuntimeArguments::default(),
-            group: None,
-            known: BTreeSet::new(),
-        };
+        let mut manager = LintManager::new(HashMap::new(), RuntimeArguments::default());
+        manager
+            .extend(vec![Arc::new(Box::new(LintA)), Arc::new(Box::new(LintB))])
+            .unwrap_or_else(|_| panic!("the lints are valid"));
 
         let target_a = TypeA;
         let target_b = TypeB;

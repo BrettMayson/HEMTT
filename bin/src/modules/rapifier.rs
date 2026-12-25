@@ -69,6 +69,7 @@ impl Module for Rapifier {
         let auto_added_units = AtomicUsize::new(0);
         let auto_added_weapons = AtomicUsize::new(0);
 
+        let held = ctx.workspace_path().hold();
         let progress = progress_bar(entries.len() as u64).with_message("Rapifying Configs");
         let reports = entries
             .par_iter()
@@ -94,6 +95,7 @@ impl Module for Rapifier {
             info!("Auto-added {} weapons", auto_added_weapons);
         }
         report.extend(lint_all(Some(ctx.config()), &ctx.addons().to_vec()));
+        drop(held);
         Ok(report)
     }
 }

@@ -5,6 +5,7 @@ use std::{
 };
 
 use hemtt_workspace::reporting::Code;
+use rayon::iter::{IntoParallelIterator, ParallelIterator};
 
 use crate::{context::Context, report::Report, should_check_bom};
 
@@ -20,24 +21,25 @@ pub struct BOMCheck {}
 /// # Errors
 /// [`crate::Error::Io`] if a file cannot be read
 pub fn files_with_bom(root: &Path) -> Result<Vec<PathBuf>, crate::Error> {
-    let mut found = Vec::new();
-    for entry in walkdir::WalkDir::new(root)
+    let files = walkdir::WalkDir::new(root)
         .into_iter()
         .filter_map(std::result::Result::ok)
         .filter(|e| e.file_type().is_file())
         .filter(|e| !e.path().display().to_string().contains(".hemttout"))
-        .filter(|e| should_check_bom(e.path()))
-    {
-        let mut buffer = [0; 3];
-        let mut file = fs_err::File::open(entry.path())?;
-        if file.read_exact(&mut buffer).is_err() {
-            continue;
-        }
-        if buffer == [0xEF, 0xBB, 0xBF] {
-            found.push(entry.path().to_path_buf());
-        }
-    }
-    Ok(found)
+        .map(walkdir::DirEntry::into_path)
+        .filter(|path| should_check_bom(path))
+        .collect::<Vec<_>>();
+    files
+        .into_par_iter()
+        .map(|path| Ok(has_bom(&path)?.then_some(path)))
+        .filter_map(Result::transpose)
+        .collect()
+}
+
+fn has_bom(path: &Path) -> Result<bool, crate::Error> {
+    let mut buffer = [0; 3];
+    let mut file = fs_err::File::open(path)?;
+    Ok(file.read_exact(&mut buffer).is_ok() && buffer == [0xEF, 0xBB, 0xBF])
 }
 
 impl Module for BOMCheck {

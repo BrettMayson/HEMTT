@@ -24,6 +24,7 @@ pub struct Processed {
     output: String,
     clean_output: String,
     clean_output_line_indexes: Vec<(usize, usize)>,
+    clean_char_index: CharIndex,
     total_chars: usize,
     char_index: CharIndex,
 
@@ -303,6 +304,7 @@ pub fn clean_output(processed: &mut Processed) {
         clean_cursor += chars;
         comitted_line += 1;
     }
+    processed.clean_char_index = CharIndex::new(&output);
     processed.clean_output = output;
     processed.clean_output_line_indexes = indexes;
 }
@@ -343,6 +345,7 @@ impl Processed {
             output: processing.output,
             clean_output: String::new(),
             clean_output_line_indexes: Vec::new(),
+            clean_char_index: CharIndex::default(),
             line_offsets: processing.line_offsets,
             mappings_interval: processing
                 .mappings
@@ -629,12 +632,11 @@ impl Processed {
                 .get(idx)
                 .copied()
                 .unwrap_or((0, 0));
+            let chars = last_start.1 - 1 + (target - last_start.0);
             processed
-                .clean_output
-                .chars()
-                .take(last_start.1 - 1 + (target - last_start.0))
-                .map(char::len_utf8)
-                .sum::<usize>()
+                .clean_char_index
+                .to_byte(chars)
+                .min(processed.clean_output.len())
                 + 1
         }
         let start = find_point(self, span.start);
