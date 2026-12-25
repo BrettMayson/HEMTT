@@ -24,6 +24,14 @@ impl Stringtables {
     }
 }
 
+fn is_stringtable(path: &WorkspacePath) -> bool {
+    let name = path.filename().to_lowercase();
+    if name == "stringtable.csv" || name == "stringtable.bin" {
+        warn!("Stringtable [{}] will not be linted", path.as_str());
+    }
+    name == "stringtable.xml"
+}
+
 impl Module for Stringtables {
     fn name(&self) -> &'static str {
         "Stringtables"
@@ -48,21 +56,22 @@ impl Module for Stringtables {
             if !ctx.workspace_path().join(root)?.exists()? {
                 continue;
             }
-            paths.extend(
-                ctx.workspace_path()
-                    .join(root)
-                    .expect("vfs issue")
-                    .walk_dir()
-                    .expect("vfs issue")
-                    .into_iter()
-                    .filter(|p| {
-                        let lower = p.filename().to_lowercase();
-                        if lower == "stringtable.csv" || lower == "stringtable.bin" {
-                            warn!("Stringtable [{}] will not be linted", p.as_str());
-                        }
-                        lower == "stringtable.xml"
-                    }),
-            );
+            // several folders are searched at the same time
+            let found = ctx
+                .workspace_path()
+                .join(root)?
+                .read_dir()?
+                .into_par_iter()
+                .map(|entry| {
+                    let files = if entry.is_dir()? {
+                        entry.walk_dir()?
+                    } else {
+                        vec![entry]
+                    };
+                    Ok(files.into_iter().filter(is_stringtable).collect())
+                })
+                .collect::<Result<Vec<Vec<_>>, Error>>()?;
+            paths.extend(found.into_iter().flatten());
         }
         let length = paths.len();
         let progress = progress_bar(length as u64).with_message("Processing Stringtables");

@@ -48,6 +48,14 @@ fn config(pbo: &mut ReadablePbo<fs_err::File>) -> String {
         .to_string()
 }
 
+/// The main thread is the only one that can do any work then
+#[sealed_test]
+fn one_thread() {
+    let _directory = cba_project();
+    run(&["check", "-t", "1"]).succeeds();
+    run(&["release", "-t", "1"]).succeeds();
+}
+
 #[sealed_test]
 fn checks_clean() {
     let _directory = cba_project();
