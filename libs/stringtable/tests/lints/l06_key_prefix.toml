@@ -1,0 +1,8 @@
+name = "Test"
+prefix = "test"
+
+[lints.stringtables.key_prefix]
+options.ignore = [
+    "mymod_h*",
+    "$str_mymod_dollar",
+]

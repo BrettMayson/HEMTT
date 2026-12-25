@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Project name="test">
+    <Package name="test">
+        <Key ID="STR_MyMod_Upper">
+            <English>Übersetzung</English>
+        </Key>
+        <Key ID="str_mymod_lower">
+            <English>Lower case is fine</English>
+        </Key>
+        <!-- <Key ID="MyMod_Hello"> is commented out here -->
+        <Key ID="MyMod_Hello">
+            <English>Hello</English>
+        </Key>
+        <Container name="outer">
+            <Key ID="$STR_MyMod_Dollar">
+                <English>Dollar</English>
+            </Key>
+            <Container name="inner">
+                <Key ID="MyMod_Nested">
+                    <English>Nested</English>
+                </Key>
+            </Container>
+        </Container>
+    </Package>
+</Project>
