@@ -2,6 +2,7 @@ use std::{env::temp_dir, path::PathBuf, sync::Arc};
 
 use hemtt_common::config::{GlobalConfig, ProjectConfig};
 use hemtt_workspace::{LayerType, SourceDatabase, Workspace, WorkspacePath, addons::Addon};
+use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 
 use crate::error::Error;
 
@@ -223,6 +224,28 @@ impl Context {
     #[must_use]
     pub fn all_addons(&self) -> &[Addon] {
         &self.all_addons
+    }
+
+    /// Find something in every addon, several are searched at the same time
+    ///
+    /// The result is in the order of the addons
+    ///
+    /// # Errors
+    /// The error of the first addon that has one
+    pub fn find_in_addons<'a, T: Send>(
+        &'a self,
+        find: impl Fn(&'a Addon) -> Result<Vec<T>, Error> + Send + Sync,
+    ) -> Result<Vec<T>, Error> {
+        let found = self
+            .addons
+            .par_iter()
+            .map(find)
+            .collect::<Vec<Result<Vec<T>, Error>>>();
+        let mut all = Vec::new();
+        for found in found {
+            all.extend(found?);
+        }
+        Ok(all)
     }
 
     #[must_use]

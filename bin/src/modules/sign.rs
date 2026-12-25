@@ -38,6 +38,10 @@ impl Module for Sign {
         "Sign"
     }
 
+    fn asks(&self) -> bool {
+        true
+    }
+
     fn check(&self, ctx: &Context) -> Result<Report, Error> {
         let mut report = Report::new();
 
