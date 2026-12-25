@@ -87,7 +87,9 @@ impl LintRunner<LintData> for Runner {
         let Expression::Code(body) = lhs.as_ref() else {
             return Vec::new();
         };
-        if body_uses_for_each_index(body) {
+        if body_uses_for_each_index(body)
+            || processed.left_out_has(body.block_span(processed), &["_forEachIndex"])
+        {
             return Vec::new();
         }
         // no loop is needed at all, which `delete_each` reports

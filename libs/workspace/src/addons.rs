@@ -14,7 +14,7 @@ use tracing::{trace, warn};
 use crate::WorkspacePath;
 use crate::position::Position;
 use crate::remote_exec::RemoteExec;
-use crate::reporting::{Code, Mapping};
+use crate::reporting::{Code, Mapping, Suppression};
 
 #[derive(thiserror::Error, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -307,6 +307,7 @@ pub struct BuildData {
     functions_mentioned: Arc<Mutex<Vec<MentionedFunctions>>>,
     magazine_well_info: Arc<Mutex<MagazineWellInfo>>,
     config_dependencies: Arc<Mutex<Vec<ConfigDependencies>>>,
+    suppressions: Arc<Mutex<Vec<Suppression>>>,
 }
 
 impl BuildData {
@@ -321,6 +322,7 @@ impl BuildData {
             functions_mentioned: Arc::new(Mutex::new(Vec::new())),
             magazine_well_info: Arc::new(Mutex::new((Vec::new(), Vec::new()))),
             config_dependencies: Arc::new(Mutex::new(Vec::new())),
+            suppressions: Arc::default(),
         }
     }
 
@@ -384,6 +386,29 @@ impl BuildData {
     /// Fetches the dependencies of each config in the addon
     pub fn config_dependencies(&self) -> Arc<Mutex<Vec<ConfigDependencies>>> {
         self.config_dependencies.clone()
+    }
+
+    /// Adds where lints are suppressed in a file of the addon
+    ///
+    /// # Panics
+    /// Panics if the lock is poisoned
+    pub fn add_suppressions(&self, suppressions: Vec<Suppression>) {
+        self.suppressions
+            .lock()
+            .expect("the suppressions lock is poisoned")
+            .extend(suppressions);
+    }
+
+    #[must_use]
+    /// Fetches where lints are suppressed in the files of the addon
+    ///
+    /// # Panics
+    /// Panics if the lock is poisoned
+    pub fn suppressions(&self) -> Vec<Suppression> {
+        self.suppressions
+            .lock()
+            .expect("the suppressions lock is poisoned")
+            .clone()
     }
 }
 

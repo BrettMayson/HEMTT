@@ -134,8 +134,10 @@ fn version(ctx: &Context) -> Version {
 mod tests {
     use clap::Parser as _;
     use hemtt_common::capture::OutputCapture;
+    // the whole output of the process is captured, other tests would be in it
+    use sealed_test::prelude::*;
 
-    #[test]
+    #[sealed_test]
     fn enumerate() {
         let _directory =
             hemtt_test::directory::TemporaryDirectory::copy(&std::path::PathBuf::from(format!(
@@ -157,10 +159,10 @@ mod tests {
             snapshot.push_str(&detail_output);
             snapshot.push('\n');
         }
-        insta::assert_snapshot!(snapshot);
+        insta::assert_snapshot!("enumerate", snapshot);
     }
 
-    #[test]
+    #[sealed_test]
     fn invalid() {
         let _directory =
             hemtt_test::directory::TemporaryDirectory::copy(&std::path::PathBuf::from(format!(
@@ -174,6 +176,6 @@ mod tests {
             "expected an invalid value error, got {result:?}"
         );
         let output = capture.finish();
-        insta::assert_snapshot!(output);
+        insta::assert_snapshot!("invalid", output);
     }
 }

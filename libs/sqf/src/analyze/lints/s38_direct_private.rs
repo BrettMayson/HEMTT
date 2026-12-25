@@ -82,13 +82,16 @@ impl LintRunner<LintData> for Runner {
                 Statement::AssignGlobal(var, _, assignment_span)
                 | Statement::AssignLocal(var, _, assignment_span) => {
                     if let Some((declared_var, declaration_span)) = pending.iter().find_map(|(name, span)| (name == var).then_some((name.clone(), span.clone()))) {
-                        codes.push(Arc::new(CodeS38DirectPrivate::new(
-                            declared_var,
-                            declaration_span,
-                            assignment_span.clone(),
-                            processed,
-                            config.severity(),
-                        )));
+                        // with other macros it is assigned somewhere else
+                        if processed.is_there_with(assignment_span.start, declaration_span.start) {
+                            codes.push(Arc::new(CodeS38DirectPrivate::new(
+                                declared_var,
+                                declaration_span,
+                                assignment_span.clone(),
+                                processed,
+                                config.severity(),
+                            )));
+                        }
                         pending.retain(|(name, _)| name != var);
                     }
                 }

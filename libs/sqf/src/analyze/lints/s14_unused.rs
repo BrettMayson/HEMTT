@@ -8,7 +8,7 @@ use crate::{
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
-    reporting::{Code, Codes, Diagnostic, Processed, Severity},
+    reporting::{Code, Codes, Diagnostic, Processed, Severity, without_comments},
 };
 use std::{collections::HashSet, ops::Range, sync::Arc};
 
@@ -47,7 +47,7 @@ private _z = 5; // and never used
 
 Checks for variables that are never used.
 
-Variables that are in the source but not in the code that is left after preprocessing, like in `TRACE_1("",_z)` without debug mode, are not reported. Neither are variables that are mentioned in a string that could be code. Strings that are known to be code, like the condition of `configProperties`, are checked like other code.
+Variables that are in the source but not in the code that is left after preprocessing, like in `TRACE_1("",_z)` without debug mode, or in an `#ifdef` that is left out, are not reported. Neither are variables that are mentioned in a string that could be code. Strings that are known to be code, like the condition of `configProperties`, are checked like other code.
 
 ### Ignoring False Positives
 
@@ -122,6 +122,8 @@ impl LintRunner<LintData> for Runner {
                             .iter()
                             .any(|code| !mentions(code, var).is_empty())
                     || removed_by_preprocessor(processed, var, range.start)
+                    // files that are included can have it too
+                    || processed.left_out_has(0..usize::MAX, &[var.as_str()])
                 {
                     continue;
                 }
@@ -221,38 +223,6 @@ fn mentions(source: &str, var: &str) -> Vec<usize> {
         .collect()
 }
 
-fn without_comments(source: &str) -> String {
-    let mut out = String::with_capacity(source.len());
-    let mut rest = source;
-    let mut quote = None;
-    while let Some(c) = rest.chars().next() {
-        if quote.is_none() {
-            let end = if rest.starts_with("//") {
-                Some(rest.find('\n').unwrap_or(rest.len()))
-            } else if rest.starts_with("/*") {
-                Some(rest.find("*/").map_or(rest.len(), |end| end + 2))
-            } else {
-                None
-            };
-            if let Some(end) = end {
-                out.push(' ');
-                rest = &rest[end..];
-                continue;
-            }
-        }
-        if c == '"' || c == '\'' {
-            if quote == Some(c) {
-                quote = None;
-            } else if quote.is_none() {
-                quote = Some(c);
-            }
-        }
-        out.push(c);
-        rest = &rest[c.len_utf8()..];
-    }
-    out
-}
-
 #[allow(clippy::module_name_repetitions)]
 pub struct CodeS14Unused {
     span: Range<usize>,
@@ -317,18 +287,10 @@ impl CodeS14Unused {
 
 #[cfg(test)]
 mod tests {
-    use super::{mentions, without_comments};
+    use super::mentions;
 
     #[test]
     fn mentions_of_a_variable() {
         assert_eq!(mentions("_a = _ab + _A; b_a", "_a"), [0, 11]);
-    }
-
-    #[test]
-    fn comments_are_not_code() {
-        assert_eq!(
-            without_comments("a /* b */ c // d\n\"// e\" 'f\"/*' g"),
-            "a   c  \n\"// e\" 'f\"/*' g"
-        );
     }
 }

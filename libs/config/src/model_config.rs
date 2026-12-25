@@ -42,8 +42,7 @@ pub fn load(folder: &WorkspacePath, own: Option<&Config>) -> Option<Resolved> {
             continue;
         };
         let processed = Processor::run(&path, &PreprocessorOptions::default()).ok()?;
-        let (config, errors) =
-            chumsky::Parser::parse_recovery(&crate::parse::config(), processed.as_str());
+        let (config, errors) = crate::parse::parse(&processed);
         if !errors.is_empty() {
             return None;
         }

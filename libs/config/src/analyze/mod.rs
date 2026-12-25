@@ -237,7 +237,8 @@ pub fn lint_all(project: Option<&ProjectConfig>, addons: &Vec<Addon>) -> Codes {
     let mut manager = LintManager::new(
         project.map_or_else(Default::default, |project| project.lints().config().clone()),
         project.map_or_else(RuntimeArguments::default, |p| p.runtime().clone()),
-    );
+    )
+    .with_group("config");
     let _e = manager.extend(
         crate::analyze::CONFIG_LINTS
             .iter()

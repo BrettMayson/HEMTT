@@ -45,6 +45,8 @@ lint!(c12_math_could_be_unquoted);
 lint!(c13_config_this_call);
 lint!(c14_unused_external);
 lint!(c14_macro_external);
+lint!(c14_conditional_external);
+lint!(pragma_suppress);
 lint!(c14_many_unused_external);
 lint!(c15_cfgpatches_scope);
 lint!(c17_extra_semicolon);

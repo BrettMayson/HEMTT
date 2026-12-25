@@ -39,6 +39,15 @@ private _fnc_check = {
 
 Nothing after `throw`, `break`, `breakWith`, `breakOut`, `breakTo`, `continue` or `continueWith` runs in the same scope. This also applies to `if (true) exitWith {}`, which is sometimes left behind after testing.
 
+Code is also reached when what leaves the scope is only there because of an `#if`, `#ifdef` or `#ifndef` that the code is not in, or when the condition is a macro. With other macros it does run.
+
+```sqf
+#ifndef MYPROJECT_PERFORMANCE_COUNTERS
+if (true) exitWith { hint "counters are not enabled" };
+#endif
+hint "not reported";
+```
+
 The game ignores `break` and `continue` when there is no loop, and `breakTo` with the name of the scope it is already in. The code after these does run, so they are not reported. A function can also be called from a loop, so only loops in the same file are considered.
 "#
     }
@@ -65,7 +74,12 @@ impl LintRunner<LintData> for Runner {
         let Some(processed) = processed else {
             return Vec::new();
         };
-        report(target, leaves_scope, processed, config)
+        report(
+            target,
+            |before, last| leaves_scope(before, last, processed),
+            processed,
+            config,
+        )
             .into_iter()
             .collect()
     }
@@ -107,6 +121,8 @@ impl LintRunner<LintData> for LoopRunner {
 
 /// Report what is after the first statement that leaves.
 ///
+/// Unless that is only sometimes there, because of an `#ifdef` that what is after it is not in.
+///
 /// `leaves` gets the statements before it, and the statement.
 fn report(
     target: &Statements,
@@ -115,18 +131,26 @@ fn report(
     config: &LintConfig,
 ) -> Option<Arc<dyn Code>> {
     let content = target.content();
-    let (index, command) = content
-        .iter()
-        .enumerate()
-        .find_map(|(index, statement)| Some((index, leaves(&content[..index], statement)?)))?;
-    let next = content.get(index + 1)?;
+    let (index, next, command) = content.windows(2).enumerate().find_map(|(index, pair)| {
+        let [statement, next] = pair else {
+            return None;
+        };
+        let command = leaves(&content[..index], statement)?;
+        processed
+            .is_there_with(statement.span().start, next.span().start)
+            .then_some((index, next, command))
+    })?;
+    let to = processed
+        .branch_end(content[index].span().start)
+        .unwrap_or(usize::MAX)
+        .min(target.span().end);
     let span = match next {
         Statement::Expression(expression, _) => expression.full_span(),
         _ => next.span().clone(),
     };
     Some(Arc::new(CodeS66UnreachableCode::new(
         span,
-        unreachable(processed, content[index].span().end, target.span().end),
+        unreachable(processed, content[index].span().end, to),
         command,
         processed,
         config.severity(),
@@ -239,7 +263,11 @@ fn unreachable(processed: &Processed, from: usize, to: usize) -> Option<Label> {
 }
 
 /// The command that always leaves the scope the statement is in
-fn leaves_scope(before: &[Statement], statement: &Statement) -> Option<&'static str> {
+fn leaves_scope(
+    before: &[Statement],
+    statement: &Statement,
+    processed: &Processed,
+) -> Option<&'static str> {
     let Statement::Expression(expression, _) = statement else {
         return None;
     };
@@ -253,10 +281,11 @@ fn leaves_scope(before: &[Statement], statement: &Statement) -> Option<&'static 
                 return Some("breakOut");
             }
             if name.eq_ignore_ascii_case("exitWith")
-                && let Expression::UnaryCommand(UnaryCommand::Named(command), condition, _) =
+                && let Expression::UnaryCommand(UnaryCommand::Named(command), condition, span) =
                     &**lhs
                 && command.eq_ignore_ascii_case("if")
-                && matches!(**condition, Expression::Boolean(true, _))
+                && let Expression::Boolean(true, value) = &**condition
+                && !is_macro_in(processed, value.start, span.start)
             {
                 return Some("if (true) exitWith");
             }
@@ -264,6 +293,17 @@ fn leaves_scope(before: &[Statement], statement: &Statement) -> Option<&'static 
         }
         _ => None,
     }
+}
+
+/// If a value is from a macro that the command using it is not in, it can be something else then
+fn is_macro_in(processed: &Processed, value: usize, command: usize) -> bool {
+    let from = |offset| {
+        processed
+            .mapping(offset)
+            .filter(|mapping| mapping.was_macro())
+            .map(|mapping| (mapping.source(), mapping.original_start()))
+    };
+    from(value).is_some_and(|value| from(command) != Some(value))
 }
 
 /// If `breakTo` goes to another scope, it does nothing with the name of the one it is in

@@ -5,8 +5,7 @@
 
 use std::{ops::Range, path::Path};
 
-use chumsky::error::Simple;
-use hemtt_workspace::reporting::Processed;
+use hemtt_workspace::reporting::{CharIndex, Processed};
 
 use super::{database::Database, lexer};
 use crate::{BinaryCommand, Expression, Statements, StringWrapper, UnaryCommand};
@@ -190,22 +189,24 @@ fn parse(
         positions[span.start.min(last)]..positions[span.end.min(last)]
     };
 
-    let mut tokens = lexer::run(content).map_err(|errors| {
+    let index = CharIndex::new(content);
+    let mut tokens = lexer::run(content, &index).map_err(|errors| {
         errors
             .first()
-            .map_or_else(|| span.clone(), |error| in_file(error.span()))
+            .map_or_else(|| span.clone(), |error| in_file(error.span().clone()))
     })?;
     lexer::strip_comments(&mut tokens);
     lexer::strip_noop(&mut tokens);
     let tokens = tokens
         .into_iter()
-        .map(|(token, span)| (token, in_file(span)));
-    super::run_for_tokens(database, processed, tokens).map_err(|errors| {
+        .map(|(token, span)| (token, in_file(span)))
+        .collect::<Vec<_>>();
+    super::run_for_tokens(database, processed, &tokens).map_err(|errors| {
         errors
             .first()
-            .map(Simple::span)
+            .map(|error| error.span().clone())
             // the end of the code is the end of the file for the parser
-            .filter(|error: &Range<usize>| error.end <= span.end)
+            .filter(|error| error.end < span.end)
             .unwrap_or_else(|| span.clone())
     })
 }

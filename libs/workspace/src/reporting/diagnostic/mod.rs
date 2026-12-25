@@ -73,9 +73,9 @@ impl Diagnostic {
         let mut diag = Self::new(code.ident(), code.message()).set_severity(code.severity());
 
         // Error out out bounds, will never show, just use last char
-        if span.start == processed.as_str().len() {
-            span.start = processed.as_str().len() - 1;
-            span.end = processed.as_str().len() - 1;
+        if span.start >= processed.output_chars() {
+            span.start = processed.output_chars().saturating_sub(1);
+            span.end = span.start;
         }
         let map_start = processed.mapping_no_macros(span.start)?;
         let map_file = processed.source(map_start.source())?;
@@ -112,9 +112,9 @@ impl Diagnostic {
         let mut diag = Self::new(code.ident(), code.message()).set_severity(code.severity());
 
         // Error out out bounds, will never show, just use last char
-        if span.start == processed.as_str().len() {
-            span.start = processed.as_str().len() - 1;
-            span.end = processed.as_str().len() - 1;
+        if span.start >= processed.output_chars() {
+            span.start = processed.output_chars().saturating_sub(1);
+            span.end = span.start;
         }
         let map_start = processed.mapping(span.start)?;
         let map_end = processed.mapping(span.end)?;
@@ -131,6 +131,10 @@ impl Diagnostic {
                 map_start,
                 map_end,
                 processed.mapping(span.end.saturating_sub(1)),
+            )
+            && !processed.has_directive(
+                &map_file.0,
+                &(map_start.original_start()..map_end.original_start()),
             );
         diag.link = code.link().map(std::string::ToString::to_string);
         if let Some(note) = code.note() {

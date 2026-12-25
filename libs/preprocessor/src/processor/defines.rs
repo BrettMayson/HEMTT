@@ -297,9 +297,9 @@ impl Processor {
                     callsite.clone(),
                     function.args().len(),
                 );
-                // Store metadata keyed by the token's span for later registration
+                // Where it is in the output is only known at the end
                 self.metadata_by_token
-                    .insert(ident.position().span(), metadata);
+                    .insert(ident.position().clone(), metadata);
                 self.macro_expander.pop_expansion();
 
                 buffer.push(Output::Macro(ident.clone(), layer));
@@ -344,9 +344,9 @@ impl Processor {
                         callsite.clone(),
                         0,
                     );
-                    // Store metadata keyed by the token's span for later registration
+                    // Where it is in the output is only known at the end
                     self.metadata_by_token
-                        .insert(ident.position().span(), metadata);
+                        .insert(ident.position().clone(), metadata);
                     self.macro_expander.pop_expansion();
 
                     buffer.push(Output::Macro(ident.clone(), layer));

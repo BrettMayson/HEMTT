@@ -17,7 +17,7 @@ use hemtt_workspace::{
     lint::LintManager,
     lint_manager,
     remote_exec::RemoteExecCall,
-    reporting::{Code, Codes, Diagnostic, Processed, Severity, TomlLintCode},
+    reporting::{Code, Codes, Diagnostic, Processed, Severity, Suppression, TomlLintCode},
 };
 use lints::s02_event_handlers::{
     EventHandlerRunner, LintS02EventIncorrectCommand, LintS02EventInsufficientVersion,
@@ -81,7 +81,8 @@ pub fn analyze(
         &lint_data.database,
     );
     let functions_mentioned = mentioned_functions(statements, processed);
-    let codes = statements.analyze(&lint_data, project, processed, &manager);
+    let mut codes = manager.check_suppressions(processed);
+    codes.extend(statements.analyze(&lint_data, project, processed, &manager));
     let remote_exec_calls =
         std::mem::take(&mut *lint_data.remote_exec_calls.lock().expect("not poisoned"));
     let (localizations, functions_used, functions_defined) = lint_data.unpack();
@@ -94,6 +95,7 @@ pub fn analyze(
             functions_mentioned,
             remote_exec_calls,
             project_functions,
+            suppressions: processed.suppressions().to_vec(),
         }),
     )
 }
@@ -286,6 +288,7 @@ pub struct SqfReport {
     functions_mentioned: Option<MentionedFunctions>,
     remote_exec_calls: Vec<RemoteExecCall>,
     project_functions: ProjectFunctions,
+    suppressions: Vec<Suppression>,
 }
 
 impl SqfReport {
@@ -317,6 +320,7 @@ impl SqfReport {
         {
             lock.push(mentioned);
         }
+        build_data.add_suppressions(self.suppressions);
         if !self.remote_exec_calls.is_empty()
             && let Ok(mut lock) = build_data.remote_exec().lock()
         {
@@ -568,7 +572,8 @@ pub fn create_lint_manager(
     let mut manager: LintManager<LintData> = LintManager::new(
         project.map_or_else(Default::default, |project| project.lints().sqf().clone()),
         project.map_or_else(RuntimeArguments::default, |p| p.runtime().clone()),
-    );
+    )
+    .with_group("sqf");
     manager.extend(SQF_LINTS.iter().map(|l| (**l).clone()).collect::<Vec<_>>())?;
     manager.push_group(
         vec![
