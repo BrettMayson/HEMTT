@@ -14,10 +14,9 @@ use url::Url;
 
 use crate::{
     config::ConfigAnalyzer,
-    diag_manager::DiagManager,
     lint::{self, FileDiagnostics, Ticket},
     preprocessor::PreprocessorAnalyzer,
-    workspace::{EditorWorkspace, EditorWorkspaces},
+    workspace::EditorWorkspace,
 };
 
 /// The files each checked root included, so a change to any of them rechecks
@@ -37,6 +36,7 @@ impl Cache {
 }
 
 fn check_addons(workspace: &EditorWorkspace) {
+    let held = workspace.root().hold_afresh();
     let mut futures = JoinSet::new();
     // Every rapifiable file, not just `config.cpp`, and honouring the addon's
     // `rapify` settings - the same set the CLI checks
@@ -50,10 +50,10 @@ fn check_addons(workspace: &EditorWorkspace) {
             }
         };
         for source in files {
-            futures.spawn(check_addon(source, workspace.clone()));
+            futures.spawn(check_addon(ticket(&source), source, workspace.clone()));
         }
     }
-    sync_when_done(futures);
+    lint::sync_when_done(futures, held);
 }
 
 /// Every addon in the project. The CLI refuses to build when one addon is
@@ -85,17 +85,14 @@ fn scan(root: &Path) -> Vec<Addon> {
     }
 }
 
-fn sync_when_done(futures: JoinSet<()>) {
-    tokio::spawn(async move {
-        futures.join_all().await;
-        if let Some(manager) = DiagManager::get() {
-            manager.sync().await;
-        }
-    });
+fn ticket(source: &WorkspacePath) -> Ticket {
+    Ticket::begin(format!("config:{}", source.as_str()))
 }
 
-async fn check_addon(source: WorkspacePath, workspace: EditorWorkspace) {
-    let ticket = Ticket::begin(format!("config:{}", source.as_str()));
+async fn check_addon(ticket: Ticket, source: WorkspacePath, workspace: EditorWorkspace) {
+    if !ticket.is_current() {
+        return;
+    }
     let config = workspace.config();
     let mut diags = FileDiagnostics::new();
     let sources = match lint::preprocess(&source, config.as_deref(), &mut diags) {
@@ -132,32 +129,21 @@ pub fn workspace_added(workspace: &EditorWorkspace) {
     check_addons(workspace);
 }
 
-pub async fn process(url: Url) {
-    let Some(workspace) = EditorWorkspaces::get().guess_workspace_retry(&url).await else {
-        return;
-    };
-    if lint::is_project_file(&url) {
+/// Recheck every root that is, or includes, one of the `changed` files.
+pub async fn process(workspace: EditorWorkspace, changed: &[Url]) {
+    if changed.iter().any(lint::is_project_file) {
         // the project config can change which files are checked at all
         check_addons(&workspace);
         return;
     }
-    let Ok(saved) = workspace.join_url(&url) else {
-        warn!("failed to join url {:?}", url);
-        return;
-    };
-    let recheck = Cache::get()
-        .files
-        .read()
-        .await
-        .iter()
-        .filter(|(path, sources)| **path == saved || sources.contains(&saved))
-        .map(|(path, _)| path.clone())
-        .collect::<Vec<_>>();
+    let held = workspace.root().hold_afresh();
+    let changed = lint::paths(&workspace, changed);
+    let recheck = lint::affected(&*Cache::get().files.read().await, &changed);
     let mut futures = JoinSet::new();
     for path in recheck {
-        futures.spawn(check_addon(path, workspace.clone()));
+        futures.spawn(check_addon(ticket(&path), path, workspace.clone()));
     }
-    sync_when_done(futures);
+    lint::sync_when_done(futures, held);
 }
 
 #[cfg(test)]

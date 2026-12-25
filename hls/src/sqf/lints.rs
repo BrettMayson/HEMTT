@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, LazyLock},
 };
 
@@ -10,7 +10,6 @@ use tracing::{debug, warn};
 use url::Url;
 
 use crate::{
-    diag_manager::DiagManager,
     files::FileCache,
     lint::{self, FileDiagnostics, Ticket},
     preprocessor::PreprocessorAnalyzer,
@@ -61,6 +60,7 @@ fn addon_for(workspace: &EditorWorkspace, path: &WorkspacePath) -> Option<Arc<Ad
 
 fn check_addons(workspace: &EditorWorkspace, database: &Arc<Database>) {
     debug!("sqf: checking addons");
+    let held = workspace.root().hold_afresh();
     let mut futures = JoinSet::new();
     for addon in workspace.root().addons() {
         let Ok(source) = workspace.root().join(addon.as_str()) else {
@@ -73,6 +73,7 @@ fn check_addons(workspace: &EditorWorkspace, database: &Arc<Database>) {
         for file in source.parent().walk_dir().unwrap_or_default() {
             if hemtt_sqf::is_compilation_unit(&file) {
                 futures.spawn(check_sqf(
+                    ticket(&file),
                     file,
                     addon.clone(),
                     workspace.clone(),
@@ -80,6 +81,7 @@ fn check_addons(workspace: &EditorWorkspace, database: &Arc<Database>) {
                 ));
             } else if hemtt_fsm::is_fsm(&file) {
                 futures.spawn(check_fsm(
+                    ticket(&file),
                     file,
                     addon.clone(),
                     workspace.clone(),
@@ -88,25 +90,23 @@ fn check_addons(workspace: &EditorWorkspace, database: &Arc<Database>) {
             }
         }
     }
-    sync_when_done(futures);
+    lint::sync_when_done(futures, held);
 }
 
-fn sync_when_done(futures: JoinSet<()>) {
-    tokio::spawn(async move {
-        futures.join_all().await;
-        if let Some(manager) = DiagManager::get() {
-            manager.sync().await;
-        }
-    });
+fn ticket(source: &WorkspacePath) -> Ticket {
+    Ticket::begin(format!("sqf:{}", source.as_str()))
 }
 
 async fn check_sqf(
+    ticket: Ticket,
     source: WorkspacePath,
     addon: Arc<Addon>,
     workspace: EditorWorkspace,
     database: Arc<Database>,
 ) {
-    let ticket = Ticket::begin(format!("sqf:{}", source.as_str()));
+    if !ticket.is_current() {
+        return;
+    }
     let config = workspace.config();
     let mut diags = FileDiagnostics::new();
     let sources = match lint::preprocess(&source, config.as_deref(), &mut diags) {
@@ -145,12 +145,15 @@ async fn check_sqf(
 }
 
 async fn check_fsm(
+    ticket: Ticket,
     source: WorkspacePath,
     addon: Arc<Addon>,
     workspace: EditorWorkspace,
     database: Arc<Database>,
 ) {
-    let ticket = Ticket::begin(format!("sqf:{}", source.as_str()));
+    if !ticket.is_current() {
+        return;
+    }
     let mut diags = FileDiagnostics::new();
     let included = match hemtt_fsm::check(
         &source,
@@ -189,45 +192,35 @@ impl SqfAnalyzer {
         check_addons(workspace, &database);
     }
 
-    pub async fn partial_recheck_lints(&self, url: Url, dependents: bool) {
-        let Some(workspace) = EditorWorkspaces::get().guess_workspace_retry(&url).await else {
-            return;
-        };
-        if lint::is_project_file(&url) {
+    /// Recheck `changed`, and the files that include any of them when `dependents`.
+    pub async fn partial_recheck_lints(
+        &self,
+        workspace: EditorWorkspace,
+        changed: &[Url],
+        dependents: bool,
+    ) {
+        if changed.iter().any(lint::is_project_file) {
             // custom commands and lint settings live here, so the database
             // is rebuilt and everything is checked again
             self.forget_database(&workspace);
             self.check_lints(&workspace);
             return;
         }
-        let Ok(saved) = workspace.join_url(&url) else {
-            warn!(
-                "Failed to join URL {:?} in workspace {:?}",
-                url,
-                workspace.url()
-            );
-            return;
-        };
+        let held = workspace.root().hold_afresh();
+        let changed = lint::paths(&workspace, changed);
         let mut recheck = if dependents {
-            Cache::get()
-                .files
-                .read()
-                .await
-                .iter()
-                .filter(|(path, sources)| **path == saved || sources.contains(&saved))
-                .map(|(path, _)| path.clone())
-                .collect::<Vec<_>>()
+            lint::affected(&*Cache::get().files.read().await, &changed)
         } else {
-            Vec::new()
+            HashSet::new()
         };
-        // `saved` is its own compilation unit, so it is always rechecked
-        // directly, even when it isn't yet a known cache key - a new file,
-        // the new path of a rename, or a first `didOpen`.
-        if !recheck.contains(&saved)
-            && (hemtt_sqf::is_compilation_unit(&saved) || hemtt_fsm::is_fsm(&saved))
-        {
-            recheck.push(saved);
-        }
+        // a changed file is its own compilation unit, so it is always
+        // rechecked directly, even when it isn't yet a known cache key - a new
+        // file, the new path of a rename, or a first `didOpen`.
+        recheck.extend(
+            changed
+                .into_iter()
+                .filter(|path| hemtt_sqf::is_compilation_unit(path) || hemtt_fsm::is_fsm(path)),
+        );
         let database = match self.get_database(&workspace) {
             Ok(database) => database,
             Err(e) => {
@@ -241,12 +234,24 @@ impl SqfAnalyzer {
                 continue;
             };
             if hemtt_fsm::is_fsm(&path) {
-                futures.spawn(check_fsm(path, addon, workspace.clone(), database.clone()));
+                futures.spawn(check_fsm(
+                    ticket(&path),
+                    path,
+                    addon,
+                    workspace.clone(),
+                    database.clone(),
+                ));
             } else {
-                futures.spawn(check_sqf(path, addon, workspace.clone(), database.clone()));
+                futures.spawn(check_sqf(
+                    ticket(&path),
+                    path,
+                    addon,
+                    workspace.clone(),
+                    database.clone(),
+                ));
             }
         }
-        sync_when_done(futures);
+        lint::sync_when_done(futures, held);
     }
 
     /// Forget everything recorded about a file that no longer exists.
@@ -258,8 +263,7 @@ impl SqfAnalyzer {
             return;
         };
         if Cache::get().files.write().await.remove(&path).is_some() {
-            Ticket::begin(format!("sqf:{}", path.as_str()))
-                .store(&workspace, FileDiagnostics::new());
+            ticket(&path).store(&workspace, FileDiagnostics::new());
         }
         if let Some(addon) = lint::addon_name(&path)
             && let Some(mut functions) = self.functions_defined.get_mut(addon)

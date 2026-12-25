@@ -2,7 +2,7 @@
 //! live buffers, and turning codes into per-file LSP diagnostics.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{
         Arc, LazyLock,
         atomic::{AtomicU64, Ordering},
@@ -14,9 +14,10 @@ use dashmap::DashMap;
 use hemtt_common::config::{PreprocessorOptions, ProjectConfig};
 use hemtt_preprocessor::Processor;
 use hemtt_workspace::{
-    WorkspacePath,
+    HeldWorkspace, WorkspacePath,
     reporting::{Code, Processed, WorkspaceFiles},
 };
+use tokio::task::JoinSet;
 use tower_lsp::lsp_types::Diagnostic;
 use tracing::{debug, warn};
 use url::Url;
@@ -109,6 +110,9 @@ impl Fix {
 /// One run of a check, so the results of an older run that finishes late
 /// don't replace those of a newer one. Checks overlap whenever a file is
 /// edited while it is being checked.
+///
+/// It is started when the check is queued, so a check that was replaced before
+/// its turn came doesn't have to run at all.
 pub struct Ticket {
     key: String,
     seq: u64,
@@ -155,6 +159,44 @@ impl Ticket {
 /// it: `.hemtt/project.toml`, launch configs, custom commands and the like.
 pub fn is_project_file(url: &Url) -> bool {
     url.path().contains("/.hemtt/")
+}
+
+/// The workspace paths of `urls`, without those that aren't in the workspace.
+pub fn paths(workspace: &EditorWorkspace, urls: &[Url]) -> HashSet<WorkspacePath> {
+    urls.iter()
+        .filter_map(|url| {
+            workspace
+                .join_url(url)
+                .inspect_err(|e| warn!("failed to join {url} in {}: {e}", workspace.url()))
+                .ok()
+        })
+        .collect()
+}
+
+/// The checked files that are, or included, one of the `changed` files.
+pub fn affected(
+    checked: &HashMap<WorkspacePath, Vec<WorkspacePath>>,
+    changed: &HashSet<WorkspacePath>,
+) -> HashSet<WorkspacePath> {
+    checked
+        .iter()
+        .filter(|(path, sources)| {
+            changed.contains(*path) || sources.iter().any(|source| changed.contains(source))
+        })
+        .map(|(path, _)| path.clone())
+        .collect()
+}
+
+/// Publish the diagnostics once every check of a batch is done. What they read
+/// from disk is shared until then.
+pub fn sync_when_done(checks: JoinSet<()>, held: HeldWorkspace) {
+    tokio::spawn(async move {
+        checks.join_all().await;
+        drop(held);
+        if let Some(manager) = DiagManager::get() {
+            manager.sync().await;
+        }
+    });
 }
 
 /// The addon a workspace path is in: `/addons/main/x.sqf` => `main`.

@@ -2,7 +2,10 @@
 
 use std::{
     collections::HashMap,
-    sync::{Arc, PoisonError, RwLock},
+    sync::{
+        Arc, PoisonError, RwLock,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 use vfs::VfsPath;
@@ -14,18 +17,25 @@ use crate::Workspace;
 ///
 /// Files that are created with a [`WorkspacePath`](crate::WorkspacePath) are still found. Anything
 /// else that changes files, like a hook, has to wait until this is dropped, what is remembered is
-/// forgotten then. The language server never holds a workspace, files can change at any time.
+/// forgotten then. Files can change at any time in the language server, it has to use
+/// [`WorkspacePath::hold_afresh`](crate::WorkspacePath::hold_afresh).
 #[must_use = "nothing is remembered after it is dropped"]
 pub struct HeldWorkspace(pub(crate) Arc<Workspace>);
 
 impl HeldWorkspace {
-    pub(crate) fn new(workspace: Arc<Workspace>) -> Self {
+    pub(crate) fn new(workspace: Arc<Workspace>, forget: bool) -> Self {
         let mut held = workspace
             .held
-            .0
+            .remembered
             .write()
             .unwrap_or_else(PoisonError::into_inner);
-        held.get_or_insert_default().holders += 1;
+        let remembered = held.get_or_insert_default();
+        remembered.holders += 1;
+        if forget {
+            remembered.folders.clear();
+            remembered.files.clear();
+            workspace.held.forgotten.fetch_add(1, Ordering::SeqCst);
+        }
         drop(held);
         Self(workspace)
     }
@@ -36,21 +46,29 @@ impl Drop for HeldWorkspace {
         let mut held = self
             .0
             .held
-            .0
+            .remembered
             .write()
             .unwrap_or_else(PoisonError::into_inner);
         if let Some(remembered) = held.as_mut() {
             remembered.holders -= 1;
             if remembered.holders == 0 {
                 *held = None;
+                self.0.held.forgotten.fetch_add(1, Ordering::SeqCst);
             }
         }
+        drop(held);
     }
 }
 
-/// What was read since the workspace is held, `None` when it isn't
+/// What was read since the workspace is held
 #[derive(Debug, Default)]
-pub struct Held(RwLock<Option<Remembered>>);
+pub struct Held {
+    /// `None` when it isn't held
+    remembered: RwLock<Option<Remembered>>,
+    /// How often everything was forgotten, only changed while `remembered` is locked. What was
+    /// being read at that time can be from before the change, and must not be remembered.
+    forgotten: AtomicUsize,
+}
 
 #[derive(Debug, Default)]
 struct Remembered {
@@ -69,7 +87,7 @@ impl Eq for Held {}
 
 impl Held {
     fn get<T: Clone>(&self, find: impl FnOnce(&Remembered) -> Option<&T>) -> Option<T> {
-        self.0
+        self.remembered
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .as_ref()
@@ -79,7 +97,7 @@ impl Held {
 
     fn change(&self, change: impl FnOnce(&mut Remembered)) {
         if let Some(remembered) = self
-            .0
+            .remembered
             .write()
             .unwrap_or_else(PoisonError::into_inner)
             .as_mut()
@@ -88,13 +106,23 @@ impl Held {
         }
     }
 
+    /// Remember something, unless everything was forgotten since it started being read
+    fn remember(&self, forgotten: usize, remember: impl FnOnce(&mut Remembered)) {
+        self.change(|held| {
+            if self.forgotten.load(Ordering::SeqCst) == forgotten {
+                remember(held);
+            }
+        });
+    }
+
     /// What is in a folder, `None` if it isn't one
     pub fn folder(&self, path: &VfsPath) -> Option<Arc<Folder>> {
         if let Some(folder) = self.get(|held| held.folders.get(path.as_str())) {
             return folder;
         }
+        let forgotten = self.forgotten.load(Ordering::SeqCst);
         let folder = Folder::read(path).map(Arc::new);
-        self.change(|held| {
+        self.remember(forgotten, |held| {
             held.folders
                 .insert(path.as_str().to_string(), folder.clone());
         });
@@ -110,8 +138,9 @@ impl Held {
         if let Some(content) = self.get(|held| held.files.get(path.as_str())) {
             return Ok(content);
         }
+        let forgotten = self.forgotten.load(Ordering::SeqCst);
         let content: Arc<str> = Arc::from(read()?);
-        self.change(|held| {
+        self.remember(forgotten, |held| {
             held.files
                 .insert(path.as_str().to_string(), content.clone());
         });
@@ -204,6 +233,36 @@ mod tests {
         drop(held);
         assert_eq!(&*content(), "2");
         assert!(find("/b.hpp").is_some());
+        fs_err::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn holding_afresh_forgets_what_others_read() {
+        let folder = std::env::temp_dir().join(format!("hemtt_held_afresh_{}", std::process::id()));
+        fs_err::create_dir_all(&folder).unwrap();
+        fs_err::write(folder.join("a.hpp"), "1").unwrap();
+        let root = workspace(&folder);
+        let content = || root.join("a.hpp").unwrap().read_shared().unwrap();
+
+        let _held = root.hold_afresh();
+        assert_eq!(&*content(), "1");
+        assert!(root.locate("/b.hpp").unwrap().is_none());
+        fs_err::write(folder.join("a.hpp"), "2").unwrap();
+        fs_err::write(folder.join("b.hpp"), "").unwrap();
+        let _afresh = root.hold_afresh();
+        assert_eq!(&*content(), "2");
+        assert!(root.locate("/b.hpp").unwrap().is_some());
+
+        // changed while it was being read, the old content is not remembered
+        let held = &root.workspace().held;
+        let path = root.vfs().join("c.hpp").unwrap();
+        let old = held.file::<()>(&path, || {
+            drop(root.hold_afresh());
+            Ok("old".to_string())
+        });
+        assert_eq!(&*old.unwrap(), "old");
+        let new = held.file::<()>(&path, || Ok("new".to_string()));
+        assert_eq!(&*new.unwrap(), "new");
         fs_err::remove_dir_all(&folder).unwrap();
     }
 }
