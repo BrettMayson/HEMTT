@@ -5,6 +5,10 @@ use tracing::error;
 #[cfg(windows)]
 mod windows_message;
 
+/// Tokens and expressions are many small allocations, on every thread
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() {
     #[cfg(windows)]
     if !hemtt::is_ci() && std::env::args().count() == 1 {
