@@ -239,7 +239,8 @@ mod tests {
         fs_err::os::unix::fs::symlink(folder.join("gone.hpp"), folder.join("broken.hpp")).unwrap();
         let root = workspace(&folder);
         let find = |name: &str| root.locate(name).unwrap();
-        for held in [None, Some(root.hold())] {
+        for hold in [false, true] {
+            let held = hold.then(|| root.hold());
             for _ in 0..2 {
                 assert!(find("/link.hpp").is_some());
                 assert!(find("/broken.hpp").is_none());
