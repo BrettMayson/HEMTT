@@ -59,7 +59,7 @@ enabled = true
 
 [lints.sqf.not_short_circuiting]
 enabled = true
-options.threshold = 3
+options.threshold = 2
 
 [lints.sqf.branch_types_mismatch]
 enabled = true

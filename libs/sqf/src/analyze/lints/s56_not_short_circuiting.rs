@@ -29,12 +29,14 @@ impl Lint<LintData> for LintS56NotShortCircuiting {
 
 **Incorrect**
 ```sqf
-a && {b} && {c}
+xxx && { private _z = time; _z > 2 } && { private _y = player; _y == guy }
 ```
 
 **Correct**
 ```sqf
-a && {b && {c}}
+xxx && { private _z = time; (_z > 2) && { private _y = player; _y == guy } } 
+// Note that most simple chains will be auto optimized and will be ignored by this lint
+a && {b} && {c} // fine
 ```
 
 ### Explanation
@@ -52,13 +54,12 @@ See https://community.bistudio.com/wiki/Code_Optimisation#Lazy_Evaluation
 ```toml
 [lints.sqf.not_short_circuiting]
 options.only_code = true
-options.threshold = 5
+options.threshold = 2 # 2 is minimum threshold
 ```
 "
     }
     fn default_config(&self) -> LintConfig {
-        LintConfig::help()
-        // LintConfig::help().with_enabled(hemtt_common::config::LintEnabled::Pedantic)
+        LintConfig::help().with_enabled(hemtt_common::config::LintEnabled::Pedantic)
     }
     fn runners(&self) -> Vec<Box<dyn AnyLintRunner<LintData>>> {
         vec![Box::new(Runner)]
@@ -80,11 +81,11 @@ impl LintRunner<LintData> for Runner {
         let Some(processed) = processed else {
             return Vec::new();
         };
-        // default of `true` will reduce false positives and only catch code that was attempting to short-circuit (and avoid conflict with s26)
-        let only_code = config.option("only_code").and_then(toml::Value::as_bool).unwrap_or(true);
+        // Lint the optimized code, so we an ignore chains that are optimized away automatically
+        let target = target.clone().optimize();
         // or/and ops are still very fast, so threshold will reduce unnecessary linting for short chains
-        let threshold = usize::try_from(config.option("threshold").and_then(toml::Value::as_integer).unwrap_or(5)).expect("usize").max(2);
-        let mut context = Context { codes: vec![], processed, config, threshold, only_code, };
+        let threshold = usize::try_from(config.option("threshold").and_then(toml::Value::as_integer).unwrap_or(2)).expect("usize").max(2);
+        let mut context = Context { codes: vec![], processed, config, threshold };
 
         for statement in target.content() {
             let (Statement::Expression(expr, _) | Statement::AssignGlobal(_, expr, _) | Statement::AssignLocal(_, expr, _)) = statement;
@@ -100,7 +101,6 @@ struct Context<'a> {
     processed: &'a Processed,
     config: &'a LintConfig,
     threshold: usize,
-    only_code: bool,
 }
 
 /// Recursively check an expression for logic chains (that are not using the parent's op)
@@ -112,7 +112,7 @@ fn check_expression(expr: &Expression, parent: Option<&BinaryCommand>, context: 
             check_expression(right, Some(bcmd), context);
             if COMMANDS.contains(bcmd) && parent.is_none_or(|p| p != bcmd) {
                 let mut logic_chain: Vec<&Expression> = Vec::new();
-                get_logic_chain(expr, bcmd, &mut logic_chain, context);
+                get_logic_chain(expr, bcmd, &mut logic_chain);
                 let op_len = logic_chain.len().saturating_sub(1);
                 if op_len >= context.threshold {
                     context.codes.push(Arc::new(CodeS56NotShortCircuiting::new(
@@ -138,7 +138,6 @@ fn get_logic_chain<'a>(
     expr: &'a Expression,
     command: &BinaryCommand,
     chain: &mut Vec<&'a Expression>,
-    lint_info: &Context,
 ) {
     let Expression::BinaryCommand(expr_command, left, right, _) = expr else {
         chain.push(expr);
@@ -148,11 +147,11 @@ fn get_logic_chain<'a>(
         chain.push(expr);
         return;
     }
-    if (lint_info.only_code) && !matches!(**right, Expression::Code(..)) {
+    if !matches!(**right, Expression::Code(..)) {
         return;
     }
-    get_logic_chain(left, command, chain, lint_info);
-    get_logic_chain(right, command, chain, lint_info);
+    get_logic_chain(left, command, chain);
+    get_logic_chain(right, command, chain);
 }
 
 #[allow(clippy::module_name_repetitions)]
