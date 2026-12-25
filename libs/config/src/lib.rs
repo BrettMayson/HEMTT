@@ -21,7 +21,6 @@ mod resolved;
 pub use model::*;
 
 use analyze::{Analyze, CfgPatch, ChumskyCode, LintData};
-use chumsky::Parser;
 use hemtt_common::{config::RuntimeArguments, version::Version};
 
 use hemtt_common::config::ProjectConfig;
@@ -31,7 +30,7 @@ use hemtt_workspace::{
         MentionedFunctions,
     },
     lint::LintManager,
-    reporting::{Code, Codes, Processed, Severity},
+    reporting::{Code, Codes, Processed, Severity, Suppression},
 };
 
 /// Parse a config file
@@ -45,13 +44,13 @@ pub fn parse(
     project: Option<&ProjectConfig>,
     processed: &Processed,
 ) -> Result<ConfigReport, Codes> {
-    let (config, errors) = parse::config().parse_recovery(processed.as_str());
+    let (config, errors) = parse::parse(processed);
     config.map_or_else(
         || {
             Err(errors
                 .into_iter()
                 .map(|e| {
-                    let e: Arc<dyn Code> = Arc::new(ChumskyCode::new(e, processed));
+                    let e: Arc<dyn Code> = Arc::new(ChumskyCode::new(&e, processed));
                     e
                 })
                 .collect())
@@ -60,7 +59,8 @@ pub fn parse(
             let mut manager = LintManager::new(
                 project.map_or_else(Default::default, |project| project.lints().config().clone()),
                 project.map_or_else(RuntimeArguments::default, |p| p.runtime().clone()),
-            );
+            )
+            .with_group("config");
             manager.extend(
                 analyze::CONFIG_LINTS
                     .iter()
@@ -68,7 +68,8 @@ pub fn parse(
                     .collect::<Vec<_>>(),
             )?;
             let lint_data = LintData::default();
-            let codes = config.analyze(&lint_data, project, processed, &manager);
+            let mut codes = manager.check_suppressions(processed);
+            codes.extend(config.analyze(&lint_data, project, processed, &manager));
             let (localized, functions_defined, magazine_well_info, dependencies) =
                 lint_data.unpack();
             let functions_mentioned = processed.entry().map(|(file, _)| MentionedFunctions {
@@ -87,6 +88,7 @@ pub fn parse(
                 functions_mentioned,
                 magazine_well_info,
                 dependencies,
+                suppressions: processed.suppressions().to_vec(),
             })
         },
     )
@@ -102,6 +104,7 @@ pub struct ConfigReport {
     functions_mentioned: Option<MentionedFunctions>,
     magazine_well_info: MagazineWellInfo,
     dependencies: ConfigDependencies,
+    suppressions: Vec<Suppression>,
 }
 
 impl ConfigReport {
@@ -194,6 +197,7 @@ impl ConfigReport {
             lock.0.extend(magazines);
             lock.1.extend(magwell_codes);
         }
+        build_data.add_suppressions(self.suppressions);
         if let Ok(mut lock) = build_data.config_dependencies().lock() {
             lock.push(self.dependencies);
         }

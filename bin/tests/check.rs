@@ -44,7 +44,8 @@ fn sqf_syntax_error_fails() {
     assert!(matches!(result.fails(), Error::ReportFailed));
     result
         .prints("error[SPE2]")
-        .prints("addons/main/broken.sqf:1:12");
+        // the `;` where a value is missing, not the `=` before it
+        .prints("addons/main/broken.sqf:1:14");
 }
 
 #[sealed_test]

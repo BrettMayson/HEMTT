@@ -7,8 +7,8 @@ use hemtt_workspace::{
     SourceDatabase, WorkspacePath,
     position::Position,
     reporting::{
-        Codes, Definition, ExpansionMetadata, ExpansionMetadataStore, MacroExpander, Output,
-        Processed, Symbol, Token,
+        Codes, Definition, Directives, ExpansionMetadata, ExpansionMetadataStore, MacroExpander,
+        Output, Processed, Symbol, Token,
     },
 };
 use peekmore::{PeekMore, PeekMoreIterator};
@@ -23,8 +23,9 @@ use crate::defines::Defines;
 use crate::ifstate::IfStates;
 use crate::{Error, codes::pe29_circular_include::CircularInclude};
 
-use self::pragma::Pragma;
+use self::{conditionals::OpenBranch, pragma::Pragma};
 
+mod conditionals;
 mod defines;
 mod directives;
 pub mod pragma;
@@ -62,8 +63,11 @@ pub struct Processor {
     /// Warnings
     pub(crate) warnings: Codes,
 
-    /// The preprocessor was able to run checks, but the output should not be rapified
-    pub(crate) no_rapify: bool,
+    /// What the directives did, for what uses the output
+    pub(crate) directives: Directives,
+
+    /// The branches that are open, `None` for the conditionals in code that is left out
+    pub(crate) open_branches: Vec<Option<OpenBranch>>,
 
     /// Macro expander for tracking expansion history and recursion
     pub(crate) macro_expander: MacroExpander,
@@ -73,8 +77,7 @@ pub struct Processor {
 
     /// Map from token position to expansion metadata
     /// Used to link macro tokens to their expansion info
-    pub(crate) metadata_by_token:
-        std::collections::HashMap<std::ops::Range<usize>, ExpansionMetadata>,
+    pub(crate) metadata_by_token: HashMap<Position, ExpansionMetadata>,
 }
 
 impl Processor {
@@ -175,14 +178,16 @@ impl Processor {
             #[cfg(feature = "lsp")]
             processor.usage,
             processor.warnings,
-            processor.no_rapify,
+            processor.directives,
         )
         .map_err(|e| (processor.included_files, e.into()))?;
 
         // Set expansions on the processed struct
         let mut expansions_store = ExpansionMetadataStore::new();
-        for (token_span, metadata) in processor.metadata_by_token {
-            expansions_store.register(token_span, metadata);
+        for (range, token) in processed.macro_ranges() {
+            if let Some(metadata) = processor.metadata_by_token.get(token.position()) {
+                expansions_store.register(range, metadata.clone());
+            }
         }
         expansions_store.build_interval_tree();
         processed.expansions = expansions_store;
@@ -221,7 +226,10 @@ impl Processor {
         } else {
             self.skip_to_after_newline(stream, None);
         }
-        pragma.clear_line();
+        for suppression in pragma.clear_line() {
+            self.directives.suppressions[suppression].range.1 =
+                stream.peek().map(|token| token.position().start().offset());
+        }
         Ok(())
     }
 

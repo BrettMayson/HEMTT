@@ -42,7 +42,7 @@ while {true} do {
 
 A loop without a `sleep` runs as often as it can, which takes time from all other scheduled scripts. In unscheduled code it is stopped after 10,000 iterations.
 
-Loops that use `sleep`, `uiSleep`, `waitUntil`, `exitWith`, `throw`, `break`, `breakWith`, `breakOut` or `breakTo` are not reported, and neither are loops that use `call` on a function, as it can contain any of these.
+Loops that use `sleep`, `uiSleep`, `waitUntil`, `exitWith`, `throw`, `break`, `breakWith`, `breakOut` or `breakTo` are not reported, and neither are loops that use `call` on a function, as it can contain any of these. Code that is left out by an `#ifdef` counts too.
 "
     }
     fn default_config(&self) -> LintConfig {
@@ -78,9 +78,18 @@ impl LintRunner<LintData> for Runner {
         if !command.eq_ignore_ascii_case("do")
             || !while_command.eq_ignore_ascii_case("while")
             || !is_always_true(condition)
-            || !matches!(**rhs, Expression::Code(_))
             || uses(rhs, &WAITS_OR_STOPS)
             || calls_function(rhs)
+        {
+            return Vec::new();
+        }
+        let Expression::Code(body) = &**rhs else {
+            return Vec::new();
+        };
+        // with other macros it could wait
+        let body = body.block_span(processed);
+        if processed.left_out_has(body.clone(), &WAITS_OR_STOPS)
+            || processed.left_out_has(body, &["call"])
         {
             return Vec::new();
         }

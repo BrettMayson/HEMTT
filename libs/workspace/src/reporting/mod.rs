@@ -2,8 +2,10 @@
 
 use std::fmt::Debug;
 
+mod char_index;
 mod definition;
 pub mod diagnostic;
+mod directives;
 mod expansion_metadata_store;
 mod files;
 mod fix;
@@ -16,9 +18,13 @@ mod token;
 mod toml_lint;
 mod whitespace;
 
+pub use char_index::CharIndex;
 pub use codespan_reporting::diagnostic::Severity;
 pub use definition::{Definition, FunctionDefinition};
 pub use diagnostic::{Diagnostic, Label};
+pub use directives::{
+    Branch, BranchEdge, BranchId, Conditional, Directives, Suppression, without_comments,
+};
 pub use expansion_metadata_store::ExpansionMetadataStore;
 pub use files::{WorkspaceFile, WorkspaceFiles};
 pub use fix::Fix;

@@ -67,6 +67,10 @@ impl LintRunner<LintData> for Runner {
         let Some((command, argument)) = single_command(target, data) else {
             return Vec::new();
         };
+        // the loop does more with other macros
+        if does_more_with_other_macros(target, processed) {
+            return Vec::new();
+        }
         vec![Arc::new(CodeS76DeleteEach::new(
             target.full_span(),
             command,
@@ -75,6 +79,17 @@ impl LintRunner<LintData> for Runner {
             config.severity(),
         ))]
     }
+}
+
+/// If code was left out of the loop by an `#ifdef`
+fn does_more_with_other_macros(target: &Expression, processed: &Processed) -> bool {
+    let Expression::BinaryCommand(_, left, right, _) = target else {
+        return false;
+    };
+    [left, right].into_iter().any(|side| {
+        matches!(&**side, Expression::Code(code)
+            if processed.left_out(code.block_span(processed)).next().is_some())
+    })
 }
 
 /// The command that does the same as a whole loop, and its argument.

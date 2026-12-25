@@ -109,6 +109,13 @@ fn check(target: &Expression, processed: &Processed, config: &LintConfig) -> Vec
         return codes;
     }
 
+    // the condition is for more than this with other macros
+    if let Expression::Code(code) = &**code
+        && processed.left_out(code.block_span(processed)).next().is_some()
+    {
+        return codes;
+    }
+
     codes.push(Arc::new(CodeS51PushBackUnique::new(
         target.full_span(),
         array.source(true),

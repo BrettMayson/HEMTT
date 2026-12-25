@@ -1,0 +1,38 @@
+---
+source: libs/sqf/tests/lints.rs
+expression: "lint(stringify! (s66_conditional), true).0"
+---
+[0m[1m[38;5;11mwarning[L-S66][0m[1m: code is never reached[0m
+   [0m[36m┌─[0m s66_conditional.sqf:10:5
+   [0m[36m│[0m
+[0m[36m10[0m [0m[36m│[0m     [0m[33mhint "unreachable, both are in the same branch"[0m;
+   [0m[36m│[0m     [0m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[33mnever runs[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: `throw` always leaves the scope before this
+
+
+[0m[1m[38;5;11mwarning[L-S66][0m[1m: code is never reached[0m
+   [0m[36m┌─[0m s66_conditional.sqf:28:5
+   [0m[36m│[0m
+[0m[36m28[0m [0m[36m│[0m     [0m[33mhint "unreachable, throw is always there"[0m;
+   [0m[36m│[0m     [0m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[33mnever runs[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: `throw` always leaves the scope before this
+
+
+[0m[1m[38;5;11mwarning[L-S66][0m[1m: code is never reached[0m
+   [0m[36m┌─[0m s66_conditional.sqf:35:5
+   [0m[36m│[0m
+[0m[36m35[0m [0m[36m│[0m     [0m[33mhint "unreachable, only there with the throw"[0m;
+   [0m[36m│[0m     [0m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[33mnever runs[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: `throw` always leaves the scope before this
+
+
+[0m[1m[38;5;11mwarning[L-S66][0m[1m: code is never reached[0m
+   [0m[36m┌─[0m s66_conditional.sqf:47:5
+   [0m[36m│[0m
+[0m[36m47[0m [0m[36m│[0m     [0m[33mhint "unreachable"[0m;
+   [0m[36m│[0m     [0m[33m^^^^^^^^^^^^^^^^^^[0m [0m[33mnever runs[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: `if (true) exitWith` always leaves the scope before this

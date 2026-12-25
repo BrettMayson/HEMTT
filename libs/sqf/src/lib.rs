@@ -1,8 +1,6 @@
-#[cfg(feature = "parser")]
 pub mod check;
 #[cfg(feature = "compiler")]
 pub mod compiler;
-#[cfg(feature = "parser")]
 pub mod parser;
 
 pub mod analyze;
@@ -16,7 +14,7 @@ use analyze::inspector::{Issue, project_functions::FunctionCall};
 use arma3_wiki::model::Version;
 #[doc(no_inline)]
 pub use float_ord::FloatOrd as Scalar;
-use hemtt_workspace::WorkspacePath;
+use hemtt_workspace::{WorkspacePath, reporting::Processed};
 use parser::{code_strings::CodeString, database::Database};
 
 #[must_use]
@@ -68,6 +66,29 @@ impl Statements {
     #[must_use]
     pub const fn span(&self) -> &Range<usize> {
         &self.span
+    }
+
+    #[must_use]
+    /// Everything between the brackets of a code block
+    ///
+    /// The span is only from the first statement to the last. An `#ifdef` before or after them that
+    /// is left out is not in it, there are no tokens that it could be a part of.
+    pub fn block_span(&self, processed: &Processed) -> Range<usize> {
+        let blank = |c: char| c.is_whitespace() || c == ';';
+        let output = processed.as_str();
+        let bytes = processed.char_index().to_bytes(self.span.clone());
+        // the span of nothing is the closing bracket
+        let end = if self.content.is_empty() {
+            bytes.start
+        } else {
+            bytes.end
+        };
+        let (Some(before), Some(after)) = (output.get(..bytes.start), output.get(end..)) else {
+            return self.span.clone();
+        };
+        let start = before.trim_end_matches(blank).len();
+        let end = output.len() - after.trim_start_matches(blank).len();
+        processed.char_index().to_chars(start..end)
     }
 
     #[must_use]

@@ -50,6 +50,8 @@ An event handler is better than both, when there is one for what the code is wai
     }
 }
 
+const SLEEPS: [&str; 2] = ["sleep", "uiSleep"];
+
 struct Runner;
 impl LintRunner<LintData> for Runner {
     type Target = Expression;
@@ -69,9 +71,15 @@ impl LintRunner<LintData> for Runner {
             return Vec::new();
         };
         if !command.eq_ignore_ascii_case("waitUntil")
-            || !condition.is_code()
-            || uses(condition, &["sleep", "uiSleep"])
+            || uses(condition, &SLEEPS)
         {
+            return Vec::new();
+        }
+        let Expression::Code(code) = &**condition else {
+            return Vec::new();
+        };
+        // with other macros it does sleep
+        if processed.left_out_has(code.block_span(processed), &SLEEPS) {
             return Vec::new();
         }
         vec![Arc::new(CodeS70WaitUntil::new(

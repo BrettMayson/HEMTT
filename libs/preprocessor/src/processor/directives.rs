@@ -3,7 +3,7 @@ use std::sync::Arc;
 use hemtt_workspace::{
     path::LocateResult,
     position::Position,
-    reporting::{Definition, FunctionDefinition, Output, Symbol, Token},
+    reporting::{Definition, FunctionDefinition, Output, Suppression, Symbol, Token},
 };
 use peekmore::{PeekMore, PeekMoreIterator};
 use tracing::debug;
@@ -18,7 +18,8 @@ use crate::{
         pe14_include_unexpected_suffix::IncludeUnexpectedSuffix,
         pe15_if_invalid_operator::IfInvalidOperator,
         pe16_if_incompatible_types::IfIncompatibleType, pe19_pragma_unknown::PragmaUnknown,
-        pe20_pragma_invalid_scope::PragmaInvalidScope, pe23_if_has_include::IfHasInclude,
+        pe20_pragma_invalid_scope::PragmaInvalidScope,
+        pe21_pragma_invalid_suppress::PragmaInvalidSuppress, pe23_if_has_include::IfHasInclude,
         pe26_unsupported_builtin::BuiltInNotSupported, pe27_unexpected_endif::UnexpectedEndif,
         pe28_unexpected_else::UnexpectedElse, pw1_redefine::RedefineMacro,
         pw4_include_case::IncludeCase, pw5_undef_not_defined::UndefNotDefined,
@@ -26,7 +27,7 @@ use crate::{
     },
     defines::{DefineSource, Defines},
     ifstate::IfState,
-    processor::pragma::Flag,
+    processor::pragma::{Flag, LINT_GROUPS},
 };
 
 use super::{
@@ -62,6 +63,7 @@ impl Processor {
         buffer: &mut Vec<Output>,
     ) -> Result<(), Error> {
         let command = stream.next().expect("was peeked in directive()");
+        self.directives.all.push(command.clone());
         let command_word = command.symbol().to_string();
         match (command_word.as_str(), self.ifstates.reading()) {
             ("include", true) => {
@@ -77,13 +79,19 @@ impl Processor {
                 Ok(())
             }
             ("if", true) => {
-                self.directive_if(pragma, command, stream)?;
+                self.directive_if(pragma, command.clone(), stream)?;
+                self.open_conditional(command, stream, buffer);
                 Ok(())
             }
-            ("ifdef", true) => self.directive_ifdef(pragma, command, true, stream),
-            ("ifndef", true) => self.directive_ifdef(pragma, command, false, stream),
+            ("ifdef" | "ifndef", true) => {
+                let outcome = command_word == "ifdef";
+                self.directive_ifdef(pragma, command.clone(), outcome, stream)?;
+                self.open_conditional(command, stream, buffer);
+                Ok(())
+            }
             ("if" | "ifdef" | "ifndef", false) => {
                 self.ifstates.push(IfState::PassingChild(command));
+                self.open_branches.push(None);
                 self.skip_to_after_newline(stream, None);
                 Ok(())
             }
@@ -91,8 +99,9 @@ impl Processor {
                 if self.ifstates.is_empty() {
                     return Err(UnexpectedElse::code(command.as_ref().clone()));
                 }
-                self.ifstates.flip(command)?;
+                self.ifstates.flip(command.clone())?;
                 Self::expect_nothing_to_newline(stream)?;
+                self.flip_conditional(command, stream, buffer);
                 Ok(())
             }
             ("endif", _) => {
@@ -100,6 +109,7 @@ impl Processor {
                     return Err(UnexpectedEndif::code(command.as_ref().clone()));
                 }
                 self.ifstates.pop();
+                self.close_conditional(&command, buffer);
                 Self::expect_nothing_to_newline(stream)?;
                 Ok(())
             }
@@ -111,16 +121,21 @@ impl Processor {
                 let command = self.next_word(stream, None)?;
                 match command.to_string().as_str() {
                     "suppress" => {
-                        let (code, scope) = self.read_pragma(&command, pragma, stream)?;
-                        pragma.suppress(&code, scope)?;
+                        let code = self.next_word(stream, None)?;
+                        let lint = Self::read_lint(&code, stream)?;
+                        let scope = self.read_scope(&command, pragma, stream)?;
+                        if let Some(lint) = lint {
+                            self.suppress_lint(&code, lint, scope, pragma);
+                        } else {
+                            pragma.suppress(&code, scope)?;
+                        }
                     }
                     "flag" => {
-                        let (code, scope) = self.read_pragma(&command, pragma, stream)?;
+                        let code = self.next_word(stream, None)?;
+                        let scope = self.read_scope(&command, pragma, stream)?;
                         pragma.flag(&code, scope)?;
                     }
-                    "ignore_variables" => {
-                        self.skip_to_after_newline(stream, None);
-                    }
+                    "ignore_variables" => self.read_ignored_variables(stream),
                     _ => return Err(PragmaUnknown::code(command.as_ref().clone())),
                 }
                 Ok(())
@@ -133,13 +148,68 @@ impl Processor {
         }
     }
 
-    pub(crate) fn read_pragma(
+    /// Reads the rest of a lint, like `sqf.unused`. `None` if the code isn't for a lint
+    fn read_lint(
+        group: &Arc<Token>,
+        stream: &mut PeekMoreIterator<impl Iterator<Item = Arc<Token>>>,
+    ) -> Result<Option<Arc<Token>>, Error> {
+        if !LINT_GROUPS.contains(&group.to_string().as_str()) {
+            return Ok(None);
+        }
+        if stream.peek().is_none_or(|dot| dot.to_string() != ".") {
+            return Err(PragmaInvalidSuppress::code(group.as_ref().clone()));
+        }
+        stream.next();
+        Self::current_word(stream).map(Some)
+    }
+
+    /// The lint is not known here, what runs the lints checks it
+    fn suppress_lint(
+        &mut self,
+        group: &Arc<Token>,
+        lint: Arc<Token>,
+        scope: Scope,
+        pragma: &mut Pragma,
+    ) {
+        let position = lint.position();
+        pragma.suppress_lint(self.directives.suppressions.len(), scope);
+        self.directives.suppressions.push(Suppression {
+            group: group.to_string(),
+            lint: lint.to_string(),
+            file: position.path().clone(),
+            range: (position.end().offset(), None),
+            token: lint,
+        });
+    }
+
+    /// Reads the strings of `ignore_variables ["_a", "_b"]`
+    fn read_ignored_variables(
+        &mut self,
+        stream: &mut PeekMoreIterator<impl Iterator<Item = Arc<Token>>>,
+    ) {
+        let mut variable: Option<String> = None;
+        for token in stream.by_ref() {
+            let symbol = token.symbol();
+            if symbol.is_newline() || symbol.is_eoi() {
+                break;
+            }
+            if symbol.is_double_quote() {
+                match variable.take() {
+                    Some(variable) => self.directives.ignored_variables.push(variable),
+                    None => variable = Some(String::new()),
+                }
+            } else if let Some(variable) = &mut variable {
+                variable.push_str(&token.to_source());
+            }
+        }
+    }
+
+    pub(crate) fn read_scope(
         &mut self,
         command: &Arc<Token>,
         pragma: &Pragma,
         stream: &mut PeekMoreIterator<impl Iterator<Item = Arc<Token>>>,
-    ) -> Result<(Arc<Token>, Scope), Error> {
-        let code = self.next_word(stream, None)?;
+    ) -> Result<Scope, Error> {
         let mut hit_end = false;
         let scope_token = self.next_word(stream, None).unwrap_or_else(|_| {
             hit_end = true;
@@ -157,7 +227,7 @@ impl Processor {
         if !hit_end {
             Self::expect_nothing_to_newline(stream)?;
         }
-        Ok((code, scope))
+        Ok(scope)
     }
 
     #[allow(clippy::needless_pass_by_ref_mut)]
@@ -257,6 +327,14 @@ impl Processor {
         self.sources.clear_dependencies_of(included_id);
         self.sources.record_dependency(current_id, included_id);
         let tokens = crate::parse::file_with_sources(&path, &self.sources)?;
+        for suppression in pragma.config_lints() {
+            let suppression = Suppression {
+                file: path.clone(),
+                range: (0, None),
+                ..self.directives.suppressions[suppression].clone()
+            };
+            self.directives.suppressions.push(suppression);
+        }
         self.add_include(path, path_tokens)?;
         let mut stream = tokens.iter().cloned().peekmore();
         let ret = self.file(&mut pragma.child(), &mut stream, buffer);
@@ -405,7 +483,7 @@ impl Processor {
                 debug!(
                     "ignoring __has_include due to pragma flag, this config will not be rapified"
                 );
-                self.no_rapify = true;
+                self.directives.no_rapify = true;
                 self.ifstates.push_if(command, false);
                 self.skip_to_after_newline(stream, None);
                 return Ok(());
@@ -569,7 +647,7 @@ impl Processor {
             "ignoring unsupported built-in `{}` due to pragma flag, this file will not be rapified",
             token.symbol()
         );
-        self.no_rapify = true;
+        self.directives.no_rapify = true;
         self.ifstates.push_if(command, false);
         self.skip_to_after_newline(stream, None);
         Ok(())
