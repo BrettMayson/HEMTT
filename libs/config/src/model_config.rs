@@ -13,9 +13,14 @@ pub const OWN: usize = usize::MAX;
 
 /// Everything from the `model.cfg` files in the parent folders of a folder, and in the folder itself
 ///
+/// `options` are the ones of the project, the files are checked with them too.
 /// `own` is used for the one in the folder itself if it was already parsed.
 /// `None` if one of them can't be read, as nothing can be said for sure without it, or if there are none.
-pub fn load(folder: &WorkspacePath, own: Option<&Config>) -> Option<Resolved> {
+pub fn load(
+    folder: &WorkspacePath,
+    own: Option<&Config>,
+    options: &PreprocessorOptions,
+) -> Option<Resolved> {
     let mut folders = vec![folder.clone()];
     loop {
         let current = folders.last().expect("has at least the first folder");
@@ -41,7 +46,7 @@ pub fn load(folder: &WorkspacePath, own: Option<&Config>) -> Option<Resolved> {
         else {
             continue;
         };
-        let processed = Processor::run(&path, &PreprocessorOptions::default()).ok()?;
+        let processed = Processor::run(&path, options).ok()?;
         let (config, errors) = crate::parse::parse(&processed);
         if !errors.is_empty() {
             return None;

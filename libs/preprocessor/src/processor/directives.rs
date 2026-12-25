@@ -360,14 +360,18 @@ impl Processor {
         if Defines::is_builtin(&ident_string) {
             return Err(ChangeBuiltin::code(ident.as_ref().clone()));
         }
-        if let Some((original, _, DefineSource::Source(file_stack))) =
-            self.defines.remove(&ident_string)
-        {
+        let redefined = match self.defines.remove(&ident_string) {
+            Some((original, _, DefineSource::Source(file_stack))) => {
+                Some(Some((Box::new(original.as_ref().clone()), file_stack)))
+            }
+            Some((_, _, DefineSource::CommandLine)) => Some(None),
+            _ => None,
+        };
+        if let Some(original) = redefined {
             self.warnings.push(Arc::new(RedefineMacro::new(
                 Box::new(ident.as_ref().clone()),
                 self.file_stack.clone(),
-                Box::new(original.as_ref().clone()),
-                file_stack,
+                original,
             )));
         }
         let definition = match next.symbol() {

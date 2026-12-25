@@ -2,10 +2,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use hemtt_common::config::PreprocessorOptions;
+use hemtt_common::config::{MacroDefinition, PreprocessorOptions};
 use hemtt_workspace::{
     SourceDatabase, WorkspacePath,
-    position::Position,
+    position::{LineCol, Position},
     reporting::{
         Codes, Definition, Directives, ExpansionMetadata, ExpansionMetadataStore, MacroExpander,
         Output, Processed, Symbol, Token,
@@ -138,6 +138,9 @@ impl Processor {
 
         processor.defines.option_runtime(options.runtime_macros());
         processor.defines.option_debug(options.debug());
+        processor
+            .command_line_macros(path, options)
+            .map_err(|e| (Vec::new(), e))?;
 
         processor.file_stack.push(path.clone());
 
@@ -194,6 +197,38 @@ impl Processor {
         processed.set_uses_debug_macro(processor.defines.debug_used());
 
         Ok(processed)
+    }
+
+    /// Define and undefine the macros from the command line
+    fn command_line_macros(
+        &mut self,
+        path: &WorkspacePath,
+        options: &PreprocessorOptions,
+    ) -> Result<(), Error> {
+        for MacroDefinition { name, value } in options.defined_macros() {
+            if options.undefined_macros().contains(name) {
+                continue;
+            }
+            let value = match value {
+                Some(value) => {
+                    let mut stream = crate::parse::str(value, path)?.into_iter().peekmore();
+                    Some(self.define_read_body(&mut stream))
+                }
+                None => None,
+            };
+            let start = LineCol(0, (1, 0));
+            let token = Arc::new(Token::new(
+                Symbol::Word(name.clone()),
+                Position::new(start, start, path.clone()),
+            ));
+            self.defines.define_command_line(token, value);
+            // Without a position, it is not in a file
+            self.macros.entry(name.clone()).or_default();
+        }
+        for name in options.undefined_macros() {
+            self.defines.override_builtin(name);
+        }
+        Ok(())
     }
 
     fn file(

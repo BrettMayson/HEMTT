@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use hemtt_workspace::reporting::{Code, Diagnostic, Label, Token};
 
-use crate::{defines::Defines, Error};
+use crate::{defines::{DefineSource, Defines}, Error};
 
 /// Tried to use `#if` on a [`Unit`](crate::context::Definition::Unit) or [`FunctionDefinition`](crate::context::Definition::Function)
 pub struct IfUnitOrFunction {
@@ -10,8 +10,8 @@ pub struct IfUnitOrFunction {
     token: Box<Token>,
     /// Similar defines
     similar: Vec<String>,
-    /// defined
-    defined: (Token, bool),
+    /// The [`Token`] that was defined, `None` if it is from the command line, and if it is a unit
+    defined: (Option<Token>, bool),
 }
 
 impl Code for IfUnitOrFunction {
@@ -62,11 +62,21 @@ impl Code for IfUnitOrFunction {
         }
     }
 
+    fn note(&self) -> Option<String> {
+        self.defined
+            .0
+            .is_none()
+            .then(|| "defined as a unit on the command line".to_string())
+    }
+
     fn expand_diagnostic(&self, diag: Diagnostic) -> Diagnostic {
+        let Some(defined) = &self.defined.0 else {
+            return diag;
+        };
         diag.with_label(
             Label::secondary(
-                self.defined.0.position().path().clone(),
-                self.defined.0.position().span(),
+                defined.position().path().clone(),
+                defined.position().span(),
             )
             .with_message(format!(
                 "defined as a {} here",
@@ -90,10 +100,13 @@ impl IfUnitOrFunction {
                 .map(std::string::ToString::to_string)
                 .collect(),
             defined: {
-                let (t, d, _) = defines
+                let (t, d, source) = defines
                     .get_readonly(token.symbol().to_string().trim())
                     .expect("define should exist on error about its type");
-                (t.as_ref().clone(), d.is_unit())
+                (
+                    (source != DefineSource::CommandLine).then(|| t.as_ref().clone()),
+                    d.is_unit(),
+                )
             },
             token,
         }

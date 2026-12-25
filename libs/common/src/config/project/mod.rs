@@ -194,6 +194,14 @@ impl ProjectConfig {
     }
 
     #[must_use]
+    pub fn with_preprocessor(self, preprocessor: preprocessor::PreprocessorOptions) -> Self {
+        Self {
+            preprocessor,
+            ..self
+        }
+    }
+
+    #[must_use]
     fn gen_expected_paths(prefix: &String, mainprefix: Option<&String>) -> Vec<String> {
         let path = mainprefix
             .map_or_else(

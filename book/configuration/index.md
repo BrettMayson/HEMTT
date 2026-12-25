@@ -118,6 +118,8 @@ A table of the currently supported runtime macros is:
 runtime_macros = true
 ```
 
+To define macros for a single run, such as in CI, use [`--define-macro`](../commands/check.md) with `hemtt check`, `dev`, `build` or `release`.
+
 ### Signing
 
 #### authority

@@ -1,6 +1,6 @@
 use std::{collections::HashSet, ops::Range, sync::Arc};
 
-use hemtt_common::{config::{LintConfig, ProjectConfig}, similar_values};
+use hemtt_common::{config::{LintConfig, PreprocessorOptions, ProjectConfig}, similar_values};
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
@@ -106,7 +106,7 @@ impl LintRunner<LintData> for Runner {
     type Target = Config;
     fn run(
         &self,
-        _project: Option<&ProjectConfig>,
+        project: Option<&ProjectConfig>,
         config: &LintConfig,
         processed: Option<&Processed>,
         _runtime: &hemtt_common::config::RuntimeArguments,
@@ -122,7 +122,9 @@ impl LintRunner<LintData> for Runner {
         if !is_model_config(path) {
             return Vec::new();
         }
-        let Some(resolved) = model_config::load(&path.parent(), Some(target)) else {
+        let default = PreprocessorOptions::default();
+        let options = project.map_or(&default, ProjectConfig::preprocessor);
+        let Some(resolved) = model_config::load(&path.parent(), Some(target), options) else {
             return Vec::new();
         };
         let mut issues = Vec::new();
