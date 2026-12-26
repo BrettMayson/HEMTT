@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use hemtt_workspace::reporting::{Code, Diagnostic, Label, Token};
 
-use crate::{defines::Defines, Error};
+use crate::{Error, defines::Defines};
 
 #[allow(unused)]
 /// Tried to call a [`FunctionDefinition`](crate::context::FunctionDefinition) with the wrong number of arguments
@@ -73,7 +73,7 @@ impl Code for FunctionCallArgumentCount {
 impl FunctionCallArgumentCount {
     #[must_use]
     /// Create a new instance of `IfUnitOrFunction`
-    /// 
+    ///
     /// # Panics
     /// Panics if the token does not define anything in the defines
     pub fn new(token: Box<Token>, expected: usize, got: usize, defines: &Defines) -> Self {

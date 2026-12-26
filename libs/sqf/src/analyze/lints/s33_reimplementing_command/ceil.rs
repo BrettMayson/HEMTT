@@ -9,7 +9,11 @@ use crate::{BinaryCommand, Expression};
 // Pattern 2: (x - (x % 1)) + 1
 // These are common patterns to implement ceil function
 
-pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) -> Vec<Arc<dyn Code>> {
+pub fn check(
+    target: &Expression,
+    processed: &Processed,
+    config: &LintConfig,
+) -> Vec<Arc<dyn Code>> {
     let mut codes = Vec::new();
 
     // Check for addition
@@ -18,7 +22,9 @@ pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) ->
     };
 
     // Pattern 1: x + (1 - (x % 1))
-    if let Some(var_expr) = check_pattern1(add_lhs, add_rhs).or_else(|| check_pattern1(add_rhs, add_lhs)) {
+    if let Some(var_expr) =
+        check_pattern1(add_lhs, add_rhs).or_else(|| check_pattern1(add_rhs, add_lhs))
+    {
         let var_text = var_expr.source(true);
         codes.push(Arc::new(CodeS33ReimplementingCommandCeil::new(
             target.full_span(),
@@ -30,7 +36,9 @@ pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) ->
     }
 
     // Pattern 2: (x - (x % 1)) + 1
-    if let Some(var_expr) = check_pattern2(add_lhs, add_rhs).or_else(|| check_pattern2(add_rhs, add_lhs)) {
+    if let Some(var_expr) =
+        check_pattern2(add_lhs, add_rhs).or_else(|| check_pattern2(add_rhs, add_lhs))
+    {
         let var_text = var_expr.source(true);
         codes.push(Arc::new(CodeS33ReimplementingCommandCeil::new(
             target.full_span(),
@@ -44,7 +52,10 @@ pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) ->
 }
 
 // Pattern 1: x + (1 - (x % 1))
-fn check_pattern1<'a>(var_expr: &'a Expression, sub_expr: &'a Expression) -> Option<&'a Expression> {
+fn check_pattern1<'a>(
+    var_expr: &'a Expression,
+    sub_expr: &'a Expression,
+) -> Option<&'a Expression> {
     // Check if sub_expr is (1 - (x % 1))
     let Expression::BinaryCommand(BinaryCommand::Sub, sub_lhs, sub_rhs, _) = sub_expr else {
         return None;
@@ -82,7 +93,10 @@ fn check_pattern1<'a>(var_expr: &'a Expression, sub_expr: &'a Expression) -> Opt
 }
 
 // Pattern 2: (x - (x % 1)) + 1
-fn check_pattern2<'a>(sub_expr: &'a Expression, one_expr: &'a Expression) -> Option<&'a Expression> {
+fn check_pattern2<'a>(
+    sub_expr: &'a Expression,
+    one_expr: &'a Expression,
+) -> Option<&'a Expression> {
     // Check if one_expr is 1
     let Expression::Number(num, _) = one_expr else {
         return None;
@@ -131,7 +145,7 @@ impl Code for CodeS33ReimplementingCommandCeil {
     fn ident(&self) -> &'static str {
         "L-S33-CEIL"
     }
-    
+
     fn link(&self) -> Option<&str> {
         Some("/lints/sqf.html#reimplementing_command")
     }
@@ -159,12 +173,7 @@ impl Code for CodeS33ReimplementingCommandCeil {
 
 impl CodeS33ReimplementingCommandCeil {
     #[must_use]
-    pub fn new(
-        span: Range<usize>,
-        var: String,
-        processed: &Processed,
-        severity: Severity,
-    ) -> Self {
+    pub fn new(span: Range<usize>, var: String, processed: &Processed, severity: Severity) -> Self {
         Self {
             span,
             var,

@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Item, Property, Str, Value};
+use crate::{Item, Property, Str, Value, analyze::LintData};
 
 crate::analyze::lint!(LintC11FileType);
 
@@ -24,7 +24,7 @@ impl Lint<LintData> for LintC11FileType {
     }
 
     fn documentation(&self) -> &'static str {
-r#"### Configuration
+        r#"### Configuration
 
 - **allow_no_extension**: Allow properties to not have a file extension, default is `false`.
 
@@ -112,7 +112,9 @@ impl LintRunner<LintData> for Runner {
         let Property::Entry { name, value, .. } = target else {
             return vec![];
         };
-        let allow_no_extension = if let Some(toml::Value::Boolean(allow_no_extension)) = config.option("allow_no_extension") {
+        let allow_no_extension = if let Some(toml::Value::Boolean(allow_no_extension)) =
+            config.option("allow_no_extension")
+        {
             *allow_no_extension
         } else {
             false
@@ -122,10 +124,24 @@ impl LintRunner<LintData> for Runner {
         match value {
             Value::Array(arr) => {
                 for item in &arr.items {
-                    check_item(&name, item, allow_no_extension, processed, config, &mut codes);
+                    check_item(
+                        &name,
+                        item,
+                        allow_no_extension,
+                        processed,
+                        config,
+                        &mut codes,
+                    );
                 }
             }
-            Value::Str(value) => check_str(&name, value, allow_no_extension, processed, config, &mut codes),
+            Value::Str(value) => check_str(
+                &name,
+                value,
+                allow_no_extension,
+                processed,
+                config,
+                &mut codes,
+            ),
             _ => {}
         }
         codes
@@ -147,14 +163,20 @@ fn check_item(
             }
         }
         Item::Str(value) => {
-            check_str(name, value, allow_no_extension, processed,  config, codes);
+            check_str(name, value, allow_no_extension, processed, config, codes);
         }
         _ => {}
     }
 }
 
-fn check_str(name: &str, value: &Str, allow_no_extension: bool, processed: &Processed, config: &LintConfig, 
-    codes: &mut Vec<Arc<dyn Code>>) {
+fn check_str(
+    name: &str,
+    value: &Str,
+    allow_no_extension: bool,
+    processed: &Processed,
+    config: &LintConfig,
+    codes: &mut Vec<Arc<dyn Code>>,
+) {
     let value_str = value.value();
     // Skip if it contains no backslashes, probably a class name
     if !value_str.contains('\\') {
@@ -180,13 +202,22 @@ fn check_str(name: &str, value: &Str, allow_no_extension: bool, processed: &Proc
         if ext.is_empty() {
             if !allow_no_extension {
                 let span = value.span().start + 1..value.span().end - 1;
-                codes.push(Arc::new(CodeC11MissingExtension::new(span, processed, config.severity())));
+                codes.push(Arc::new(CodeC11MissingExtension::new(
+                    span,
+                    processed,
+                    config.severity(),
+                )));
             }
             return;
         }
-        if !allowed.contains(&ext){
+        if !allowed.contains(&ext) {
             let span = value.span().start + 2 + (value_str.len() - ext.len())..value.span().end - 1;
-            codes.push(Arc::new(CodeC11UnusualExtension::new(span, (*allowed.first().expect("not empty extensions")).to_string(), processed, config.severity())));
+            codes.push(Arc::new(CodeC11UnusualExtension::new(
+                span,
+                (*allowed.first().expect("not empty extensions")).to_string(),
+                processed,
+                config.severity(),
+            )));
         }
     }
 }
@@ -211,7 +242,9 @@ fn allowed_ext(name: &str) -> Vec<&str> {
         return vec!["rtm"];
     }
     match name {
-        "model" | "uimodel" | "modelspecial" | "modeloptics" | "modelmagazine" | "cartridge" => vec!["p3d"],
+        "model" | "uimodel" | "modelspecial" | "modeloptics" | "modelmagazine" | "cartridge" => {
+            vec!["p3d"]
+        }
         "editorpreview" => vec!["jpg", "jpeg", "paa", "pac"],
         "uipicture" | "icon" | "picture" | "wounds" => vec!["paa", "pac"],
         _ => vec![],
@@ -303,7 +336,12 @@ impl Code for CodeC11UnusualExtension {
 
 impl CodeC11UnusualExtension {
     #[must_use]
-    pub fn new(span: Range<usize>, expected: String, processed: &Processed, severity: Severity) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        expected: String,
+        processed: &Processed,
+        severity: Severity,
+    ) -> Self {
         Self {
             span,
             expected,
@@ -314,7 +352,8 @@ impl CodeC11UnusualExtension {
     }
 
     fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed_skip_macros(&self, self.span.clone(), processed);
+        self.diagnostic =
+            Diagnostic::from_code_processed_skip_macros(&self, self.span.clone(), processed);
         self
     }
 }

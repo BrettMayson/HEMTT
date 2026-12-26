@@ -10,7 +10,11 @@ use crate::{BinaryCommand, Expression, UnaryCommand};
 // SQF Structure: (if condition) then {code} else {code}
 // Parser: BinaryCommand("then", UnaryCommand("if", condition), BinaryCommand(Else, then_code, else_code))
 
-pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) -> Vec<Arc<dyn Code>> {
+pub fn check(
+    target: &Expression,
+    processed: &Processed,
+    config: &LintConfig,
+) -> Vec<Arc<dyn Code>> {
     let mut codes = Vec::new();
 
     // Check for "then" binary command
@@ -32,7 +36,8 @@ pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) ->
     }
 
     // Check for else branch
-    let Expression::BinaryCommand(BinaryCommand::Else, then_branch, else_branch, _) = &**code else {
+    let Expression::BinaryCommand(BinaryCommand::Else, then_branch, else_branch, _) = &**code
+    else {
         return codes;
     };
 
@@ -56,26 +61,30 @@ pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) ->
     // Check if then and else branches match the abs pattern
     match comparison_op {
         BinaryCommand::GreaterEq | BinaryCommand::Greater
+            if super::expressions_match(var_expr, then_branch, true)
+                && is_negation_of(var_expr, else_branch) =>
+        {
             // if (x >= 0) then {x} else {-x}
-            if super::expressions_match(var_expr, then_branch, true) && is_negation_of(var_expr, else_branch) => {
-                let var_text = var_expr.source(true);
-                codes.push(Arc::new(CodeS33ReimplementingCommandAbs::new(
-                    target.full_span(),
-                    var_text,
-                    processed,
-                    config.severity(),
-                )));
+            let var_text = var_expr.source(true);
+            codes.push(Arc::new(CodeS33ReimplementingCommandAbs::new(
+                target.full_span(),
+                var_text,
+                processed,
+                config.severity(),
+            )));
         }
         BinaryCommand::Less | BinaryCommand::LessEq
+            if is_negation_of(var_expr, then_branch)
+                && super::expressions_match(var_expr, else_branch, true) =>
+        {
             // if (x < 0) then {-x} else {x}
-            if is_negation_of(var_expr, then_branch) && super::expressions_match(var_expr, else_branch, true) => {
-                let var_text = var_expr.source(true);
-                codes.push(Arc::new(CodeS33ReimplementingCommandAbs::new(
-                    target.full_span(),
-                    var_text,
-                    processed,
-                    config.severity(),
-                )));
+            let var_text = var_expr.source(true);
+            codes.push(Arc::new(CodeS33ReimplementingCommandAbs::new(
+                target.full_span(),
+                var_text,
+                processed,
+                config.severity(),
+            )));
         }
         _ => {}
     }
@@ -85,7 +94,7 @@ pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) ->
 
 fn is_negation_of(expr1: &Expression, expr2: &Expression) -> bool {
     let expr2 = super::unwrap_code_block(expr2);
-    
+
     if let Expression::UnaryCommand(UnaryCommand::Minus, inner, _) = expr2 {
         super::expressions_match(expr1, inner, true)
     } else {
@@ -105,7 +114,7 @@ impl Code for CodeS33ReimplementingCommandAbs {
     fn ident(&self) -> &'static str {
         "L-S33-ABS"
     }
-    
+
     fn link(&self) -> Option<&str> {
         Some("/lints/sqf.html#reimplementing_command")
     }
@@ -133,12 +142,7 @@ impl Code for CodeS33ReimplementingCommandAbs {
 
 impl CodeS33ReimplementingCommandAbs {
     #[must_use]
-    pub fn new(
-        span: Range<usize>,
-        var: String,
-        processed: &Processed,
-        severity: Severity,
-    ) -> Self {
+    pub fn new(span: Range<usize>, var: String, processed: &Processed, severity: Severity) -> Self {
         Self {
             span,
             var,

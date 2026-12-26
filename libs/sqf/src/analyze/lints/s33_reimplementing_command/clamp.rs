@@ -12,7 +12,11 @@ use crate::{BinaryCommand, Expression, UnaryCommand};
 // Should become: _min max _v min _max
 // This is a clamping pattern that restricts a value between min and max
 
-pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) -> Vec<Arc<dyn Code>> {
+pub fn check(
+    target: &Expression,
+    processed: &Processed,
+    config: &LintConfig,
+) -> Vec<Arc<dyn Code>> {
     let mut codes = Vec::new();
 
     // Check for "then" binary command
@@ -25,7 +29,8 @@ pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) ->
     }
 
     // Check for "if" unary command
-    let Expression::UnaryCommand(UnaryCommand::Named(if_cmd), outer_condition, _) = &**if_expr else {
+    let Expression::UnaryCommand(UnaryCommand::Named(if_cmd), outer_condition, _) = &**if_expr
+    else {
         return codes;
     };
 
@@ -39,7 +44,9 @@ pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) ->
     };
 
     // Get the outer comparison
-    let Expression::BinaryCommand(outer_comparison, outer_left, outer_right, _) = &**outer_condition else {
+    let Expression::BinaryCommand(outer_comparison, outer_left, outer_right, _) =
+        &**outer_condition
+    else {
         return codes;
     };
 
@@ -91,13 +98,27 @@ fn check_clamp_pattern<'a>(
             let inner_expr = super::unwrap_code_block(outer_else);
 
             // Try nested if-then-else pattern: if (_v > max) then {max} else {_v}
-            if let Expression::BinaryCommand(BinaryCommand::Named(then_cmd), inner_if_expr, inner_code, _) = inner_expr
+            if let Expression::BinaryCommand(
+                BinaryCommand::Named(then_cmd),
+                inner_if_expr,
+                inner_code,
+                _,
+            ) = inner_expr
                 && then_cmd.eq_ignore_ascii_case("then")
-                && let Expression::UnaryCommand(UnaryCommand::Named(inner_if_cmd), inner_condition, _) = &**inner_if_expr
+                && let Expression::UnaryCommand(
+                    UnaryCommand::Named(inner_if_cmd),
+                    inner_condition,
+                    _,
+                ) = &**inner_if_expr
                 && inner_if_cmd.eq_ignore_ascii_case("if")
-                && let Expression::BinaryCommand(BinaryCommand::Else, inner_then, inner_else, _) = &**inner_code
-                && let Expression::BinaryCommand(inner_comparison, inner_left, inner_right, _) = &**inner_condition
-                && matches!(inner_comparison, BinaryCommand::Greater | BinaryCommand::GreaterEq)
+                && let Expression::BinaryCommand(BinaryCommand::Else, inner_then, inner_else, _) =
+                    &**inner_code
+                && let Expression::BinaryCommand(inner_comparison, inner_left, inner_right, _) =
+                    &**inner_condition
+                && matches!(
+                    inner_comparison,
+                    BinaryCommand::Greater | BinaryCommand::GreaterEq
+                )
                 && super::expressions_match(value, inner_left, false)
                 && super::expressions_match(inner_right, inner_then, true)
                 && super::expressions_match(value, inner_else, true)
@@ -106,7 +127,8 @@ fn check_clamp_pattern<'a>(
             }
 
             // Try max command pattern: _v max _max
-            if let Expression::BinaryCommand(BinaryCommand::Max, max_left, max_right, _) = inner_expr
+            if let Expression::BinaryCommand(BinaryCommand::Max, max_left, max_right, _) =
+                inner_expr
                 && super::expressions_match(value, max_left, true)
             {
                 return Some((min, value, max_right));
@@ -128,13 +150,27 @@ fn check_clamp_pattern<'a>(
             let inner_expr = super::unwrap_code_block(outer_else);
 
             // Try nested if-then-else pattern: if (_v < min) then {min} else {_v}
-            if let Expression::BinaryCommand(BinaryCommand::Named(then_cmd), inner_if_expr, inner_code, _) = inner_expr
+            if let Expression::BinaryCommand(
+                BinaryCommand::Named(then_cmd),
+                inner_if_expr,
+                inner_code,
+                _,
+            ) = inner_expr
                 && then_cmd.eq_ignore_ascii_case("then")
-                && let Expression::UnaryCommand(UnaryCommand::Named(inner_if_cmd), inner_condition, _) = &**inner_if_expr
+                && let Expression::UnaryCommand(
+                    UnaryCommand::Named(inner_if_cmd),
+                    inner_condition,
+                    _,
+                ) = &**inner_if_expr
                 && inner_if_cmd.eq_ignore_ascii_case("if")
-                && let Expression::BinaryCommand(BinaryCommand::Else, inner_then, inner_else, _) = &**inner_code
-                && let Expression::BinaryCommand(inner_comparison, inner_left, inner_right, _) = &**inner_condition
-                && matches!(inner_comparison, BinaryCommand::Less | BinaryCommand::LessEq)
+                && let Expression::BinaryCommand(BinaryCommand::Else, inner_then, inner_else, _) =
+                    &**inner_code
+                && let Expression::BinaryCommand(inner_comparison, inner_left, inner_right, _) =
+                    &**inner_condition
+                && matches!(
+                    inner_comparison,
+                    BinaryCommand::Less | BinaryCommand::LessEq
+                )
                 && super::expressions_match(value, inner_left, false)
                 && super::expressions_match(inner_right, inner_then, true)
                 && super::expressions_match(value, inner_else, true)
@@ -143,7 +179,8 @@ fn check_clamp_pattern<'a>(
             }
 
             // Try min command pattern: _v min _min
-            if let Expression::BinaryCommand(BinaryCommand::Min, min_left, min_right, _) = inner_expr
+            if let Expression::BinaryCommand(BinaryCommand::Min, min_left, min_right, _) =
+                inner_expr
                 && super::expressions_match(value, min_left, true)
             {
                 return Some((min_right, value, max));
@@ -197,7 +234,14 @@ impl Code for CodeS33ReimplementingCommandClamp {
 
 impl CodeS33ReimplementingCommandClamp {
     #[must_use]
-    pub fn new(span: Range<usize>, min: String, value: String, max: String, processed: &Processed, severity: Severity) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        min: String,
+        value: String,
+        max: String,
+        processed: &Processed,
+        severity: Severity,
+    ) -> Self {
         Self {
             span,
             min,

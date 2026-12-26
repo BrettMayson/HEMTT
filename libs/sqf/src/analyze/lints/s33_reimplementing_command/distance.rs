@@ -8,7 +8,11 @@ use crate::{BinaryCommand, Expression, UnaryCommand};
 // Pattern 1: sqrt((x1-x2)^2 + (y1-y2)^2) -> distance2D or distanceSqr if no sqrt
 // Pattern 2: sqrt((x1-x2)^2 + (y1-y2)^2 + (z1-z2)^2) -> distance or distanceSqr if no sqrt
 
-pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) -> Vec<Arc<dyn Code>> {
+pub fn check(
+    target: &Expression,
+    processed: &Processed,
+    config: &LintConfig,
+) -> Vec<Arc<dyn Code>> {
     let mut codes = Vec::new();
 
     // Check for sqrt unary command (highest priority - replaces most code)
@@ -35,8 +39,9 @@ pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) ->
     // or if "+ (" appears right after (indicating this 2D pattern is part of a 3D pattern)
     if let Some(dimension) = check_distance_pattern(target) {
         let span = target.full_span();
-        if !is_inside_sqrt_call(processed, span.start) 
-            && !is_part_of_larger_pattern(processed, span.end, dimension) {
+        if !is_inside_sqrt_call(processed, span.start)
+            && !is_part_of_larger_pattern(processed, span.end, dimension)
+        {
             codes.push(Arc::new(CodeS33ReimplementingCommandDistance::new(
                 span,
                 dimension,
@@ -70,7 +75,10 @@ fn check_distance_pattern(expr: &Expression) -> Option<u8> {
     }
 
     // 2D case: (x1-x2)^2 + (y1-y2)^2
-    if is_squared_difference(add_lhs) && is_squared_difference(add_rhs) && has_position_indicator(add_lhs) {
+    if is_squared_difference(add_lhs)
+        && is_squared_difference(add_rhs)
+        && has_position_indicator(add_lhs)
+    {
         return Some(2);
     }
 
@@ -83,16 +91,16 @@ fn is_part_of_larger_pattern(processed: &Processed, end: usize, dimension: u8) -
     if dimension != 2 {
         return false;
     }
-    
+
     let source = processed.as_str();
     if end >= source.len() {
         return false;
     }
-    
+
     // Look ahead a bit to see if there's another "+ (" or "+(" suggesting continuation
     let search_end = (end + 20).min(source.len());
     let following = &source[end..search_end];
-    
+
     // Look for patterns like: )  +  ( or ) + ( indicating another term being added
     let trimmed = following.trim_start();
     trimmed.starts_with('+') && trimmed[1..].trim_start().starts_with('(')
@@ -102,17 +110,17 @@ fn is_part_of_larger_pattern(processed: &Processed, end: usize, dimension: u8) -
 // by looking backwards in the source for "sqrt("
 fn is_inside_sqrt_call(processed: &Processed, start: usize) -> bool {
     let source = processed.as_str();
-    
+
     // Look backwards from the start position for "sqrt("
     // We need to skip any whitespace/parens that might be between sqrt( and our expression
     if start < 5 {
         return false;
     }
-    
+
     // Check a reasonable range before the expression (up to 20 chars for whitespace/parens)
     let search_start = start.saturating_sub(20);
     let preceding = &source[search_start..start];
-    
+
     // Look for sqrt( pattern with possible whitespace/parens in between
     // Match patterns like: sqrt((, sqrt( (, etc.
     preceding.trim_end().ends_with("sqrt(")
@@ -125,7 +133,11 @@ fn has_position_indicator(expr: &Expression) -> bool {
     match expr {
         // Look for select operations which are common in position access: pos select 0
         Expression::BinaryCommand(BinaryCommand::Select, _, _, _) => true,
-        Expression::BinaryCommand(BinaryCommand::Named(cmd), _, _, _) if cmd.eq_ignore_ascii_case("select") => true,
+        Expression::BinaryCommand(BinaryCommand::Named(cmd), _, _, _)
+            if cmd.eq_ignore_ascii_case("select") =>
+        {
+            true
+        }
         // Recursively check subexpressions
         Expression::BinaryCommand(_, left, right, _) => {
             has_position_indicator(left) || has_position_indicator(right)
@@ -153,7 +165,10 @@ fn is_squared_difference(expr: &Expression) -> bool {
     }
 
     // Check if base is a subtraction
-    matches!(**exp_lhs, Expression::BinaryCommand(BinaryCommand::Sub, _, _, _))
+    matches!(
+        **exp_lhs,
+        Expression::BinaryCommand(BinaryCommand::Sub, _, _, _)
+    )
 }
 
 #[allow(clippy::module_name_repetitions)]

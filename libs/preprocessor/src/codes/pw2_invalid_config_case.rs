@@ -1,6 +1,6 @@
 use hemtt_workspace::{
-    reporting::{Code, Severity},
     WorkspacePath,
+    reporting::{Code, Severity},
 };
 
 #[allow(unused)]

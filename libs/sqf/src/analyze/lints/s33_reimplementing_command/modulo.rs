@@ -8,7 +8,11 @@ use crate::{BinaryCommand, Expression, UnaryCommand};
 // Pattern: x - y * floor(x / y)
 // This is a manual implementation of the modulo operation
 
-pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) -> Vec<Arc<dyn Code>> {
+pub fn check(
+    target: &Expression,
+    processed: &Processed,
+    config: &LintConfig,
+) -> Vec<Arc<dyn Code>> {
     let mut codes = Vec::new();
 
     // Check for subtraction: x - (...)
@@ -96,7 +100,13 @@ impl Code for CodeS33ReimplementingCommandMod {
 
 impl CodeS33ReimplementingCommandMod {
     #[must_use]
-    pub fn new(span: Range<usize>, left: String, right: String, processed: &Processed, severity: Severity) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        left: String,
+        right: String,
+        processed: &Processed,
+        severity: Severity,
+    ) -> Self {
         Self {
             span,
             left,

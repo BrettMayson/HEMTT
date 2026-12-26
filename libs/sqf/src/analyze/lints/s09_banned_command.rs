@@ -1,9 +1,12 @@
 use std::{ops::Range, sync::Arc};
 
 use hemtt_common::config::{LintConfig, ProjectConfig};
-use hemtt_workspace::{lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Processed, Severity}};
+use hemtt_workspace::{
+    lint::{AnyLintRunner, Lint, LintRunner},
+    reporting::{Code, Codes, Diagnostic, Processed, Severity},
+};
 
-use crate::{analyze::LintData, Expression};
+use crate::{Expression, analyze::LintData};
 
 crate::analyze::lint!(LintS09BannedCommand);
 
@@ -21,7 +24,7 @@ impl Lint<LintData> for LintS09BannedCommand {
     }
 
     fn documentation(&self) -> &'static str {
-r#"### Configuration
+        r#"### Configuration
 
 - **banned**: Additional commands to check for
 - **ignore**: An array of commands to ignore
@@ -64,7 +67,7 @@ Checks for usage of broken or banned commands."#
 struct Runner;
 impl LintRunner<LintData> for Runner {
     type Target = Expression;
-    
+
     fn run(
         &self,
         _project: Option<&ProjectConfig>,
@@ -81,9 +84,12 @@ impl LintRunner<LintData> for Runner {
             return Vec::new();
         };
         if let Some(toml::Value::Array(ignore)) = config.option("ignore")
-            && ignore.iter().any(|i| i.as_str().map(str::to_lowercase) == Some(command.to_lowercase())) {
-                return Vec::new();
-            }
+            && ignore
+                .iter()
+                .any(|i| i.as_str().map(str::to_lowercase) == Some(command.to_lowercase()))
+        {
+            return Vec::new();
+        }
         let Some(wiki) = data.database.wiki().commands().get(command) else {
             return Vec::new();
         };
@@ -97,15 +103,18 @@ impl LintRunner<LintData> for Runner {
             ))];
         }
         if let Some(toml::Value::Array(banned)) = config.option("banned")
-            && banned.iter().any(|i| i.as_str().map(str::to_lowercase) == Some(command.to_lowercase())) {
-                return vec![Arc::new(CodeS09BannedCommand::new(
-                    target.span(),
-                    command.to_string(),
-                    processed,
-                    config.severity(),
-                    false,
-                ))];
-            }
+            && banned
+                .iter()
+                .any(|i| i.as_str().map(str::to_lowercase) == Some(command.to_lowercase()))
+        {
+            return vec![Arc::new(CodeS09BannedCommand::new(
+                target.span(),
+                command.to_string(),
+                processed,
+                config.severity(),
+                false,
+            ))];
+        }
         Vec::new()
     }
 }
@@ -135,7 +144,10 @@ impl Code for CodeS09BannedCommand {
 
     fn message(&self) -> String {
         if self.from_wiki {
-            format!("`{}` is marked as a broken command on the wiki", self.command)
+            format!(
+                "`{}` is marked as a broken command on the wiki",
+                self.command
+            )
         } else {
             format!("`{}` is banned by the project", self.command)
         }
@@ -156,7 +168,13 @@ impl Code for CodeS09BannedCommand {
 
 impl CodeS09BannedCommand {
     #[must_use]
-    pub fn new(span: Range<usize>, command: String, processed: &Processed, severity: Severity, from_wiki: bool) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        command: String,
+        processed: &Processed,
+        severity: Severity,
+        from_wiki: bool,
+    ) -> Self {
         Self {
             span,
             command,

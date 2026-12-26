@@ -2,10 +2,12 @@ use std::{ops::Range, sync::Arc};
 
 use hemtt_common::config::{LintConfig, ProjectConfig};
 use hemtt_workspace::{
-    lint::{AnyLintRunner, Lint, LintRunner}, missing::{check_is_missing_file, is_game_file}, reporting::{Code, Diagnostic, Processed, Severity}
+    lint::{AnyLintRunner, Lint, LintRunner},
+    missing::{check_is_missing_file, is_game_file},
+    reporting::{Code, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Item, Value};
+use crate::{Item, Value, analyze::LintData};
 
 crate::analyze::lint!(LintC16FileMissing);
 
@@ -140,7 +142,11 @@ impl Code for Code16FileMissing {
         Some(format!(
             "file '{}' was not found in {}",
             self.path,
-            if is_game_file(&self.path) { "the game" } else { "project" }
+            if is_game_file(&self.path) {
+                "the game"
+            } else {
+                "project"
+            }
         ))
     }
     fn help(&self) -> Option<String> {

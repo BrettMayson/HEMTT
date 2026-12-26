@@ -3,9 +3,12 @@ use std::{ops::Range, sync::Arc};
 use arma3_wiki::model::Value;
 use float_ord::FloatOrd;
 use hemtt_common::config::{LintConfig, ProjectConfig};
-use hemtt_workspace::{lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Processed, Severity}};
+use hemtt_workspace::{
+    lint::{AnyLintRunner, Lint, LintRunner},
+    reporting::{Code, Codes, Diagnostic, Processed, Severity},
+};
 
-use crate::{analyze::LintData, parser::database::Database, BinaryCommand, Expression};
+use crate::{BinaryCommand, Expression, analyze::LintData, parser::database::Database};
 
 crate::analyze::lint!(LintS07SelectParseNumber);
 
@@ -23,7 +26,7 @@ impl Lint<LintData> for LintS07SelectParseNumber {
     }
 
     fn documentation(&self) -> &'static str {
-"### Example
+        "### Example
 
 **Incorrect**
 ```sqf
@@ -59,7 +62,7 @@ Using `select` on an array with 0 and 1 can be replaced with `parseNumber` for b
 struct Runner;
 impl LintRunner<LintData> for Runner {
     type Target = Expression;
-    
+
     fn run(
         &self,
         _project: Option<&ProjectConfig>,
@@ -72,7 +75,8 @@ impl LintRunner<LintData> for Runner {
         let Some(processed) = processed else {
             return Vec::new();
         };
-        let Expression::BinaryCommand(BinaryCommand::Named(name), expression, condition, _) = target
+        let Expression::BinaryCommand(BinaryCommand::Named(name), expression, condition, _) =
+            target
         else {
             return Vec::new();
         };
@@ -172,62 +176,67 @@ impl Code for CodeS07SelectParseNumber {
     }
 
     fn suggestion(&self) -> Option<String> {
-        let expr_str = self.original_source.as_ref().map_or_else(|| if matches!(
-                self.expr,
-                Expression::UnaryCommand(_, _, _) | Expression::BinaryCommand(_, _, _, _)
-            ) || self.negate
-            {
-                let mut display_negate = true;
-                let expr = if self.negate {
-                    if let Expression::BinaryCommand(BinaryCommand::NotEq, a, b, c) = &self.expr {
-                        display_negate = false;
-                        Expression::BinaryCommand(
-                            BinaryCommand::Eq,
-                            a.clone(),
-                            b.clone(),
-                            c.clone(),
-                        )
-                        .source(false)
-                    } else if let Expression::BinaryCommand(BinaryCommand::Eq, a, b, c) = &self.expr
-                    {
-                        display_negate = false;
-                        Expression::BinaryCommand(
-                            BinaryCommand::NotEq,
-                            a.clone(),
-                            b.clone(),
-                            c.clone(),
-                        )
-                        .source(false)
+        let expr_str = self.original_source.as_ref().map_or_else(
+            || {
+                if matches!(
+                    self.expr,
+                    Expression::UnaryCommand(_, _, _) | Expression::BinaryCommand(_, _, _, _)
+                ) || self.negate
+                {
+                    let mut display_negate = true;
+                    let expr = if self.negate {
+                        if let Expression::BinaryCommand(BinaryCommand::NotEq, a, b, c) = &self.expr
+                        {
+                            display_negate = false;
+                            Expression::BinaryCommand(
+                                BinaryCommand::Eq,
+                                a.clone(),
+                                b.clone(),
+                                c.clone(),
+                            )
+                            .source(false)
+                        } else if let Expression::BinaryCommand(BinaryCommand::Eq, a, b, c) =
+                            &self.expr
+                        {
+                            display_negate = false;
+                            Expression::BinaryCommand(
+                                BinaryCommand::NotEq,
+                                a.clone(),
+                                b.clone(),
+                                c.clone(),
+                            )
+                            .source(false)
+                        } else {
+                            self.expr.source(false)
+                        }
                     } else {
                         self.expr.source(false)
-                    }
+                    };
+                    format!(
+                        "{}({})",
+                        if self.negate && display_negate {
+                            "!"
+                        } else {
+                            ""
+                        },
+                        expr
+                    )
                 } else {
                     self.expr.source(false)
-                };
-                format!(
-                    "{}({})",
-                    if self.negate && display_negate {
-                        "!"
-                    } else {
-                        ""
-                    },
-                    expr
-                )
-            } else {
-                self.expr.source(false)
-            }, |original| if matches!(
-                self.expr,
-                Expression::UnaryCommand(_, _, _) | Expression::BinaryCommand(_, _, _, _)
-            ) || self.negate
-            {
-                format!(
-                    "{}({})",
-                    if self.negate { "!" } else { "" },
-                    original
-                )
-            } else {
-                original.clone()
-            });
+                }
+            },
+            |original| {
+                if matches!(
+                    self.expr,
+                    Expression::UnaryCommand(_, _, _) | Expression::BinaryCommand(_, _, _, _)
+                ) || self.negate
+                {
+                    format!("{}({})", if self.negate { "!" } else { "" }, original)
+                } else {
+                    original.clone()
+                }
+            },
+        );
         Some(format!("parseNumber {expr_str}"))
     }
 
@@ -253,7 +262,14 @@ impl Code for CodeS07SelectParseNumber {
 
 impl CodeS07SelectParseNumber {
     #[must_use]
-    pub fn new(span: Range<usize>, expr: Expression, processed: &Processed, negate: bool, severity: Severity, original_source: Option<String>) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        expr: Expression,
+        processed: &Processed,
+        negate: bool,
+        severity: Severity,
+        original_source: Option<String>,
+    ) -> Self {
         Self {
             span,
             expr,

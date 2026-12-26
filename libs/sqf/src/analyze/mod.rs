@@ -30,10 +30,7 @@ use crate::{
 
 lint_manager!(
     sqf,
-    vec![(
-        event_handler_lints(),
-        Box::new(EventHandlerRunner),
-    )]
+    vec![(event_handler_lints(), Box::new(EventHandlerRunner),)]
 );
 
 #[must_use]
@@ -543,10 +540,7 @@ pub fn create_lint_manager(
     )
     .with_group("sqf");
     manager.extend(SQF_LINTS.iter().map(|l| (**l).clone()).collect::<Vec<_>>())?;
-    manager.push_group(
-        event_handler_lints(),
-        Box::new(EventHandlerRunner),
-    )?;
+    manager.push_group(event_handler_lints(), Box::new(EventHandlerRunner))?;
     let codes = manager.check_config_usage("sqf", "s");
     if !codes.is_empty() {
         return Err(codes);

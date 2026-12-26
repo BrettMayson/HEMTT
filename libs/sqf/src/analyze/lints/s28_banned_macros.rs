@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Statements};
+use crate::{Statements, analyze::LintData};
 
 crate::analyze::lint!(LintS28BannedMacros);
 

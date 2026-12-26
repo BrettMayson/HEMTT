@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression};
+use crate::{BinaryCommand, Expression, analyze::LintData};
 
 crate::analyze::lint!(LintS22ThisCall);
 
@@ -69,7 +69,7 @@ impl LintRunner<LintData> for Runner {
         let Expression::BinaryCommand(BinaryCommand::Named(cmd), lhs, _, _) = target else {
             return Vec::new();
         };
-        
+
         if !cmd.eq_ignore_ascii_case("call") {
             return Vec::new();
         }

@@ -166,7 +166,12 @@ impl Code for CodeS58StringLocalVariable {
 
 impl CodeS58StringLocalVariable {
     #[must_use]
-    pub fn new(span: Range<usize>, name: String, severity: Severity, processed: &Processed) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        name: String,
+        severity: Severity,
+        processed: &Processed,
+    ) -> Self {
         Self {
             span,
             name,

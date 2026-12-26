@@ -1,12 +1,12 @@
 use std::{ops::Range, sync::Arc};
 
-use hemtt_common::config::{LintConfig, ProjectConfig, RuntimeArguments, LintEnabled};
+use hemtt_common::config::{LintConfig, LintEnabled, ProjectConfig, RuntimeArguments};
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Expression, UnaryCommand};
+use crate::{Expression, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS70WaitUntil);
 
@@ -70,9 +70,7 @@ impl LintRunner<LintData> for Runner {
         let Expression::UnaryCommand(UnaryCommand::Named(command), condition, span) = target else {
             return Vec::new();
         };
-        if !command.eq_ignore_ascii_case("waitUntil")
-            || uses(condition, &SLEEPS)
-        {
+        if !command.eq_ignore_ascii_case("waitUntil") || uses(condition, &SLEEPS) {
             return Vec::new();
         }
         let Expression::Code(code) = &**condition else {
@@ -132,11 +130,7 @@ impl Code for CodeS70WaitUntil {
 
 impl CodeS70WaitUntil {
     #[must_use]
-    pub fn new(
-        span: Range<usize>,
-        processed: &Processed,
-        severity: Severity,
-    ) -> Self {
+    pub fn new(span: Range<usize>, processed: &Processed, severity: Severity) -> Self {
         Self {
             span,
             severity,

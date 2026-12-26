@@ -7,7 +7,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Label, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Class, Config, Ident, Item, Property, Str, Value};
+use crate::{Class, Config, Ident, Item, Property, Str, Value, analyze::LintData};
 
 crate::analyze::lint!(LintC09MagwellMissingMagazine);
 
@@ -144,9 +144,9 @@ impl LintRunner<LintData> for RunnerScan {
                             && !value
                                 .to_lowercase()
                                 .starts_with(&project.prefix().to_lowercase())
-                            {
-                                continue;
-                            }
+                        {
+                            continue;
+                        }
                         if !classes.iter().any(|c| c.value == *value) {
                             let code: Arc<dyn Code> = Arc::new(Code09MagwellMissingMagazine::new(
                                 name.clone(),
@@ -160,11 +160,12 @@ impl LintRunner<LintData> for RunnerScan {
             }
         }
         {
-        let mut magazine_well_error_info = data.magazine_well_info.lock().expect("mutex safety");
-        magazine_well_error_info
-            .0
-            .extend(classes.iter().map(|i| i.as_str().to_string()));
-        magazine_well_error_info.1.extend(codes);
+            let mut magazine_well_error_info =
+                data.magazine_well_info.lock().expect("mutex safety");
+            magazine_well_error_info
+                .0
+                .extend(classes.iter().map(|i| i.as_str().to_string()));
+            magazine_well_error_info.1.extend(codes);
         }
         vec![]
     }

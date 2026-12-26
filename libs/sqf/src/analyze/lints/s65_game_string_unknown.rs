@@ -219,8 +219,7 @@ impl Code for CodeS65GameStringUnknown {
     }
 
     fn help(&self) -> Option<String> {
-        (!self.similar.is_empty())
-            .then(|| format!("did you mean `{}`?", self.similar.join("`, `")))
+        (!self.similar.is_empty()).then(|| format!("did you mean `{}`?", self.similar.join("`, `")))
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {

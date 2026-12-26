@@ -6,7 +6,10 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{BinaryCommand, Expression, Statement, UnaryCommand, analyze::{LintData, pattern_collect}};
+use crate::{
+    BinaryCommand, Expression, Statement, UnaryCommand,
+    analyze::{LintData, pattern_collect},
+};
 
 crate::analyze::lint!(LintS26ShortCircuitBoolVar);
 
@@ -273,9 +276,7 @@ fn variable_name(expr: &Expression) -> Option<String> {
 /// A value that can be evaluated without calling a command, so it cannot error or have side effects.
 fn is_simple_operand(expr: &Expression, nil_vars: &[String]) -> bool {
     match expr {
-        Expression::Variable(var_name, _) => {
-            !nil_vars.contains(&var_name.to_lowercase())
-        }
+        Expression::Variable(var_name, _) => !nil_vars.contains(&var_name.to_lowercase()),
         Expression::Number(..) | Expression::String(..) | Expression::Boolean(..) => true,
         _ => false,
     }
@@ -302,11 +303,11 @@ impl LintRunner<LintData> for Runner {
         if !(matches!(cmd, BinaryCommand::Or) || matches!(cmd, BinaryCommand::And)) {
             return Vec::new();
         }
-        let Expression::Code(statements)= &**right else {
+        let Expression::Code(statements) = &**right else {
             return Vec::new();
         };
-        if statements.content().len() != 1 { 
-            return Vec::new()
+        if statements.content().len() != 1 {
+            return Vec::new();
         }
         let Statement::Expression(ref inner, ref range) = statements.content()[0] else {
             return Vec::new();
@@ -314,9 +315,10 @@ impl LintRunner<LintData> for Runner {
         let nil_vars = pattern_collect(left.as_ref(), &|expr: &Expression| -> Option<String> {
             if let Expression::UnaryCommand(UnaryCommand::Named(cmd), nil_rhs, _) = expr
                 && cmd.as_str().eq_ignore_ascii_case("isNil")
-                    && let Expression::String(isnil_input_str, _, _) = nil_rhs.as_ref() {
-                        return Some(isnil_input_str.to_lowercase());
-                    }
+                && let Expression::String(isnil_input_str, _, _) = nil_rhs.as_ref()
+            {
+                return Some(isnil_input_str.to_lowercase());
+            }
             None
         });
         // Variables the left side type checks, e.g. `_x isEqualType ""` or `typeName _x == "STRING"`.
@@ -366,10 +368,16 @@ impl LintRunner<LintData> for Runner {
                     // and the type check when that isn't needed either
                     let source = processed.as_str().chars().collect::<Vec<_>>();
                     if let Some(block) = span_with_braces(&source, range) {
-                        let guarded = if is_type_guarded(inner_left) { inner_left } else { inner_right };
+                        let guarded = if is_type_guarded(inner_left) {
+                            inner_left
+                        } else {
+                            inner_right
+                        };
                         let with_check = variable_name(guarded)
                             .and_then(|name| replaceable_type_check(cmd, left, &name, command))
-                            .and_then(|check| span_with_check(&source, check.full_span().start, &block));
+                            .and_then(|check| {
+                                span_with_check(&source, check.full_span().start, &block)
+                            });
                         replaces_check = with_check.is_some();
                         span = with_check.unwrap_or(block);
                         suggestion = Some(format!(
@@ -379,9 +387,15 @@ impl LintRunner<LintData> for Runner {
                         ));
                     }
                     match (command, replaces_check) {
-                        ("isEqualTo", true) => "`isEqualTo` accepts any type, so the type check is not needed",
-                        ("isEqualTo", false) => "`isEqualTo` accepts any type, so the { } is not needed",
-                        (_, true) => "`isNotEqualTo` accepts any type, so the type check is not needed",
+                        ("isEqualTo", true) => {
+                            "`isEqualTo` accepts any type, so the type check is not needed"
+                        }
+                        ("isEqualTo", false) => {
+                            "`isEqualTo` accepts any type, so the { } is not needed"
+                        }
+                        (_, true) => {
+                            "`isNotEqualTo` accepts any type, so the type check is not needed"
+                        }
                         (_, false) => "`isNotEqualTo` accepts any type, so the { } is not needed",
                     }
                 } else {

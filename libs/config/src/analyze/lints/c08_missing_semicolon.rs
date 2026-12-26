@@ -3,10 +3,10 @@ use std::{ops::Range, sync::Arc};
 use hemtt_common::config::{LintConfig, ProjectConfig};
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
-    reporting::{diagnostic::Yellow, Code, Diagnostic, Processed},
+    reporting::{Code, Diagnostic, Processed, diagnostic::Yellow},
 };
 
-use crate::{analyze::LintData, Property};
+use crate::{Property, analyze::LintData};
 
 crate::analyze::lint!(LintC08MissingSemicolon);
 
@@ -24,7 +24,7 @@ impl Lint<LintData> for LintC08MissingSemicolon {
     }
 
     fn documentation(&self) -> &'static str {
-"### Example
+        "### Example
 
 **Incorrect**
 ```hpp

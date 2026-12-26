@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Severity},
 };
 
-use crate::{analyze::LintData, Key, Package, Project};
+use crate::{Key, Package, Project, analyze::LintData};
 
 crate::analyze::lint!(LintL03NoNewlinesInTags);
 
@@ -60,7 +60,7 @@ fn check_package(package: &Package, project: &Project, severity: Severity, codes
     for key in package.keys() {
         check_key(key, project, severity, codes);
     }
-    
+
     for container in package.containers() {
         check_package(container, project, severity, codes);
     }
@@ -69,14 +69,15 @@ fn check_package(package: &Package, project: &Project, severity: Severity, codes
 fn check_key(key: &Key, project: &Project, severity: Severity, codes: &mut Codes) {
     for (lang_name, value) in key.as_list() {
         if let Some(text) = value
-            && text != text.trim() {
-                codes.push(Arc::new(CodeStringtableNewlineInTag::new(
-                    project.path().to_string(),
-                    key.id().to_string(),
-                    lang_name.to_string(),
-                    severity,
-                )));
-            }
+            && text != text.trim()
+        {
+            codes.push(Arc::new(CodeStringtableNewlineInTag::new(
+                project.path().to_string(),
+                key.id().to_string(),
+                lang_name.to_string(),
+                severity,
+            )));
+        }
     }
 }
 
@@ -126,12 +127,7 @@ impl Code for CodeStringtableNewlineInTag {
 
 impl CodeStringtableNewlineInTag {
     #[must_use]
-    pub fn new(
-        path: String,
-        key_id: String,
-        language: String,
-        severity: Severity,
-    ) -> Self {
+    pub fn new(path: String, key_id: String, language: String, severity: Severity) -> Self {
         Self {
             path,
             key_id,

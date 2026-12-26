@@ -109,8 +109,7 @@ fn check_count<'a>(
     right: &'a Expression,
 ) -> Option<(&'a Expression, &'a Expression, bool)> {
     let negated = equality_polarity(cmd)?;
-    let (array, type_expr) =
-        count_sides(left, right).or_else(|| count_sides(right, left))?;
+    let (array, type_expr) = count_sides(left, right).or_else(|| count_sides(right, left))?;
     Some((array, type_expr, negated))
 }
 

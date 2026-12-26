@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Diagnostic, Processed},
 };
 
-use crate::{analyze::LintData, Property, Value};
+use crate::{Property, Value, analyze::LintData};
 
 crate::analyze::lint!(LintC07ExpectedArray);
 
@@ -24,7 +24,7 @@ impl Lint<LintData> for LintC07ExpectedArray {
     }
 
     fn documentation(&self) -> &'static str {
-"### Example
+        "### Example
 
 **Incorrect**
 ```hpp
@@ -149,24 +149,25 @@ impl Code07ExpectedArray {
             expected_array,
         } = &self.property
         else {
-            panic!("Code07ExpectedArray::generate_processed called on non-Code07ExpectedArray property");
+            panic!(
+                "Code07ExpectedArray::generate_processed called on non-Code07ExpectedArray property"
+            );
         };
         assert!(
             expected_array,
             "Code07ExpectedArray::generate_processed called on non-Code07ExpectedArray property"
         );
         if let Value::Array(_) = value {
-            panic!("Code07ExpectedArray::generate_processed called on non-Code07ExpectedArray property");
+            panic!(
+                "Code07ExpectedArray::generate_processed called on non-Code07ExpectedArray property"
+            );
         }
         // Extract from processed output between the end of the name and the start of the value
         let haystack = &processed.extract(&(name.span.end..value.span().start));
         let possible_end = name.span.end + haystack.find(']').unwrap_or(1) + 1;
         self.suggestion = Some(name.value.clone());
-        self.diagnostic = Diagnostic::from_code_processed(
-            &self,
-            name.span.start..possible_end,
-            processed,
-        );
+        self.diagnostic =
+            Diagnostic::from_code_processed(&self, name.span.start..possible_end, processed);
         self
     }
 }

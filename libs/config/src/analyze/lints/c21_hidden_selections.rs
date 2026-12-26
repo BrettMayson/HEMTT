@@ -2,9 +2,9 @@ use std::{collections::HashSet, ops::Range, sync::Arc};
 
 use hemtt_common::config::{LintConfig, PreprocessorOptions, ProjectConfig};
 use hemtt_workspace::{
+    WorkspacePath,
     lint::{AnyLintRunner, Lint, LintRunner},
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
-    WorkspacePath,
 };
 
 use crate::{Config, analyze::LintData, model_config, models};
@@ -102,7 +102,10 @@ impl LintRunner<LintData> for Runner {
             let Some((selections, _)) = class.resolved.strings("hiddenSelections") else {
                 return;
             };
-            if selections.iter().all(|selection| selection.value().is_empty()) {
+            if selections
+                .iter()
+                .all(|selection| selection.value().is_empty())
+            {
                 return;
             }
             let Some((path, info)) = models::find(model.value(), processed) else {
@@ -197,7 +200,9 @@ impl Sections {
             }
             next = class
                 .string("sectionsInherit")
-                .map_or_else(String::new, |(inherit, _)| inherit.value().to_ascii_lowercase());
+                .map_or_else(String::new, |(inherit, _)| {
+                    inherit.value().to_ascii_lowercase()
+                });
         }
         Self::Known(known)
     }
@@ -237,10 +242,16 @@ impl Code for CodeC21HiddenSelections {
     fn message(&self) -> String {
         match self.issue {
             Issue::NotInModel => {
-                format!("hidden selection `{}` does not exist in `{}`", self.name, self.model)
+                format!(
+                    "hidden selection `{}` does not exist in `{}`",
+                    self.name, self.model
+                )
             }
             Issue::NotASection => {
-                format!("hidden selection `{}` is not a section of `{}`", self.name, self.model)
+                format!(
+                    "hidden selection `{}` is not a section of `{}`",
+                    self.name, self.model
+                )
             }
         }
     }
@@ -277,7 +288,15 @@ impl Code for CodeC21HiddenSelections {
 
 impl CodeC21HiddenSelections {
     #[must_use]
-    fn new(span: Range<usize>, issue: Issue, name: String, model: String, similar: Vec<String>, processed: &Processed, severity: Severity) -> Self {
+    fn new(
+        span: Range<usize>,
+        issue: Issue,
+        name: String,
+        model: String,
+        similar: Vec<String>,
+        processed: &Processed,
+        severity: Severity,
+    ) -> Self {
         Self {
             span,
             issue,

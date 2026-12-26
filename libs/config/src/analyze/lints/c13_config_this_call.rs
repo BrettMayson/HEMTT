@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Value};
+use crate::{Value, analyze::LintData};
 
 crate::analyze::lint!(LintC13ConfigThisCall);
 

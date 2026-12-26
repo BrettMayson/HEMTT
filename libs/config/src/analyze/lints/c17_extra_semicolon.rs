@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Diagnostic, Processed},
 };
 
-use crate::{analyze::LintData, Property};
+use crate::{Property, analyze::LintData};
 
 crate::analyze::lint!(LintC17ExtraSemicolon);
 
@@ -24,7 +24,7 @@ impl Lint<LintData> for LintC17ExtraSemicolon {
     }
 
     fn documentation(&self) -> &'static str {
-"### Example
+        "### Example
 
 **Incorrect**
 ```hpp
@@ -88,10 +88,7 @@ impl LintRunner<LintData> for Runner {
             return vec![];
         };
         if let Property::ExtraSemicolon(_, span) = target {
-            vec![Arc::new(Code17ExtraSemicolon::new(
-                span.clone(),
-                processed,
-            ))]
+            vec![Arc::new(Code17ExtraSemicolon::new(span.clone(), processed))]
         } else {
             vec![]
         }

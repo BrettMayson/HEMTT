@@ -4,7 +4,8 @@ use crate::{Class, Config, Item, Property, Value, analyze::LintData};
 
 use hemtt_common::config::{LintConfig, ProjectConfig};
 use hemtt_workspace::{
-    lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Label, Processed, Severity, get_span_info},
+    lint::{AnyLintRunner, Lint, LintRunner},
+    reporting::{Code, Codes, Diagnostic, Label, Processed, Severity, get_span_info},
 };
 
 crate::analyze::lint!(LintC18CfgPatchesDuplicateClass);
@@ -134,8 +135,10 @@ fn get_patch_arrays(target: &Config) -> (PatchArray, PatchArray) {
     }
     let mut patch_units = Vec::new();
     let mut patch_weapons = Vec::new();
-    if let Some(Property::Class(Class::Local { properties, .. })) =
-        target.0.iter().find(|p| p.name().value.eq_ignore_ascii_case("cfgpatches"))
+    if let Some(Property::Class(Class::Local { properties, .. })) = target
+        .0
+        .iter()
+        .find(|p| p.name().value.eq_ignore_ascii_case("cfgpatches"))
     {
         for patch in properties {
             let Property::Class(Class::Local { properties, .. }) = patch else {
@@ -193,7 +196,8 @@ impl Code18CfgPatchesDuplicateClass {
             first,
             second,
             diagnostic: None,
-        }.generate_processed(processed)
+        }
+        .generate_processed(processed)
     }
 
     fn generate_processed(mut self, processed: &Processed) -> Self {
@@ -203,13 +207,9 @@ impl Code18CfgPatchesDuplicateClass {
         };
 
         if let Some((path, span)) = get_span_info(&self.first, processed) {
-            diag = diag.with_label(
-                Label::secondary(path, span)
-                    .with_message("first class here"),
-            );
+            diag = diag.with_label(Label::secondary(path, span).with_message("first class here"));
         }
         self.diagnostic = Some(diag);
         self
     }
 }
-

@@ -1,9 +1,12 @@
 use std::{cmp::Ordering, ops::Range, sync::Arc};
 
 use hemtt_common::config::LintConfig;
-use hemtt_workspace::{lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Processed, Severity}};
+use hemtt_workspace::{
+    lint::{AnyLintRunner, Lint, LintRunner},
+    reporting::{Code, Codes, Diagnostic, Processed, Severity},
+};
 
-use crate::{analyze::LintData, Expression, UnaryCommand};
+use crate::{Expression, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS08FormatArgs);
 
@@ -21,7 +24,7 @@ impl Lint<LintData> for LintS08FormatArgs {
     }
 
     fn documentation(&self) -> &'static str {
-r#"### Example
+        r#"### Example
 
 **Incorrect**
 ```sqf
@@ -61,7 +64,7 @@ The `format` and `formatText` commands requires the correct number of arguments 
 struct Runner;
 impl LintRunner<LintData> for Runner {
     type Target = crate::Expression;
-    
+
     fn run(
         &self,
         _project: Option<&hemtt_common::config::ProjectConfig>,
@@ -95,7 +98,7 @@ impl LintRunner<LintData> for Runner {
         let Expression::String(format, _, _) = &args[0] else {
             return Vec::new();
         };
-    
+
         #[allow(clippy::option_if_let_else)]
         if let Some((problem, label)) = get_format_problem(format, args.len() - 1) {
             vec![Arc::new(CodeS08FormatArgs::new(
@@ -209,7 +212,13 @@ impl Code for CodeS08FormatArgs {
 
 impl CodeS08FormatArgs {
     #[must_use]
-    pub fn new(span: Range<usize>, problem: String, label: &'static str, processed: &Processed, severity: Severity) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        problem: String,
+        label: &'static str,
+        processed: &Processed,
+        severity: Severity,
+    ) -> Self {
         Self {
             span,
             problem,

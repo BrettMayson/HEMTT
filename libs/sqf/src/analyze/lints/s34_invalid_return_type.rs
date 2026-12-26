@@ -1,4 +1,3 @@
-
 use std::sync::Arc;
 
 use hemtt_common::config::LintConfig;
@@ -7,7 +6,13 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{Statements, analyze::{LintData, inspector::{InvalidArgs, Issue}}};
+use crate::{
+    Statements,
+    analyze::{
+        LintData,
+        inspector::{InvalidArgs, Issue},
+    },
+};
 
 crate::analyze::lint!(LintS34InvalidReturnType);
 
@@ -127,16 +132,13 @@ impl Code for CodeS34InvalidReturnType {
 
 impl CodeS34InvalidReturnType {
     #[must_use]
-    pub fn new(
-        variant: InvalidArgs,
-        severity: Severity,
-        processed: &Processed,
-    ) -> Self {
+    pub fn new(variant: InvalidArgs, severity: Severity, processed: &Processed) -> Self {
         Self {
             variant,
             severity,
             diagnostic: None,
-        }        .generate_processed(processed)
+        }
+        .generate_processed(processed)
     }
     fn generate_processed(mut self, processed: &Processed) -> Self {
         self.diagnostic = Diagnostic::from_code_processed(&self, self.variant.span(), processed);

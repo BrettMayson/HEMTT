@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression, Statement, Statements, UnaryCommand};
+use crate::{BinaryCommand, Expression, Statement, Statements, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS78NetworkInLoop);
 
@@ -268,17 +268,20 @@ fn loop_body(expression: &Expression) -> Option<(&Statements, Option<&str>)> {
         "foreach" | "foreachreversed" => (left, None),
         "apply" => (right, None),
         "do" => {
-            let variable = left.walk_expressions().into_iter().find_map(|part| match part {
-                Expression::UnaryCommand(UnaryCommand::Named(command), variable, _)
-                    if command.eq_ignore_ascii_case("for") =>
-                {
-                    match &**variable {
-                        Expression::String(variable, _, _) => Some(&**variable),
-                        _ => None,
+            let variable = left
+                .walk_expressions()
+                .into_iter()
+                .find_map(|part| match part {
+                    Expression::UnaryCommand(UnaryCommand::Named(command), variable, _)
+                        if command.eq_ignore_ascii_case("for") =>
+                    {
+                        match &**variable {
+                            Expression::String(variable, _, _) => Some(&**variable),
+                            _ => None,
+                        }
                     }
-                }
-                _ => None,
-            });
+                    _ => None,
+                });
             (right, Some(variable?))
         }
         _ => return None,
@@ -327,7 +330,10 @@ fn unconditional_expression<'a>(
     };
     let name = command.to_ascii_lowercase();
     let sent = match name.as_str() {
-        "publicvariable" | "publicvariableserver" | "publicvariableclient" | "remoteexec"
+        "publicvariable"
+        | "publicvariableserver"
+        | "publicvariableclient"
+        | "remoteexec"
         | "remoteexeccall" => Some(command),
         "setvariable" => match right {
             Expression::Array(elements, _)
@@ -394,7 +400,9 @@ impl Code for CodeS78NetworkInLoop {
     }
     fn message(&self) -> String {
         match self.reason {
-            Reason::EveryFrame => format!("`{}` is sent over the network every frame", self.command),
+            Reason::EveryFrame => {
+                format!("`{}` is sent over the network every frame", self.command)
+            }
             Reason::SameVariable => format!(
                 "`{}` sends the same variable in every pass of the loop",
                 self.command

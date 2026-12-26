@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression, Statement, UnaryCommand};
+use crate::{BinaryCommand, Expression, Statement, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS76DeleteEach);
 
@@ -144,8 +144,11 @@ fn replacement<'a>(
             else {
                 return None;
             };
-            (crew.eq_ignore_ascii_case("crew") && vehicle.eq_ignore_ascii_case(name))
-                .then_some(("deleteVehicleCrew", (2, 6), &**of))
+            (crew.eq_ignore_ascii_case("crew") && vehicle.eq_ignore_ascii_case(name)).then_some((
+                "deleteVehicleCrew",
+                (2, 6),
+                &**of,
+            ))
         }
         _ => None,
     }

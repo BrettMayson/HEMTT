@@ -8,7 +8,7 @@ use hemtt_workspace::{
 };
 
 use crate::{
-    analyze::LintData, parser::database::Database, BinaryCommand, Expression, Statement, Statements,
+    BinaryCommand, Expression, Statement, Statements, analyze::LintData, parser::database::Database,
 };
 
 crate::analyze::lint!(LintS35CountSkippable);
@@ -134,20 +134,34 @@ fn any_found(comparison: &str, reversed: bool) -> Option<bool> {
 
 /// Commands that change something, but aren't marked with an effect on the wiki and return something
 const CHANGES: &[&str] = &[
-    "add", "append", "call", "compile", "create", "delete", "exec", "insert", "merge", "push",
-    "remoteexec", "remove", "set", "spawn",
+    "add",
+    "append",
+    "call",
+    "compile",
+    "create",
+    "delete",
+    "exec",
+    "insert",
+    "merge",
+    "push",
+    "remoteexec",
+    "remove",
+    "set",
+    "spawn",
 ];
 
 /// If the code does more than find something out, so it can't stop at the first match
 fn has_effects(code: &Statements, database: &Database) -> bool {
-    code.walk_statements()
+    code.walk_statements().into_iter().any(|statement| {
+        !matches!(
+            statement,
+            Statement::Expression(..) | Statement::AssignLocal(..)
+        )
+    }) || code
+        .walk_expressions()
         .into_iter()
-        .any(|statement| !matches!(statement, Statement::Expression(..) | Statement::AssignLocal(..)))
-        || code
-            .walk_expressions()
-            .into_iter()
-            .filter_map(Expression::command_name)
-            .any(|name| command_has_effects(&name.to_ascii_lowercase(), database))
+        .filter_map(Expression::command_name)
+        .any(|name| command_has_effects(&name.to_ascii_lowercase(), database))
 }
 
 fn command_has_effects(name: &str, database: &Database) -> bool {
@@ -170,7 +184,9 @@ fn command_has_effects(name: &str, database: &Database) -> bool {
 }
 
 /// Control flow, what is in it is checked on its own
-const CONTROL: &[&str] = &["if", "then", "else", "exitwith", "switch", "do", "case", "default"];
+const CONTROL: &[&str] = &[
+    "if", "then", "else", "exitwith", "switch", "do", "case", "default",
+];
 
 /// `array findIf { } != -1`, and the code it replaces.
 ///

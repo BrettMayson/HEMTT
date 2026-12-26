@@ -1,18 +1,23 @@
-use std::{
-    collections::{BTreeMap}, sync::Arc, vec
-};
+use std::{collections::BTreeMap, sync::Arc, vec};
 
-use hemtt_common::{config::{LintConfig, ProjectConfig}, similar_values};
+use hemtt_common::{
+    config::{LintConfig, ProjectConfig},
+    similar_values,
+};
 use hemtt_workspace::{
-    addons::Addon, lint::{AnyLintRunner, Lint, LintRunner}, position::Position, reporting::{Code, Codes, Diagnostic, Label, Mapping, Severity}, WorkspacePath
+    WorkspacePath,
+    addons::Addon,
+    lint::{AnyLintRunner, Lint, LintRunner},
+    position::Position,
+    reporting::{Code, Codes, Diagnostic, Label, Mapping, Severity},
 };
 use toml::Value;
 
-use crate::{analyze::LintData, BinaryCommand, Expression, Statement};
+use crate::{BinaryCommand, Expression, Statement, analyze::LintData};
 
 crate::analyze::lint!(S29FunctionUndefined);
 
-/// This lint uses data from the Config lint `LintCollectCfgFunctions` 
+/// This lint uses data from the Config lint `LintCollectCfgFunctions`
 impl Lint<LintData> for S29FunctionUndefined {
     fn ident(&self) -> &'static str {
         "function_undefined"
@@ -70,7 +75,13 @@ impl LintRunner<LintData> for RunnerExpression {
         target: &Self::Target,
         data: &LintData,
     ) -> Codes {
-        fn use_function(name: &str, span: &std::ops::Range<usize>, processed: &hemtt_workspace::reporting::Processed, project: &ProjectConfig, data: &LintData) {
+        fn use_function(
+            name: &str,
+            span: &std::ops::Range<usize>,
+            processed: &hemtt_workspace::reporting::Processed,
+            project: &ProjectConfig,
+            data: &LintData,
+        ) {
             let name_lower = name.to_lowercase();
             if is_project_func(&name_lower, project) {
                 let pos = if let Some(mapping) = processed.mapping(span.start) {
@@ -89,7 +100,13 @@ impl LintRunner<LintData> for RunnerExpression {
                 let Some(map_file) = processed.source(map_start.source()) else {
                     return;
                 };
-                used_functions.push((name_lower, pos, map_start.to_owned(), map_end.to_owned(), map_file.0.clone()));
+                used_functions.push((
+                    name_lower,
+                    pos,
+                    map_start.to_owned(),
+                    map_end.to_owned(),
+                    map_file.0.clone(),
+                ));
             }
         }
         let Some(processed) = processed else {
@@ -103,7 +120,8 @@ impl LintRunner<LintData> for RunnerExpression {
                 use_function(var_name, var_span, processed, project, data);
             }
             Expression::BinaryCommand(BinaryCommand::Named(cmd), lhs, rhs, _span) => {
-                if (cmd.eq_ignore_ascii_case("remoteExec") || cmd.eq_ignore_ascii_case("remoteExecCall"))
+                if (cmd.eq_ignore_ascii_case("remoteExec")
+                    || cmd.eq_ignore_ascii_case("remoteExecCall"))
                     && let Expression::Array(arr, _) = rhs.as_ref()
                     && !arr.is_empty()
                     && let Expression::String(string_name, string_span, _) = &arr[0]
@@ -200,7 +218,8 @@ impl LintRunner<LintData> for RunnerFinal {
         data: &LintData,
     ) -> Codes {
         let mut codes: Codes = Vec::new();
-        if runtime.is_just() { // --just build will be missing EFUNCS
+        if runtime.is_just() {
+            // --just build will be missing EFUNCS
             return codes;
         }
         let mut all_defined = data.functions_defined.lock().expect("mutex safety");
@@ -232,16 +251,25 @@ impl LintRunner<LintData> for RunnerFinal {
                 .clone();
             for (func, position, start, end, file) in used {
                 if !all_defined.iter().any(|(s, _)| s == &func) {
-                    all_missing.entry(func).or_insert(Vec::new()).push((position, start, end, file));
+                    all_missing
+                        .entry(func)
+                        .or_insert(Vec::new())
+                        .push((position, start, end, file));
                 }
             }
         }
 
         for (func, positions) in all_missing {
-            let similar = similar_values(&func, &all_defined.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>())
-                .into_iter()
-                .map(std::string::ToString::to_string)
-                .collect();
+            let similar = similar_values(
+                &func,
+                &all_defined
+                    .iter()
+                    .map(|(s, _)| s.as_str())
+                    .collect::<Vec<_>>(),
+            )
+            .into_iter()
+            .map(std::string::ToString::to_string)
+            .collect();
             codes.push(Arc::new(Code29FunctionUndefined::new(
                 func,
                 positions,
@@ -283,23 +311,23 @@ impl Code for Code29FunctionUndefined {
         if self.usage.len() == 1 {
             return None;
         }
-        Some(format!("used in:\n{}", self.usage
-            .iter()
-            .map(|s| {
-                let s = &s.0;
-                format!("{}:{}:{}", s.path(), s.start().line(), s.start().column())
-            })
-            .collect::<Vec<_>>()
-            .join("\n")))
+        Some(format!(
+            "used in:\n{}",
+            self.usage
+                .iter()
+                .map(|s| {
+                    let s = &s.0;
+                    format!("{}:{}:{}", s.path(), s.start().line(), s.start().column())
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        ))
     }
     fn help(&self) -> Option<String> {
         if self.suggestions.is_empty() {
             None
         } else {
-            Some(format!(
-                "did you mean `{}`?",
-                self.suggestions.join("`, `")
-            ))
+            Some(format!("did you mean `{}`?", self.suggestions.join("`, `")))
         }
     }
     fn diagnostic(&self) -> Option<Diagnostic> {
@@ -309,7 +337,12 @@ impl Code for Code29FunctionUndefined {
 
 impl Code29FunctionUndefined {
     #[must_use]
-    pub fn new(name: String, usage: Vec<(Position, Mapping, Mapping, WorkspacePath)>, suggestions: Vec<String>, severity: Severity) -> Self {
+    pub fn new(
+        name: String,
+        usage: Vec<(Position, Mapping, Mapping, WorkspacePath)>,
+        suggestions: Vec<String>,
+        severity: Severity,
+    ) -> Self {
         Self {
             name,
             usage,

@@ -20,7 +20,11 @@ use crate::{BinaryCommand, Expression};
 //     )
 // )
 
-pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) -> Vec<Arc<dyn Code>> {
+pub fn check(
+    target: &Expression,
+    processed: &Processed,
+    config: &LintConfig,
+) -> Vec<Arc<dyn Code>> {
     let mut codes = Vec::new();
 
     // Check for Add: minOut + (...)
@@ -61,18 +65,16 @@ pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) ->
     let min_out_text = add_lhs.source(false); // minOut is the left side of the top-level Add
     let max_out_text = max_out.source(false);
 
-    codes.push(Arc::new(
-        CodeS33ReimplementingCommandLinearConversion::new(
-            target.full_span(),
-            min_in_text,
-            max_in_text,
-            value_text,
-            min_out_text,
-            max_out_text,
-            processed,
-            config.severity(),
-        ),
-    ));
+    codes.push(Arc::new(CodeS33ReimplementingCommandLinearConversion::new(
+        target.full_span(),
+        min_in_text,
+        max_in_text,
+        value_text,
+        min_out_text,
+        max_out_text,
+        processed,
+        config.severity(),
+    )));
 
     codes
 }
@@ -93,7 +95,7 @@ impl Code for CodeS33ReimplementingCommandLinearConversion {
     fn ident(&self) -> &'static str {
         "L-S33-LINEAR-CONVERSION"
     }
-    
+
     fn link(&self) -> Option<&str> {
         Some("/lints/sqf.html#reimplementing_command")
     }
@@ -120,7 +122,7 @@ impl Code for CodeS33ReimplementingCommandLinearConversion {
             "linearConversion [{}, {}, {}, {}, {}]",
             self.min_in, self.max_in, self.value, self.min_out, self.max_out
         );
-        
+
         // If the line would be too long (> 80 chars), format on multiple lines
         if single_line.len() > 80 {
             Some(format!(

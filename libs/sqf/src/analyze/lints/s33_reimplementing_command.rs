@@ -1,7 +1,7 @@
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::lint::{AnyLintRunner, Lint, LintRunner};
 
-use crate::{analyze::LintData, Expression};
+use crate::{Expression, analyze::LintData};
 
 mod abs;
 mod ceil;
@@ -17,12 +17,22 @@ crate::analyze::lint!(LintS33ReimplementingCommand);
 
 /// Check if two expressions match, considering variables and optionally unwrapping code blocks
 fn expressions_match(expr1: &Expression, expr2: &Expression, unwrap_code: bool) -> bool {
-    let expr1 = if unwrap_code { unwrap_code_block(expr1) } else { expr1 };
-    let expr2 = if unwrap_code { unwrap_code_block(expr2) } else { expr2 };
-    
+    let expr1 = if unwrap_code {
+        unwrap_code_block(expr1)
+    } else {
+        expr1
+    };
+    let expr2 = if unwrap_code {
+        unwrap_code_block(expr2)
+    } else {
+        expr2
+    };
+
     match (expr1, expr2) {
         (Expression::Variable(v1, _), Expression::Variable(v2, _)) => v1 == v2,
-        (Expression::Number(n1, _), Expression::Number(n2, _)) => (n1.0 - n2.0).abs() < f32::EPSILON,
+        (Expression::Number(n1, _), Expression::Number(n2, _)) => {
+            (n1.0 - n2.0).abs() < f32::EPSILON
+        }
         _ => false,
     }
 }
@@ -51,7 +61,7 @@ impl Lint<LintData> for LintS33ReimplementingCommand {
     }
 
     fn documentation(&self) -> &'static str {
-r"### Example
+        r"### Example
 
 **Incorrect**
 ```sqf

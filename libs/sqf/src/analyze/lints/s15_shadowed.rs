@@ -1,6 +1,6 @@
 use crate::{
-    analyze::{inspector::Issue, LintData},
     Statements,
+    analyze::{LintData, inspector::Issue},
 };
 use hemtt_common::config::{LintConfig, LintEnabled};
 use hemtt_workspace::{

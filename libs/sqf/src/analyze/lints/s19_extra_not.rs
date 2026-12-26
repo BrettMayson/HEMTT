@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Expression, UnaryCommand};
+use crate::{Expression, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS19ExtraNot);
 

@@ -7,7 +7,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Item, Property, Str, Value};
+use crate::{Item, Property, Str, Value, analyze::LintData};
 
 crate::analyze::lint!(LintC26TextureSize);
 
@@ -124,7 +124,9 @@ fn is_material(path: &WorkspacePath) -> bool {
 /// The size of a texture in the project
 fn size(texture: &str, project: &ProjectConfig, processed: &Processed) -> Option<(u16, u16)> {
     let lower = texture.to_ascii_lowercase();
-    if lower.rsplit_once('.').is_none_or(|(_, extension)| extension != "paa")
+    if lower
+        .rsplit_once('.')
+        .is_none_or(|(_, extension)| extension != "paa")
         || !project
             .expected_paths()
             .iter()

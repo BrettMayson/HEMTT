@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Item, Number, Property, Value};
+use crate::{Item, Number, Property, Value, analyze::LintData};
 
 crate::analyze::lint!(LintC12MathCouldBeUnquoted);
 
@@ -81,7 +81,11 @@ impl LintRunner<LintData> for Runner {
             return vec![];
         };
         // HEMTT doesn't rapify them, so it can't evaluate the math
-        if processed.sources().first().is_some_and(|(path, _)| crate::files::is_model_config(path)) {
+        if processed
+            .sources()
+            .first()
+            .is_some_and(|(path, _)| crate::files::is_model_config(path))
+        {
             return vec![];
         }
         let Property::Entry { name, value, .. } = target else {
@@ -89,7 +93,10 @@ impl LintRunner<LintData> for Runner {
         };
         let name = name.as_str().to_lowercase();
         let ignore = if let Some(toml::Value::Array(ignore)) = config.option("ignore") {
-            ignore.iter().map(|v| v.as_str().expect("ignore items must be strings")).collect::<Vec<&str>>()
+            ignore
+                .iter()
+                .map(|v| v.as_str().expect("ignore items must be strings"))
+                .collect::<Vec<&str>>()
         } else {
             vec!["text", "name", "displayname", "icontext"]
         };
@@ -98,10 +105,28 @@ impl LintRunner<LintData> for Runner {
         }
         let check_if_equation = !match config.option("forced") {
             Some(toml::Value::Boolean(forced)) => *forced,
-            Some(toml::Value::Array(forced)) => forced.iter().map(|v| v.as_str().expect("forced items must be strings").to_lowercase()).any(|x| x == name.as_str()),
-            None => ["initspeed", "ambient", "diffuse", "forceddiffuse", "emmisive", "specular", "specularpower"].contains(&name.as_str()),
+            Some(toml::Value::Array(forced)) => forced
+                .iter()
+                .map(|v| {
+                    v.as_str()
+                        .expect("forced items must be strings")
+                        .to_lowercase()
+                })
+                .any(|x| x == name.as_str()),
+            None => [
+                "initspeed",
+                "ambient",
+                "diffuse",
+                "forceddiffuse",
+                "emmisive",
+                "specular",
+                "specularpower",
+            ]
+            .contains(&name.as_str()),
             _ => {
-                println!("Invalid forced value on math_could_be_unquoted, expected boolean or array of strings");
+                println!(
+                    "Invalid forced value on math_could_be_unquoted, expected boolean or array of strings"
+                );
                 false
             }
         };
@@ -148,10 +173,11 @@ fn check_str(
 ) {
     let raw_string = target_str.value();
     // check if it contains some kind of math ops (avoid false positives from `displayName = "556";`)
-    if check_if_equation && !(raw_string.contains('+')
-        || raw_string.contains('-')
-        || raw_string.contains('*')
-        || raw_string.contains('/'))
+    if check_if_equation
+        && !(raw_string.contains('+')
+            || raw_string.contains('-')
+            || raw_string.contains('*')
+            || raw_string.contains('/'))
     {
         return;
     }

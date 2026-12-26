@@ -2,10 +2,11 @@ use std::{ops::Range, sync::Arc};
 
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
-    lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Label, Processed, Severity, get_span_info},
+    lint::{AnyLintRunner, Lint, LintRunner},
+    reporting::{Code, Codes, Diagnostic, Label, Processed, Severity, get_span_info},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression, Statement, UnaryCommand};
+use crate::{BinaryCommand, Expression, Statement, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS52DuplicateCase);
 
@@ -106,31 +107,34 @@ impl LintRunner<LintData> for Runner {
             let Statement::Expression(case_expr, _) = body_statement else {
                 continue;
             };
-            
-            let case = if let Expression::BinaryCommand(BinaryCommand::Associate, left, _right, _) = case_expr {
+
+            let case = if let Expression::BinaryCommand(BinaryCommand::Associate, left, _right, _) =
+                case_expr
+            {
                 left
             } else {
                 case_expr
             };
             if let Expression::UnaryCommand(UnaryCommand::Named(name), value_expr, _) = case
-                && name.eq_ignore_ascii_case("case") {
-                    let case_source = value_expr.source(false);
-                    let case_span = value_expr.span();
+                && name.eq_ignore_ascii_case("case")
+            {
+                let case_source = value_expr.source(false);
+                let case_span = value_expr.span();
 
-                    for (existing_value, existing_span) in &case_values {
-                        if existing_value == &case_source {
-                            codes.push(Arc::new(CodeS52DuplicateCase::new(
-                                case_span.clone(),
-                                case_source.clone(),
-                                existing_span.clone(),
-                                processed,
-                                config.severity(),
-                            )));
-                        }
+                for (existing_value, existing_span) in &case_values {
+                    if existing_value == &case_source {
+                        codes.push(Arc::new(CodeS52DuplicateCase::new(
+                            case_span.clone(),
+                            case_source.clone(),
+                            existing_span.clone(),
+                            processed,
+                            config.severity(),
+                        )));
                     }
-
-                    case_values.push((case_source, case_span));
                 }
+
+                case_values.push((case_source, case_span));
+            }
         }
 
         codes
@@ -199,10 +203,7 @@ impl CodeS52DuplicateCase {
 
         // Try to get info about the first span
         if let Some((path, span)) = get_span_info(&self.first_span, processed) {
-            diag = diag.with_label(
-                Label::secondary(path, span)
-                    .with_message("first case here"),
-            );
+            diag = diag.with_label(Label::secondary(path, span).with_message("first case here"));
         }
         self.diagnostic = Some(diag);
         self

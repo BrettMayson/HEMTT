@@ -84,7 +84,11 @@ impl LintRunner<LintData> for Runner {
                 let Property::Entry { name, value, .. } = property else {
                     continue;
                 };
-                if !name.as_str().to_ascii_lowercase().starts_with("memorypoint") {
+                if !name
+                    .as_str()
+                    .to_ascii_lowercase()
+                    .starts_with("memorypoint")
+                {
                     continue;
                 }
                 let points: Vec<&Str> = match value {
@@ -109,7 +113,9 @@ impl LintRunner<LintData> for Runner {
                     continue;
                 };
                 for point in points {
-                    if point.value().is_empty() || memory.contains(&point.value().to_ascii_lowercase()) {
+                    if point.value().is_empty()
+                        || memory.contains(&point.value().to_ascii_lowercase())
+                    {
                         continue;
                     }
                     codes.push(Arc::new(CodeC22MemoryPoints::new(
@@ -151,7 +157,10 @@ impl Code for CodeC22MemoryPoints {
     }
 
     fn message(&self) -> String {
-        format!("memory point `{}` does not exist in `{}`", self.name, self.model)
+        format!(
+            "memory point `{}` does not exist in `{}`",
+            self.name, self.model
+        )
     }
 
     fn label_message(&self) -> String {
@@ -173,7 +182,14 @@ impl Code for CodeC22MemoryPoints {
 
 impl CodeC22MemoryPoints {
     #[must_use]
-    fn new(span: Range<usize>, name: String, model: String, similar: Vec<String>, processed: &Processed, severity: Severity) -> Self {
+    fn new(
+        span: Range<usize>,
+        name: String,
+        model: String,
+        similar: Vec<String>,
+        processed: &Processed,
+        severity: Severity,
+    ) -> Self {
         Self {
             span,
             name,

@@ -1,6 +1,6 @@
 use crate::{
-    analyze::{inspector::Issue, LintData},
     Statements,
+    analyze::{LintData, inspector::Issue},
 };
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
@@ -81,7 +81,10 @@ impl LintRunner<LintData> for Runner {
             return Vec::new();
         };
         let ignore = if let Some(toml::Value::Array(ignore)) = config.option("ignore") {
-            ignore.iter().map(|v| v.as_str().expect("ignore items must be strings")).collect::<Vec<&str>>()
+            ignore
+                .iter()
+                .map(|v| v.as_str().expect("ignore items must be strings"))
+                .collect::<Vec<&str>>()
         } else {
             vec![]
         };

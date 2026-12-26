@@ -2,10 +2,12 @@ use std::{ops::Range, sync::Arc};
 
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
-    lint::{AnyLintRunner, Lint, LintRunner}, missing::{check_is_missing_file, is_game_file}, reporting::{Code, Codes, Diagnostic, Processed, Severity}
+    lint::{AnyLintRunner, Lint, LintRunner},
+    missing::{check_is_missing_file, is_game_file},
+    reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Expression};
+use crate::{Expression, analyze::LintData};
 
 crate::analyze::lint!(LintS32MissingFile);
 
@@ -103,7 +105,11 @@ impl Code for CodeS32MissingFile {
         Some(format!(
             "file '{}' was not found in {}",
             self.path,
-            if is_game_file(&self.path) { "the game" } else { "project" }
+            if is_game_file(&self.path) {
+                "the game"
+            } else {
+                "project"
+            }
         ))
     }
     fn help(&self) -> Option<String> {

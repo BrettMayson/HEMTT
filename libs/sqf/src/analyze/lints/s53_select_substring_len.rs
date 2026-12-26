@@ -7,7 +7,9 @@ use hemtt_workspace::{
 };
 
 use crate::{
-    BinaryCommand::{self}, Expression, analyze::LintData,
+    BinaryCommand::{self},
+    Expression,
+    analyze::LintData,
 };
 
 crate::analyze::lint!(LintS53SelectSubstringLen);
@@ -61,7 +63,8 @@ impl LintRunner<LintData> for Runner {
             let Expression::String(str, _, _) = e1 else {
                 return None;
             };
-            let Expression::BinaryCommand(BinaryCommand::Named(cmd), _sel_lhs, sel_rhs, _) = e2 else {
+            let Expression::BinaryCommand(BinaryCommand::Named(cmd), _sel_lhs, sel_rhs, _) = e2
+            else {
                 return None;
             };
             if !cmd.eq_ignore_ascii_case("select") {
@@ -91,7 +94,11 @@ impl LintRunner<LintData> for Runner {
         let Expression::BinaryCommand(bcmd, lhs, rhs, span) = target else {
             return Vec::new();
         };
-        if !(bcmd == &BinaryCommand::Eq || bcmd == &BinaryCommand::NotEq || bcmd.as_str().eq_ignore_ascii_case("isEqualTo") || bcmd.as_str().eq_ignore_ascii_case("isNotEqualTo")) {
+        if !(bcmd == &BinaryCommand::Eq
+            || bcmd == &BinaryCommand::NotEq
+            || bcmd.as_str().eq_ignore_ascii_case("isEqualTo")
+            || bcmd.as_str().eq_ignore_ascii_case("isNotEqualTo"))
+        {
             return Vec::new();
         }
         let len_pair = match_pair(lhs, rhs).or_else(|| match_pair(rhs, lhs));
@@ -100,7 +107,8 @@ impl LintRunner<LintData> for Runner {
         };
         vec![Arc::new(CodeS53SelectSubstringLen::new(
             span.clone(),
-            str_len, sel_len,
+            str_len,
+            sel_len,
             config.severity(),
             processed,
         ))]
@@ -130,7 +138,10 @@ impl Code for CodeS53SelectSubstringLen {
         "select substring length does not match string length".to_string()
     }
     fn label_message(&self) -> String {
-        format!("substring is length {} | string is length {}", self.sel_len, self.str_len)
+        format!(
+            "substring is length {} | string is length {}",
+            self.sel_len, self.str_len
+        )
     }
     fn diagnostic(&self) -> Option<Diagnostic> {
         self.diagnostic.clone()
@@ -139,7 +150,13 @@ impl Code for CodeS53SelectSubstringLen {
 
 impl CodeS53SelectSubstringLen {
     #[must_use]
-    pub fn new(span: Range<usize>, str_len: usize, sel_len: usize, severity: Severity, processed: &Processed) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        str_len: usize,
+        sel_len: usize,
+        severity: Severity,
+        processed: &Processed,
+    ) -> Self {
         Self {
             span,
             str_len,
