@@ -33,14 +33,14 @@ expression: "lint(stringify! (s05_macro), false).0"
    [0m[36m=[0m [32mtry[0m: [0, 2] select (ALIVE(player))
 
 
-[0m[1m[38;5;14mhelp[L-S14][0m[1m: Unused variable `_alive`[0m
+[0m[1m[38;5;14mhelp[L-S14][0m[1m: unused variable `_alive`[0m
    [0m[36m┌─[0m s05_macro.sqf:11:9
    [0m[36m│[0m
 [0m[36m11[0m [0m[36m│[0m private [0m[36m_alive[0m = if ALIVE(player) then { 2 } else { 0 };
    [0m[36m│[0m         [0m[36m^^^^^^[0m [0m[36munused variable[0m
 
 
-[0m[1m[38;5;14mhelp[L-S14][0m[1m: Unused variable `_more`[0m
+[0m[1m[38;5;14mhelp[L-S14][0m[1m: unused variable `_more`[0m
   [0m[36m┌─[0m s05_macro.sqf:9:9
   [0m[36m│[0m
 [0m[36m9[0m [0m[36m│[0m private [0m[36m_more[0m = if (IS_MORE) then { 1 } else { 0 };

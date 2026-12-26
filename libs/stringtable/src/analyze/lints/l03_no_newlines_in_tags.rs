@@ -103,20 +103,20 @@ impl Code for CodeStringtableNewlineInTag {
 
     fn message(&self) -> String {
         format!(
-            "Stringtable at `{}` has leading or trailing whitespace",
+            "stringtable at `{}` has leading or trailing whitespace",
             self.path
         )
     }
 
     fn note(&self) -> Option<String> {
         Some(format!(
-            "Key `{}` - Language `{}`",
+            "key `{}`, language `{}`",
             self.key_id, self.language
         ))
     }
 
     fn help(&self) -> Option<String> {
-        Some("Remove newlines and extra whitespace from inside localization tags.\nThe text should be on the same line as the tag\ne.g., `<English>Text</English>` instead of `<English>\\n    Text\\n</English>`.".to_string())
+        Some("remove newlines and extra whitespace from inside localization tags.\nThe text should be on the same line as the tag\ne.g., `<English>Text</English>` instead of `<English>\\n    Text\\n</English>`.".to_string())
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {

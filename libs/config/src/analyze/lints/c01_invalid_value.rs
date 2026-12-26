@@ -20,7 +20,7 @@ impl Lint<LintData> for LintC01InvalidValue {
     }
 
     fn description(&self) -> &'static str {
-        "Reports on any values in the config that could not be parsed into a valid config value."
+        "Reports on any values in the config that could not be parsed into a valid config value"
     }
 
     fn documentation(&self) -> &'static str {

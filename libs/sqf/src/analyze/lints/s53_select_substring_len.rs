@@ -127,7 +127,7 @@ impl Code for CodeS53SelectSubstringLen {
         self.severity
     }
     fn message(&self) -> String {
-        "Select substring length does not match string length".to_string()
+        "select substring length does not match string length".to_string()
     }
     fn label_message(&self) -> String {
         format!("substring is length {} | string is length {}", self.sel_len, self.str_len)

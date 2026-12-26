@@ -1,8 +1,8 @@
 ---
 source: libs/sqf/tests/lints.rs
-expression: lint(stringify! (s28_banned_macros))
+expression: "lint(stringify! (s28_banned_macros), true).0"
 ---
-[0m[1m[38;5;9merror[L-S28][0m[1m: Macro `FREEZE_GAME` is always banned[0m
+[0m[1m[38;5;9merror[L-S28][0m[1m: macro `FREEZE_GAME` is always banned[0m
   [0m[36m┌─[0m s28_banned_macros.sqf:4:1
   [0m[36m│[0m
 [0m[36m4[0m [0m[36m│[0m [0m[31mhint[0m format ["z is %1", z];

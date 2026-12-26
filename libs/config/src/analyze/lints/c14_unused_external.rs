@@ -304,7 +304,7 @@ impl Code for CodeC14UnusedExternal {
         } else if self.first {
             Some(
                 Diagnostic::from_code(self)
-                    .set_message(format!("There are {count} unused external classes")),
+                    .set_message(format!("there are {count} unused external classes")),
             )
         } else {
             None
@@ -317,7 +317,7 @@ impl Code for CodeC14UnusedExternal {
         let count = self.count.load(std::sync::atomic::Ordering::Relaxed);
         if count > 5 && self.first {
             Some(format!(
-                "A list has been generated in {PATH}, use `hemtt check -Lc14` to output warnings",
+                "a list has been generated in {PATH}, use `hemtt check -Lc14` to output warnings",
             ))
         } else {
             None

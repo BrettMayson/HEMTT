@@ -2,5 +2,5 @@
   [0m[36m┌─[0m source.hpp:1:20
   [0m[36m│[0m
 [0m[36m1[0m [0m[36m│[0m #pragma hemtt flag [0m[31msomething[0m line
-  [0m[36m│[0m                    [0m[31m^^^^^^^^^[0m [0m[31munknown #pragma flag`[0m
+  [0m[36m│[0m                    [0m[31m^^^^^^^^^[0m [0m[31munknown #pragma flag[0m
 

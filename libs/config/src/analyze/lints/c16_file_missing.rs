@@ -131,7 +131,7 @@ impl Code for Code16FileMissing {
         self.severity
     }
     fn message(&self) -> String {
-        "File Missing".to_string()
+        "file missing".to_string()
     }
     fn label_message(&self) -> String {
         "missing".to_string()
@@ -145,7 +145,7 @@ impl Code for Code16FileMissing {
     }
     fn help(&self) -> Option<String> {
         if self.path.contains('/') {
-            Some("Forward slashes are not valid in paths".to_string())
+            Some("forward slashes are not valid in paths".to_string())
         } else {
             None
         }

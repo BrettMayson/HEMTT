@@ -2,42 +2,6 @@
 source: libs/sqf/tests/lints.rs
 expression: "lint(stringify! (s02_event_params), true).0"
 ---
-[0m[1m[38;5;11mwarning[L-S02EP][0m[1m: Event `Engine` does not pass a value for `_driver`[0m
-  [0m[36m┌─[0m s02_event_params.sqf:3:41
-  [0m[36m│[0m
-[0m[36m3[0m [0m[36m│[0m     params ["_vehicle", "_engineState", [0m[33m"_driver"[0m, "_other"];
-  [0m[36m│[0m                                         [0m[33m^^^^^^^^^[0m [0m[33malways undefined[0m
-  [0m[36m│[0m
-  [0m[36m=[0m [36mnote[0m: `Engine` only passes 2 parameters
-
-
-[0m[1m[38;5;11mwarning[L-S02EP][0m[1m: Event `Engine` does not pass a value for `_other`[0m
-  [0m[36m┌─[0m s02_event_params.sqf:3:52
-  [0m[36m│[0m
-[0m[36m3[0m [0m[36m│[0m     params ["_vehicle", "_engineState", "_driver", [0m[33m"_other"[0m];
-  [0m[36m│[0m                                                    [0m[33m^^^^^^^^[0m [0m[33malways undefined[0m
-  [0m[36m│[0m
-  [0m[36m=[0m [36mnote[0m: `Engine` only passes 2 parameters
-
-
-[0m[1m[38;5;11mwarning[L-S02EP][0m[1m: Event `EntityKilled` does not pass a value for `_extra`[0m
-  [0m[36m┌─[0m s02_event_params.sqf:6:69
-  [0m[36m│[0m
-[0m[36m6[0m [0m[36m│[0m     _this params ["_unit", "_killer", "_instigator", "_useEffects", [0m[33m"_extra"[0m];
-  [0m[36m│[0m                                                                     [0m[33m^^^^^^^^[0m [0m[33malways undefined[0m
-  [0m[36m│[0m
-  [0m[36m=[0m [36mnote[0m: `EntityKilled` only passes 4 parameters
-
-
-[0m[1m[38;5;11mwarning[L-S02EP][0m[1m: Event `LBSelChanged` does not pass a value for `_extra`[0m
-  [0m[36m┌─[0m s02_event_params.sqf:9:57
-  [0m[36m│[0m
-[0m[36m9[0m [0m[36m│[0m     params ["_control", "_selectedIndex", "_selection", [0m[33m"_extra"[0m];
-  [0m[36m│[0m                                                         [0m[33m^^^^^^^^[0m [0m[33malways undefined[0m
-  [0m[36m│[0m
-  [0m[36m=[0m [36mnote[0m: `LBSelChanged` only passes 3 parameters
-
-
 [0m[1m[38;5;11mwarning[L-S02EP][0m[1m: `_context` of event `HandleDamage` requires version 2.16[0m
    [0m[36m┌─[0m s02_event_params.sqf:14:66
    [0m[36m│[0m
@@ -60,3 +24,39 @@ expression: "lint(stringify! (s02_event_params), true).0"
    [0m[36m│[0m
 [0m[36m 2[0m [0m[36m│[0m     class MyAddon {
    [0m[36m│[0m           [0m[36m-------[0m [0m[36m`CfgPatches` entry requires version 2.00[0m
+
+
+[0m[1m[38;5;11mwarning[L-S02EP][0m[1m: event `Engine` does not pass a value for `_driver`[0m
+  [0m[36m┌─[0m s02_event_params.sqf:3:41
+  [0m[36m│[0m
+[0m[36m3[0m [0m[36m│[0m     params ["_vehicle", "_engineState", [0m[33m"_driver"[0m, "_other"];
+  [0m[36m│[0m                                         [0m[33m^^^^^^^^^[0m [0m[33malways undefined[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: `Engine` only passes 2 parameters
+
+
+[0m[1m[38;5;11mwarning[L-S02EP][0m[1m: event `Engine` does not pass a value for `_other`[0m
+  [0m[36m┌─[0m s02_event_params.sqf:3:52
+  [0m[36m│[0m
+[0m[36m3[0m [0m[36m│[0m     params ["_vehicle", "_engineState", "_driver", [0m[33m"_other"[0m];
+  [0m[36m│[0m                                                    [0m[33m^^^^^^^^[0m [0m[33malways undefined[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: `Engine` only passes 2 parameters
+
+
+[0m[1m[38;5;11mwarning[L-S02EP][0m[1m: event `EntityKilled` does not pass a value for `_extra`[0m
+  [0m[36m┌─[0m s02_event_params.sqf:6:69
+  [0m[36m│[0m
+[0m[36m6[0m [0m[36m│[0m     _this params ["_unit", "_killer", "_instigator", "_useEffects", [0m[33m"_extra"[0m];
+  [0m[36m│[0m                                                                     [0m[33m^^^^^^^^[0m [0m[33malways undefined[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: `EntityKilled` only passes 4 parameters
+
+
+[0m[1m[38;5;11mwarning[L-S02EP][0m[1m: event `LBSelChanged` does not pass a value for `_extra`[0m
+  [0m[36m┌─[0m s02_event_params.sqf:9:57
+  [0m[36m│[0m
+[0m[36m9[0m [0m[36m│[0m     params ["_control", "_selectedIndex", "_selection", [0m[33m"_extra"[0m];
+  [0m[36m│[0m                                                         [0m[33m^^^^^^^^[0m [0m[33malways undefined[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: `LBSelChanged` only passes 3 parameters

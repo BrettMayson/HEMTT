@@ -418,7 +418,7 @@ fn undefined_function_and_string() {
     );
     run(&["check"])
         .succeeds()
-        .prints("Undefined Function: tst_main_fnc_missing")
+        .prints("undefined function `tst_main_fnc_missing`")
         .does_not_print("tst_main_fnc_hello")
         .prints("L-L02");
 }

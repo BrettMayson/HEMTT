@@ -21,7 +21,7 @@ impl Lint<LintData> for LintS59ExitWithInCapture {
         "Checks for `exitWith` inside `apply`, `select`, `findIf` or `count` captures"
     }
     fn documentation(&self) -> &'static str {
-        r"# Example
+        r"### Example
 
 **Incorrect**
 ```sqf
@@ -119,7 +119,7 @@ impl Code for CodeS59ExitWithInCapture {
         self.severity
     }
     fn message(&self) -> String {
-        format!("Avoid using `exitWith` inside `{}` captures", self.cmd)
+        format!("avoid using `exitWith` inside `{}` captures", self.cmd)
     }
     fn label_message(&self) -> String {
         "use `continueWith` instead".to_string()

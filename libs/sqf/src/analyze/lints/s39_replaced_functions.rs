@@ -172,7 +172,7 @@ impl Code for CodeS39ReplacedFunctions {
 
     fn message(&self) -> String {
         format!(
-            "Function has been replaced by command: `{}`",
+            "function has been replaced by command: `{}`",
             self.replacement_cmd
         )
     }

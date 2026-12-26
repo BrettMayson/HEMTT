@@ -241,7 +241,7 @@ impl Code for CodeS07SelectParseNumber {
                 return Some("== is now !=".to_string());
             }
         } else if self.negate {
-            return Some("The condition is now negated with !".to_string());
+            return Some("the condition is now negated with !".to_string());
         }
         None
     }

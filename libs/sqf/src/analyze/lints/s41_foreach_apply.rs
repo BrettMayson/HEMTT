@@ -131,7 +131,7 @@ impl Code for CodeS41ForeachApply {
     }
 
     fn message(&self) -> String {
-        "Use `apply` instead of `forEach` when `_forEachIndex` is unused".to_string()
+        "use `apply` instead of `forEach` when `_forEachIndex` is unused".to_string()
     }
 
     fn label_message(&self) -> String {

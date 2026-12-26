@@ -87,16 +87,15 @@ pub fn summary_utilities() {
             );
         }
     }
-    // Open SUMMARY.md and replace the utilities section (between # Utilities and # Reference)
+    // Open SUMMARY.md and replace the utilities section (between - [Utilities]() and # Reference)
     let summary_path = std::path::Path::new("book/SUMMARY.md");
     let summary_content = fs_err::read_to_string(summary_path).expect("failed to read SUMMARY.md");
     let mut new_summary_content = String::new();
     let mut in_utilities_section = false;
     for line in summary_content.lines() {
-        if line.trim() == "# Utilities" {
+        if line.trim() == "- [Utilities]()" {
             in_utilities_section = true;
             new_summary_content.push_str(line);
-            new_summary_content.push('\n');
             new_summary_content.push('\n');
             new_summary_content.push_str(&utility_text);
             new_summary_content.push('\n');

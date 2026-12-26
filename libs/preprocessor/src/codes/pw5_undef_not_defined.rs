@@ -17,7 +17,7 @@ impl Code for UndefNotDefined {
         Some(&self.token)
     }
     fn message(&self) -> String {
-        "Undef not defined".to_string()
+        "`#undef` of a macro that is not defined".to_string()
     }
     fn label_message(&self) -> String {
         "undefined macro".to_string()

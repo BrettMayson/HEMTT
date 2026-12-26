@@ -19,7 +19,7 @@ impl Lint<LintData> for LintS12InvalidArgs {
         120
     }
     fn description(&self) -> &'static str {
-        "Invalid Args"
+        "Checks for arguments of a type that the command does not accept"
     }
     fn documentation(&self) -> &'static str {
         r#"### Configuration

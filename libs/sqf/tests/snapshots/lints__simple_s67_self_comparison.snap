@@ -44,7 +44,7 @@ expression: "lint(stringify! (s67_self_comparison), true).0"
   [0m[36m│[0m     [0m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[33malways false[0m
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
   [0m[36m┌─[0m s67_self_comparison.sqf:7:21
   [0m[36m│[0m
 [0m[36m7[0m [0m[36m│[0m if (alive _unit && {[0m[36m_other[0m} && alive _unit) then {};

@@ -11,7 +11,7 @@ expression: "lint(stringify! (conditional_code), false).0"
    [0m[36m=[0m [33mhelp[0m: add a `sleep`, or a condition
 
 
-[0m[1m[38;5;14mhelp[L-S14][0m[1m: Unused variable `_always`[0m
+[0m[1m[38;5;14mhelp[L-S14][0m[1m: unused variable `_always`[0m
    [0m[36m┌─[0m conditional_code.sqf:51:9
    [0m[36m│[0m
 [0m[36m51[0m [0m[36m│[0m private [0m[36m_always[0m = "normal"; // reported, overwritten with any macros
@@ -20,14 +20,14 @@ expression: "lint(stringify! (conditional_code), false).0"
    [0m[36m=[0m [36mnote[0m: variable overwritten before being used
 
 
-[0m[1m[38;5;14mhelp[L-S14][0m[1m: Unused variable `_unused`[0m
+[0m[1m[38;5;14mhelp[L-S14][0m[1m: unused variable `_unused`[0m
   [0m[36m┌─[0m conditional_code.sqf:4:9
   [0m[36m│[0m
 [0m[36m4[0m [0m[36m│[0m private [0m[36m_unused[0m = 2;
   [0m[36m│[0m         [0m[36m^^^^^^^[0m [0m[36munused variable[0m
 
 
-[0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
+[0m[1m[38;5;14mhelp[L-S41][0m[1m: use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
    [0m[36m┌─[0m conditional_code.sqf:28:3
    [0m[36m│[0m
 [0m[36m28[0m [0m[36m│[0m } [0m[36mforEach[0m _vehicles;
@@ -36,7 +36,7 @@ expression: "lint(stringify! (conditional_code), false).0"
    [0m[36m=[0m [33mhelp[0m: replace with `array apply { ... }`
 
 
-[0m[1m[38;5;14mhelp[L-S41][0m[1m: Use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
+[0m[1m[38;5;14mhelp[L-S41][0m[1m: use `apply` instead of `forEach` when `_forEachIndex` is unused[0m
    [0m[36m┌─[0m conditional_code.sqf:29:22
    [0m[36m│[0m
 [0m[36m29[0m [0m[36m│[0m { deleteVehicle _x } [0m[36mforEach[0m _vehicles;

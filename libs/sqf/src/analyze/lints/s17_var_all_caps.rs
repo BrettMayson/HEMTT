@@ -20,7 +20,7 @@ impl Lint<LintData> for LintS17VarAllCaps {
     }
 
     fn description(&self) -> &'static str {
-        "Checks for global variables that are ALL_CAPS and may actually be a undefined macro"
+        "Checks for global variables that are ALL_CAPS and may actually be an undefined macro"
     }
 
     fn documentation(&self) -> &'static str {
@@ -116,11 +116,11 @@ impl Code for CodeS17VarAllCaps {
     }
 
     fn message(&self) -> String {
-        format!("Variable should not be all caps: {}", self.ident)
+        format!("variable should not be all caps: {}", self.ident)
     }
 
     fn note(&self) -> Option<String> {
-        Some("All caps variables are usually reserved for macros".to_string())
+        Some("all caps variables are usually reserved for macros".to_string())
     }
 
     fn label_message(&self) -> String {

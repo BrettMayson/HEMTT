@@ -197,7 +197,7 @@ impl Code for CodeS65GameStringUnknown {
     }
 
     fn message(&self) -> String {
-        format!("The game has no string `{}`", self.key)
+        format!("the game has no string `{}`", self.key)
     }
 
     fn label_message(&self) -> String {
@@ -209,7 +209,7 @@ impl Code for CodeS65GameStringUnknown {
             return None;
         }
         Some(format!(
-            "Used in:\n{}",
+            "used in:\n{}",
             self.positions
                 .iter()
                 .map(|p| format!("{}:{}:{}", p.path(), p.start().line(), p.start().column()))
@@ -220,7 +220,7 @@ impl Code for CodeS65GameStringUnknown {
 
     fn help(&self) -> Option<String> {
         (!self.similar.is_empty())
-            .then(|| format!("Did you mean: `{}`?", self.similar.join("`, `")))
+            .then(|| format!("did you mean `{}`?", self.similar.join("`, `")))
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {

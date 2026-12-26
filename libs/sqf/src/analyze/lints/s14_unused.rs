@@ -22,7 +22,7 @@ impl Lint<LintData> for LintS14Unused {
         140
     }
     fn description(&self) -> &'static str {
-        "Unused Var"
+        "Checks for local variables that are never used"
     }
     fn documentation(&self) -> &'static str {
         r#"### Configuration
@@ -240,7 +240,7 @@ impl Code for CodeS14Unused {
         Some("/lints/sqf.html#unused")
     }
     fn message(&self) -> String {
-        format!("Unused variable `{}`", self.variable)
+        format!("unused variable `{}`", self.variable)
     }
     fn label_message(&self) -> String {
         String::from("unused variable")

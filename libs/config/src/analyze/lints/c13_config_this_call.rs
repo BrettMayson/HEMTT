@@ -111,7 +111,7 @@ impl Code for Code13ConfigThisCall {
     }
 
     fn message(&self) -> String {
-        "Unnecessary `_this` in `call`".to_string()
+        "unnecessary `_this` in `call`".to_string()
     }
 
     fn label_message(&self) -> String {
@@ -122,7 +122,7 @@ impl Code for Code13ConfigThisCall {
         Some("`call` inherits `_this` from the calling scope".to_string())
     }
     fn help(&self) -> Option<String> {
-        Some("Remove `_this` from the call".to_string())
+        Some("remove `_this` from the call".to_string())
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {

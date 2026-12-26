@@ -19,7 +19,7 @@ impl Lint<LintData> for LintS15Shadowed {
         150
     }
     fn description(&self) -> &'static str {
-        "Shadowed Var"
+        "Checks for `private` variables that are already defined"
     }
     fn documentation(&self) -> &'static str {
         r"### Example
@@ -93,7 +93,7 @@ impl Code for CodeS15Shadowed {
         Some("/lints/sqf.html#shadowed")
     }
     fn message(&self) -> String {
-        format!("Shadowing variable `{}`", self.variable)
+        format!("shadowing variable `{}`", self.variable)
     }
     fn label_message(&self) -> String {
         String::from("shadowed variable")

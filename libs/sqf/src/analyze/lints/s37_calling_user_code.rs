@@ -126,7 +126,7 @@ impl Code for CodeS37CallingUserCode {
         Some("/lints/sqf.html#calling_user_code")
     }
     fn message(&self) -> String {
-        "Calling user code".to_string()
+        "calling user code".to_string()
     }
     fn label_message(&self) -> String {
         format!("variable `{}` may be user code", self.variable)
