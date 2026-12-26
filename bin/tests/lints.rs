@@ -436,3 +436,33 @@ fn s74_check_all() {
         .prints("`vehicle player` can be remote")
         .prints("`allUnits` can be remote");
 }
+
+// Lint config
+
+#[sealed_test]
+fn unknown_lint_config_does_not_skip_sqf() {
+    let _directory = project();
+    main_config("2.10", "");
+    write(".hemtt/lints.toml", "[sqf]\ncommand_cas = false\n");
+    write("addons/main/broken.sqf", "private _a = ;\n");
+    let result = run(&["check"]);
+    result.fails();
+    result
+        .prints("`sqf.command_cas` does not exist")
+        .prints("error[SPE2]");
+}
+
+#[sealed_test]
+fn unknown_lint_config_still_compiles_sqf() {
+    let _directory = project();
+    main_config("2.10", "");
+    write(".hemtt/lints.toml", "[sqf]\ncommand_cas = false\n");
+    run(&["build"])
+        .succeeds()
+        .prints("`sqf.command_cas` does not exist");
+    let pbo = fs_err::read(".hemttout/build/addons/test_main.pbo").unwrap();
+    assert!(
+        pbo.windows(9).any(|name| name == b"init.sqfc"),
+        "the SQF is not compiled"
+    );
+}
