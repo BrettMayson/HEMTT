@@ -96,6 +96,7 @@ impl LintRunner<LintData> for Runner {
                         return vec![Arc::new(CodeS05IfAssign::new(
                             if_cmd.span(),
                             (condition.source(false), condition.full_span()),
+                            matches!(&**condition, Expression::BinaryCommand(..)),
                             (lhs, lhs_expr.span()),
                             (rhs, rhs_expr.span()),
                             processed,
@@ -113,6 +114,8 @@ impl LintRunner<LintData> for Runner {
 pub struct CodeS05IfAssign {
     if_cmd: Range<usize>,
     condition: (String, Range<usize>),
+    /// A unary command would only use the left side of it without brackets
+    needs_brackets: bool,
     lhs: ((String, bool), Range<usize>),
     rhs: ((String, bool), Range<usize>),
     original_condition: Option<String>,
@@ -134,19 +137,19 @@ impl Code for CodeS05IfAssign {
     }
 
     fn message(&self) -> String {
-        if self.lhs.0 .0 == "1" && self.rhs.0 .0 == "0" {
+        if self.is_number() {
             String::from("assignment to if can be replaced with parseNumber")
         } else if self.lhs.0 == (String::from("true"), false) && self.rhs.0 == (String::from("false"), false) {
-            String::from("assignment to if can be replaced the condition directly")
+            String::from("assignment to if can be replaced with the condition directly")
         } else if self.lhs.0 == (String::from("false"), false) && self.rhs.0 == (String::from("true"), false) {
-            String::from("assignment to if can be replaced the inverted condition")
+            String::from("assignment to if can be replaced with the inverted condition")
         } else {
             String::from("assignment to if can be replaced with select")
         }
     }
 
     fn label_message(&self) -> String {
-        if self.lhs.0 .0 == "1" && self.rhs.0 .0 == "0" {
+        if self.is_number() {
             String::from("use parseNumber")
         } else if self.lhs.0 == (String::from("true"), false) && self.rhs.0 == (String::from("false"), false) {
             String::from("use condition directly")
@@ -159,8 +162,12 @@ impl Code for CodeS05IfAssign {
 
     fn suggestion(&self) -> Option<String> {
         let cond = self.original_condition.as_ref().unwrap_or(&self.condition.0);
-        if self.lhs.0 .0 == "1" && self.rhs.0 .0 == "0" {
-            Some(format!("parseNumber {}", cond.as_str()))
+        if self.is_number() {
+            Some(if self.needs_brackets {
+                format!("parseNumber ({cond})")
+            } else {
+                format!("parseNumber {cond}")
+            })
         } else if self.lhs.0 == (String::from("true"), false) && self.rhs.0 == (String::from("false"), false) {
             Some(cond.as_str().to_string())
         } else if self.lhs.0 == (String::from("false"), false) && self.rhs.0 == (String::from("true"), false) {
@@ -169,12 +176,12 @@ impl Code for CodeS05IfAssign {
             Some(format!(
                 "[{}, {}] select ({})",
                 if self.rhs.0 .1 {
-                    format!("\"{}\"", self.rhs.0 .0.as_str())
+                    format!("\"{}\"", self.rhs.0 .0.replace('"', "\"\""))
                 } else {
                     self.rhs.0 .0.clone()
                 },
                 if self.lhs.0 .1 {
-                    format!("\"{}\"", self.lhs.0 .0.as_str())
+                    format!("\"{}\"", self.lhs.0 .0.replace('"', "\"\""))
                 } else {
                     self.lhs.0 .0.clone()
                 },
@@ -185,7 +192,7 @@ impl Code for CodeS05IfAssign {
 
     fn note(&self) -> Option<String> {
         Some(
-            if self.lhs.0 .0 == "1" && self.rhs.0 .0 == "0" {
+            if self.is_number() {
                 "parseNumber returns 1 for true and 0 for false"
             } else if self.lhs.0 == (String::from("true"), false) && self.rhs.0 == (String::from("false"), false) {
                 "the if statement returns boolean values directly"
@@ -205,9 +212,17 @@ impl Code for CodeS05IfAssign {
 
 impl CodeS05IfAssign {
     #[must_use]
+    /// If it is 1 or 0 as numbers, and not as strings
+    fn is_number(&self) -> bool {
+        self.lhs.0 == (String::from("1"), false) && self.rhs.0 == (String::from("0"), false)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    #[must_use]
     pub fn new(
         if_cmd: Range<usize>,
         condition: (String, Range<usize>),
+        needs_brackets: bool,
         lhs: ((String, bool), Range<usize>),
         rhs: ((String, bool), Range<usize>),
         processed: &Processed,
@@ -217,6 +232,7 @@ impl CodeS05IfAssign {
         Self {
             if_cmd,
             condition,
+            needs_brackets,
             lhs,
             rhs,
             original_condition,

@@ -1,7 +1,7 @@
 //! Reports for other programs to read
 
 use codespan_reporting::files::Files;
-use hemtt_workspace::reporting::{Diagnostic, Label, Severity, WorkspaceFiles};
+use hemtt_workspace::reporting::{Diagnostic, Fix, Label, Severity, WorkspaceFiles};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -51,8 +51,11 @@ struct Entry {
     location: Option<Location>,
     help: Vec<String>,
     notes: Vec<String>,
-    /// What to replace the code at the location with
+    /// For people, can be only an example, or not fit the location exactly
     suggestions: Vec<String>,
+    /// Can be applied as it is
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fix: Option<Replacement>,
     /// Other places that have to do with it, like where something is first defined
     related: Vec<Location>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -69,6 +72,34 @@ struct Location {
     end_column: usize,
     #[serde(skip_serializing_if = "String::is_empty")]
     label: String,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+/// Code to replace, the range can be more than what is reported
+struct Replacement {
+    file: String,
+    line: usize,
+    column: usize,
+    end_line: usize,
+    end_column: usize,
+    #[serde(rename = "replacement")]
+    text: String,
+}
+
+impl Replacement {
+    fn new(diagnostic: &Diagnostic, files: &WorkspaceFiles) -> Option<Self> {
+        let fix = Fix::of(diagnostic, files)?;
+        let start = files.location(&fix.file, fix.range.start).ok()?;
+        let end = files.location(&fix.file, fix.range.end).ok()?;
+        Some(Self {
+            file: fix.file.as_str().trim_start_matches('/').to_string(),
+            line: start.line_number,
+            column: start.column_number,
+            end_line: end.line_number,
+            end_column: end.column_number,
+            text: fix.replacement,
+        })
+    }
 }
 
 impl Location {
@@ -111,6 +142,7 @@ impl Entry {
             help: diagnostic.help.iter().map(|text| plain(text)).collect(),
             notes: diagnostic.notes.iter().map(|text| plain(text)).collect(),
             suggestions: diagnostic.suggestions.clone(),
+            fix: Replacement::new(diagnostic, files),
             related: locations
                 .into_iter()
                 .map(|(_, location)| location)

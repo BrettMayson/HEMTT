@@ -203,6 +203,7 @@ impl LintConfigOverride {
 pub struct LintSectionFile {
     pub config: Option<HashMap<String, LintConfigFile>>,
     pub sqf: Option<HashMap<String, LintConfigFile>>,
+    #[serde(alias = "stringtable")]
     pub stringtables: Option<HashMap<String, LintConfigFile>>,
 }
 
@@ -283,6 +284,16 @@ example = false
                 .enabled(),
             Some(LintEnabled::Disabled)
         );
+    }
+
+    #[test]
+    fn stringtable_alias() {
+        for table in ["stringtable", "stringtables"] {
+            let file: LintSectionFile = toml::from_str(&format!("[{table}]\nsorted = false\n"))
+                .expect("failed to deserialize");
+            let config = LintGroupConfig::from(file);
+            assert!(config.stringtables().contains_key("sorted"), "{table}");
+        }
     }
 
     #[test]

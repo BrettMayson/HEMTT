@@ -27,3 +27,12 @@ expression: "lint(stringify! (s43_array_setcount), true).0"
   [0m[36m│[0m [0m[36m^^^^^^^^^^^^^^^^^^^^^[0m [0m[36marray append can use pushBack[0m
   [0m[36m│[0m
   [0m[36m=[0m [32mtry[0m: _b pushBack 42
+
+
+[0m[1m[38;5;14mhelp[L-S43][0m[1m: Use `pushBack` instead of `set [count _array, value]`[0m
+  [0m[36m┌─[0m s43_array_setcount.sqf:9:1
+  [0m[36m│[0m
+[0m[36m9[0m [0m[36m│[0m [0m[36m_a set [count _a, _b select 0][0m;
+  [0m[36m│[0m [0m[36m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[36marray append can use pushBack[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [32mtry[0m: _a pushBack (_b select 0)
