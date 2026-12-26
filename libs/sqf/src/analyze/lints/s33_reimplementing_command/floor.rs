@@ -8,7 +8,11 @@ use crate::{BinaryCommand, Expression};
 // Pattern: x - (x % 1)
 // This is a common pattern to implement floor function
 
-pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) -> Vec<Arc<dyn Code>> {
+pub fn check(
+    target: &Expression,
+    processed: &Processed,
+    config: &LintConfig,
+) -> Vec<Arc<dyn Code>> {
     let mut codes = Vec::new();
 
     // Check for subtraction
@@ -58,7 +62,7 @@ impl Code for CodeS33ReimplementingCommandFloor {
     fn ident(&self) -> &'static str {
         "L-S33-FLOOR"
     }
-    
+
     fn link(&self) -> Option<&str> {
         Some("/lints/sqf.html#reimplementing_command")
     }
@@ -86,12 +90,7 @@ impl Code for CodeS33ReimplementingCommandFloor {
 
 impl CodeS33ReimplementingCommandFloor {
     #[must_use]
-    pub fn new(
-        span: Range<usize>,
-        var: String,
-        processed: &Processed,
-        severity: Severity,
-    ) -> Self {
+    pub fn new(span: Range<usize>, var: String, processed: &Processed, severity: Severity) -> Self {
         Self {
             span,
             var,
@@ -100,10 +99,6 @@ impl CodeS33ReimplementingCommandFloor {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic =
-            Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS33ReimplementingCommandFloor);

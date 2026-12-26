@@ -1,12 +1,12 @@
 use std::{ops::Range, sync::Arc};
 
-use hemtt_common::config::{LintConfig, ProjectConfig, RuntimeArguments, LintEnabled};
+use hemtt_common::config::{LintConfig, LintEnabled, ProjectConfig, RuntimeArguments};
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression};
+use crate::{BinaryCommand, Expression, analyze::LintData};
 
 crate::analyze::lint!(LintS73RemoteExecCode);
 
@@ -150,8 +150,6 @@ impl CodeS73RemoteExecCode {
         }
         .generate_processed(processed)
     }
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS73RemoteExecCode);

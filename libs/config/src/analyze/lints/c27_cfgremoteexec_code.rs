@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Class, Config, Property};
+use crate::{Class, Config, Property, analyze::LintData};
 
 crate::analyze::lint!(LintC27CfgRemoteExecCode);
 
@@ -113,16 +113,18 @@ const RUNS_CODE: [&str; 8] = [
 ];
 
 fn classes<'a>(properties: &'a [Property], names: &[&str]) -> impl Iterator<Item = &'a Class> {
-    properties.iter().filter_map(move |property| match property {
-        Property::Class(class @ Class::Local { name, .. })
-            if names
-                .iter()
-                .any(|wanted| name.as_str().eq_ignore_ascii_case(wanted)) =>
-        {
-            Some(class)
-        }
-        _ => None,
-    })
+    properties
+        .iter()
+        .filter_map(move |property| match property {
+            Property::Class(class @ Class::Local { name, .. })
+                if names
+                    .iter()
+                    .any(|wanted| name.as_str().eq_ignore_ascii_case(wanted)) =>
+            {
+                Some(class)
+            }
+            _ => None,
+        })
 }
 
 #[allow(clippy::module_name_repetitions)]
@@ -179,9 +181,6 @@ impl CodeC27CfgRemoteExecCode {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeC27CfgRemoteExecCode);

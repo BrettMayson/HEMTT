@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression, UnaryCommand};
+use crate::{BinaryCommand, Expression, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS27SelectCount);
 
@@ -69,39 +69,43 @@ impl LintRunner<LintData> for Runner {
         let Expression::BinaryCommand(bin_cmd, lhs, rhs, _) = target else {
             return Vec::new();
         };
-        
-        if !(matches!(bin_cmd, BinaryCommand::Select) || matches!(bin_cmd, BinaryCommand::Named(cmd) if cmd.eq_ignore_ascii_case("select"))) {
+
+        if !(matches!(bin_cmd, BinaryCommand::Select)
+            || matches!(bin_cmd, BinaryCommand::Named(cmd) if cmd.eq_ignore_ascii_case("select")))
+        {
             return Vec::new();
         }
 
         if let Expression::BinaryCommand(BinaryCommand::Sub, slhs, srhs, _) = &**rhs
-            && let Expression::UnaryCommand(UnaryCommand::Named(cmd), array, _) = &**slhs {
-                if !cmd.eq_ignore_ascii_case("count") {
-                    return Vec::new();
-                }
-                if array.source(false) != lhs.source(false) {
-                    return Vec::new();
-                }
-                if let Expression::Number(index, _) = &**srhs {
-                    if index.0.fract() != 0.0 {
-                        return Vec::new();
-                    }
-                    if index.0 < 1.0 {
-                        return Vec::new();
-                    }
-                    let original = crate::analyze::recover_original_source(processed, array.span().start);
-                    #[allow(clippy::cast_possible_truncation)]
-                    #[allow(clippy::cast_sign_loss)]
-                    return vec![Arc::new(CodeS27SelectCount::new(
-                        index.0 as usize,
-                        array.source(false),
-                        target.full_span(),
-                        processed,
-                        config.severity(),
-                        original,
-                    ))];
-                }
+            && let Expression::UnaryCommand(UnaryCommand::Named(cmd), array, _) = &**slhs
+        {
+            if !cmd.eq_ignore_ascii_case("count") {
+                return Vec::new();
             }
+            if array.source(false) != lhs.source(false) {
+                return Vec::new();
+            }
+            if let Expression::Number(index, _) = &**srhs {
+                if index.0.fract() != 0.0 {
+                    return Vec::new();
+                }
+                if index.0 < 1.0 {
+                    return Vec::new();
+                }
+                let original =
+                    crate::analyze::recover_original_source(processed, array.span().start);
+                #[allow(clippy::cast_possible_truncation)]
+                #[allow(clippy::cast_sign_loss)]
+                return vec![Arc::new(CodeS27SelectCount::new(
+                    index.0 as usize,
+                    array.source(false),
+                    target.full_span(),
+                    processed,
+                    config.severity(),
+                    original,
+                ))];
+            }
+        }
 
         Vec::new()
     }
@@ -154,7 +158,14 @@ impl Code for CodeS27SelectCount {
 
 impl CodeS27SelectCount {
     #[must_use]
-    pub fn new(index: usize, array: String, mut span: Range<usize>, processed: &Processed, severity: Severity, original_source: Option<String>) -> Self {
+    pub fn new(
+        index: usize,
+        array: String,
+        mut span: Range<usize>,
+        processed: &Processed,
+        severity: Severity,
+        original_source: Option<String>,
+    ) -> Self {
         #[allow(clippy::range_plus_one)]
         if array.contains("select") {
             span = span.start - 1..span.end + 1;
@@ -171,9 +182,6 @@ impl CodeS27SelectCount {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS27SelectCount);

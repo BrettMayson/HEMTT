@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use hemtt_workspace::reporting::{Code, Token};
 
-use crate::{defines::Defines, Error};
+use crate::{Error, defines::Defines};
 
 #[allow(unused)]
 /// Tried to use `#if` on an undefined macro

@@ -50,11 +50,10 @@ impl Code for ExpectedFunctionOrValue {
         let Some(source) = &self.source else {
             return diag;
         };
-        diag.with_labels(vec![Label::secondary(
-            source.position().path().clone(),
-            source.position().span(),
-        )
-        .with_message("defined as a unit")])
+        diag.with_labels(vec![
+            Label::secondary(source.position().path().clone(), source.position().span())
+                .with_message("defined as a unit"),
+        ])
     }
 }
 

@@ -1,12 +1,12 @@
 use std::{ops::Range, sync::Arc};
 
-use hemtt_common::config::{LintConfig, ProjectConfig, RuntimeArguments, LintEnabled};
+use hemtt_common::config::{LintConfig, LintEnabled, ProjectConfig, RuntimeArguments};
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression, Statement, Statements, UnaryCommand};
+use crate::{BinaryCommand, Expression, Statement, Statements, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS75CognitiveComplexity);
 
@@ -158,7 +158,8 @@ fn opening(source: &str, start: usize) -> usize {
     let Some(before) = source.get(..start) else {
         return start;
     };
-    let before = before.trim_end_matches(|c: char| c.is_whitespace() || matches!(c, '{' | '[' | '('));
+    let before =
+        before.trim_end_matches(|c: char| c.is_whitespace() || matches!(c, '{' | '[' | '('));
     source[before.len()..start]
         .find(['{', '[', '('])
         .map_or(start, |bracket| before.len() + bracket)
@@ -357,7 +358,8 @@ fn only_if(code: &Expression) -> Option<(&Expression, &Expression)> {
     else {
         return None;
     };
-    (command.as_str().eq_ignore_ascii_case("then") && is_unary(lhs, "if")).then_some((&**lhs, &**rhs))
+    (command.as_str().eq_ignore_ascii_case("then") && is_unary(lhs, "if"))
+        .then_some((&**lhs, &**rhs))
 }
 
 fn is_unary(expression: &Expression, name: &str) -> bool {
@@ -390,7 +392,10 @@ impl Code for CodeS75CognitiveComplexity {
         format!("more than {}", self.max)
     }
     fn help(&self) -> Option<String> {
-        Some("leave early with `exitWith` or `continue`, or move nested code into functions".to_string())
+        Some(
+            "leave early with `exitWith` or `continue`, or move nested code into functions"
+                .to_string(),
+        )
     }
     fn diagnostic(&self) -> Option<Diagnostic> {
         self.diagnostic.clone()
@@ -415,11 +420,9 @@ impl CodeS75CognitiveComplexity {
         }
         .generate_processed(processed)
     }
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS75CognitiveComplexity);
 
 #[cfg(test)]
 mod tests {
@@ -427,7 +430,8 @@ mod tests {
 
     use crate::parser::database::Database;
 
-    static DATABASE: std::sync::LazyLock<Database> = std::sync::LazyLock::new(|| Database::a3(false));
+    static DATABASE: std::sync::LazyLock<Database> =
+        std::sync::LazyLock::new(|| Database::a3(false));
 
     /// The complexity of every function in the code
     fn complexity(code: &str) -> Vec<usize> {
@@ -447,8 +451,7 @@ mod tests {
             &hemtt_common::config::PreprocessorOptions::default(),
         )
         .expect("preprocesses");
-        let statements =
-            crate::parser::run(&DATABASE, &processed).expect("parses");
+        let statements = crate::parser::run(&DATABASE, &processed).expect("parses");
         super::functions(&statements)
             .into_iter()
             .map(|function| function.complexity)
@@ -458,7 +461,9 @@ mod tests {
     #[test]
     fn documentation_examples() {
         assert_eq!(
-            complexity("{ if (alive _x) then { if (_x call f) then { _x setDamage 0; } else { _x setVariable ['a', true]; }; }; } forEach _units;"),
+            complexity(
+                "{ if (alive _x) then { if (_x call f) then { _x setDamage 0; } else { _x setVariable ['a', true]; }; }; } forEach _units;"
+            ),
             [7]
         );
         assert_eq!(
@@ -490,7 +495,10 @@ mod tests {
 
     #[test]
     fn loops() {
-        assert_eq!(complexity("for '_i' from 0 to 1 do { while { a } do { b } }"), [3]);
+        assert_eq!(
+            complexity("for '_i' from 0 to 1 do { while { a } do { b } }"),
+            [3]
+        );
         assert_eq!(complexity("with uiNamespace do { if (a) then { b } }"), [1]);
         assert_eq!(complexity("waitUntil { a }"), [1]);
         // nested, but not counted
@@ -517,7 +525,9 @@ mod tests {
     #[test]
     fn functions() {
         assert_eq!(
-            complexity("if (a) then { b }; private _fnc = { if (a && b) then { c } }; [] spawn { x = 1 };"),
+            complexity(
+                "if (a) then { b }; private _fnc = { if (a && b) then { c } }; [] spawn { x = 1 };"
+            ),
             [1, 2, 0]
         );
     }

@@ -1,5 +1,9 @@
 use crate::{
-    Statements, analyze::{LintData, inspector::{InvalidArgs, Issue, project_functions::InvalidCall}}
+    Statements,
+    analyze::{
+        LintData,
+        inspector::{InvalidArgs, Issue, project_functions::InvalidCall},
+    },
 };
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
@@ -127,7 +131,10 @@ impl LintRunner<LintData> for Runner {
         };
         let mut errors: Codes = Vec::new();
         for issue in target.issues() {
-            if let Issue::InvalidArgs { command, variant, .. } = issue {
+            if let Issue::InvalidArgs {
+                command, variant, ..
+            } = issue
+            {
                 errors.push(Arc::new(CodeS12InvalidArgs::new(
                     command.to_owned(),
                     variant.clone(),
@@ -221,29 +228,34 @@ impl CodeS12InvalidArgs {
             severity,
             diagnostic: None,
         };
-        let mut diag = Diagnostic::from_code(&code).with_label(
-            Label::primary(call.path, call.range).with_message(code.label_message()),
-        );
-        diag.help
-            .push(format!("the expected types are from the header of `{}`", call.header));
+        let mut diag = Diagnostic::from_code(&code)
+            .with_label(Label::primary(call.path, call.range).with_message(code.label_message()));
+        diag.help.push(format!(
+            "the expected types are from the header of `{}`",
+            call.header
+        ));
         code.diagnostic = Some(diag);
         code
     }
     fn generate_processed(mut self, processed: &Processed) -> Self {
         let diag = Diagnostic::from_code_processed(&self, self.variant.span(), processed);
         if let Some(mut diag) = diag {
-            if let InvalidArgs::DefaultDifferentType { default: Some(default), .. } = &self.variant {
+            if let InvalidArgs::DefaultDifferentType {
+                default: Some(default),
+                ..
+            } = &self.variant
+            {
                 let map = processed
-                        .mapping(default.start)
-                        .expect("mapping should exist");
-                    let file = processed.source(map.source()).expect("source should exist");
-                    diag.labels.push(
-                        hemtt_workspace::reporting::Label::secondary(
-                            file.0.clone(),
-                            map.original_start()..map.original_start() + default.len(),
-                        )
-                        .with_message("expected types"),
-                    );
+                    .mapping(default.start)
+                    .expect("mapping should exist");
+                let file = processed.source(map.source()).expect("source should exist");
+                diag.labels.push(
+                    hemtt_workspace::reporting::Label::secondary(
+                        file.0.clone(),
+                        map.original_start()..map.original_start() + default.len(),
+                    )
+                    .with_message("expected types"),
+                );
             }
             self.diagnostic = Some(diag);
         }

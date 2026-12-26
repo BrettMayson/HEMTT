@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression, UnaryCommand};
+use crate::{BinaryCommand, Expression, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS67SelfComparison);
 
@@ -101,10 +101,34 @@ impl LintRunner<LintData> for Runner {
 
 /// Commands without side effects that return the same when used twice
 const STABLE_UNARY: [&str; 28] = [
-    "abs", "alive", "assignedvehicle", "behaviour", "captive", "count", "damage", "driver",
-    "face", "faction", "getdir", "getpos", "getposasl", "getposatl", "group", "gunner", "isnil",
-    "isnull", "isplayer", "leader", "lifestate", "name", "side", "stance", "str", "typeof",
-    "vehicle", "vehiclevarname",
+    "abs",
+    "alive",
+    "assignedvehicle",
+    "behaviour",
+    "captive",
+    "count",
+    "damage",
+    "driver",
+    "face",
+    "faction",
+    "getdir",
+    "getpos",
+    "getposasl",
+    "getposatl",
+    "group",
+    "gunner",
+    "isnil",
+    "isnull",
+    "isplayer",
+    "leader",
+    "lifestate",
+    "name",
+    "side",
+    "stance",
+    "str",
+    "typeof",
+    "vehicle",
+    "vehiclevarname",
 ];
 
 const STABLE_BINARY: [&str; 4] = ["distance", "distance2d", "getvariable", "select"];
@@ -206,8 +230,6 @@ impl CodeS67SelfComparison {
         }
         .generate_processed(processed)
     }
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS67SelfComparison);

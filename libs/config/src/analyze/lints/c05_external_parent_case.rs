@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Label, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Class, Property};
+use crate::{Class, Property, analyze::LintData};
 
 crate::analyze::lint!(LintC05ExternalParentCase);
 
@@ -24,7 +24,7 @@ impl Lint<LintData> for LintC05ExternalParentCase {
     }
 
     fn documentation(&self) -> &'static str {
-"### Example
+        "### Example
 
 **Incorrect**
 ```hpp
@@ -42,7 +42,6 @@ class MyClass: BaseClass {};
 
 While Arma does not care about the case of class names, HEMTT wants you to have pretty code.
 "
-
     }
 
     fn default_config(&self) -> LintConfig {
@@ -104,13 +103,14 @@ fn check(
                         let parent_lower = parent.value.to_lowercase();
                         if (parent_lower != name_lower || parent.value != name.value)
                             && let Some(parent_class) = defined.get(&parent_lower)
-                                && parent_class.name().map(|p| &p.value) != Some(&parent.value) {
-                                    codes.push(Arc::new(Code05ExternalParentCase::new(
-                                        c.clone(),
-                                        parent_class.clone(),
-                                        processed,
-                                    )));
-                                }
+                            && parent_class.name().map(|p| &p.value) != Some(&parent.value)
+                        {
+                            codes.push(Arc::new(Code05ExternalParentCase::new(
+                                c.clone(),
+                                parent_class.clone(),
+                                processed,
+                            )));
+                        }
                     }
                     defined.insert(name_lower, c.clone());
                     codes.extend(check(properties, defined, processed));

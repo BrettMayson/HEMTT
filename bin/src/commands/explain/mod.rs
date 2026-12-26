@@ -5,16 +5,10 @@ use std::{io::IsTerminal, sync::Arc};
 
 use hemtt_common::config::LintEnabled;
 use hemtt_config::analyze::CONFIG_LINTS;
-use hemtt_sqf::analyze::{
-    LintData as SqfLintData, SQF_LINTS,
-    lints::s02_event_handlers::{
-        LintS02EventIncorrectCommand, LintS02EventInsufficientVersion, LintS02EventParams,
-        LintS02EventUnknown,
-    },
-};
+use hemtt_sqf::analyze::{SQF_LINTS, lints::s02_event_handlers::event_handler_lints};
 use hemtt_stringtable::analyze::STRINGTABLE_LINTS;
 use hemtt_workspace::{
-    lint::{Lint, Lints},
+    lint::Lint,
     reporting::{Code, Diagnostic},
 };
 
@@ -181,17 +175,11 @@ pub fn all() -> Vec<Explanation> {
     out.extend(config.into_iter().map(|(_, e)| e));
 
     // The S02 sub-lints are not registered on their own, the book adds them the same way
-    let s02: Lints<SqfLintData> = vec![
-        Arc::new(Box::new(LintS02EventUnknown)),
-        Arc::new(Box::new(LintS02EventIncorrectCommand)),
-        Arc::new(Box::new(LintS02EventInsufficientVersion)),
-        Arc::new(Box::new(LintS02EventParams)),
-    ];
     let mut sqf = SQF_LINTS
         .iter()
         .filter(|l| l.display())
         .map(|l| (**l).clone())
-        .chain(s02)
+        .chain(event_handler_lints())
         .map(|l| (l.sort(), Explanation::new(&l, "L-S", "sqf")))
         .collect::<Vec<_>>();
     sqf.sort_by_key(|(sort, _)| *sort);

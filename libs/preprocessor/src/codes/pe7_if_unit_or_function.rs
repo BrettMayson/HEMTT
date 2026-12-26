@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use hemtt_workspace::reporting::{Code, Diagnostic, Label, Token};
 
-use crate::{defines::{DefineSource, Defines}, Error};
+use crate::{
+    Error,
+    defines::{DefineSource, Defines},
+};
 
 /// Tried to use `#if` on a [`Unit`](crate::context::Definition::Unit) or [`FunctionDefinition`](crate::context::Definition::Function)
 pub struct IfUnitOrFunction {
@@ -74,14 +77,11 @@ impl Code for IfUnitOrFunction {
             return diag;
         };
         diag.with_label(
-            Label::secondary(
-                defined.position().path().clone(),
-                defined.position().span(),
-            )
-            .with_message(format!(
-                "defined as a {} here",
-                if self.defined.1 { "unit" } else { "function" }
-            )),
+            Label::secondary(defined.position().path().clone(), defined.position().span())
+                .with_message(format!(
+                    "defined as a {} here",
+                    if self.defined.1 { "unit" } else { "function" }
+                )),
         )
     }
 }
@@ -89,7 +89,7 @@ impl Code for IfUnitOrFunction {
 impl IfUnitOrFunction {
     #[must_use]
     /// Create a new instance of `IfUnitOrFunction`
-    /// 
+    ///
     /// # Panics
     /// Panics if the token does not define anything in the defines
     pub fn new(token: Box<Token>, defines: &Defines) -> Self {

@@ -1,3 +1,23 @@
+/// Creates the diagnostic of a code from its `span`
+///
+/// Needs the fields `span: Range<usize>` and `diagnostic: Option<Diagnostic>`. A code with more
+/// labels has to write its own `generate_processed`.
+#[macro_export]
+macro_rules! generate_processed {
+    ($code:ident) => {
+        impl $code {
+            fn generate_processed(mut self, processed: &$crate::reporting::Processed) -> Self {
+                self.diagnostic = $crate::reporting::Diagnostic::from_code_processed(
+                    &self,
+                    self.span.clone(),
+                    processed,
+                );
+                self
+            }
+        }
+    };
+}
+
 #[macro_export]
 macro_rules! lint_manager {
     ($ident:ident, $groups:expr) => {

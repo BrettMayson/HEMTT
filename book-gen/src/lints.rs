@@ -3,15 +3,9 @@ use std::sync::Arc;
 
 use hemtt_common::config::LintEnabled;
 use hemtt_config::analyze::CONFIG_LINTS;
-use hemtt_sqf::analyze::{
-    LintData, SQF_LINTS,
-    lints::s02_event_handlers::{
-        LintS02EventIncorrectCommand, LintS02EventInsufficientVersion, LintS02EventParams,
-        LintS02EventUnknown,
-    },
-};
+use hemtt_sqf::analyze::{SQF_LINTS, lints::s02_event_handlers::event_handler_lints};
 use hemtt_stringtable::analyze::STRINGTABLE_LINTS;
-use hemtt_workspace::lint::{Lint, Lints};
+use hemtt_workspace::lint::Lint;
 use mdbook_preprocessor::book::{BookItem, Chapter};
 
 pub fn run(chapter: &mut Chapter) {
@@ -54,15 +48,7 @@ fn sqf(chapter: &mut Chapter) {
         .iter()
         .filter(|l| l.display())
         .map(|l| (**l).clone())
-        .chain({
-            let lints: Lints<LintData> = vec![
-                Arc::new(Box::new(LintS02EventUnknown)),
-                Arc::new(Box::new(LintS02EventIncorrectCommand)),
-                Arc::new(Box::new(LintS02EventInsufficientVersion)),
-                Arc::new(Box::new(LintS02EventParams)),
-            ];
-            lints.into_iter()
-        })
+        .chain(event_handler_lints())
         .collect::<Vec<_>>();
     for lint in lints {
         lint_text.push((lint.sort(), get_text(&lint, "L-S")));

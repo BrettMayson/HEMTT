@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Codes, Processed},
 };
 
-use crate::{analyze::LintData, Item, Value};
+use crate::{Item, Value, analyze::LintData};
 
 crate::analyze::lint!(LintCollectStringtables);
 
@@ -53,7 +53,12 @@ impl LintRunner<LintData> for Runner {
         target: &Value,
         data: &LintData,
     ) -> Codes {
-        fn check_string(hstr: &crate::Str, span: &Range<usize>, processed: &Processed, data: &LintData) {
+        fn check_string(
+            hstr: &crate::Str,
+            span: &Range<usize>,
+            processed: &Processed,
+            data: &LintData,
+        ) {
             let hstr_value = hstr.value();
             if hstr_value.starts_with("$STR") {
                 // 4 char prefix is case-sensitive

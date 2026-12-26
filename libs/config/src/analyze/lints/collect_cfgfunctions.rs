@@ -4,7 +4,7 @@ use hemtt_workspace::{
     reporting::{Codes, Processed},
 };
 
-use crate::{analyze::LintData, Class, Config, Property, Value};
+use crate::{Class, Config, Property, Value, analyze::LintData};
 
 crate::analyze::lint!(LintCollectCfgFunctions);
 
@@ -39,7 +39,6 @@ impl Lint<LintData> for LintCollectCfgFunctions {
     }
 }
 
-
 struct Runner;
 impl LintRunner<LintData> for Runner {
     type Target = Config;
@@ -63,23 +62,47 @@ impl LintRunner<LintData> for Runner {
             return Vec::new();
         };
         for prefix in prefices_properties {
-            let Property::Class(Class::Local { name: tag_name, properties: tag_properties, .. }) = prefix else { continue };
+            let Property::Class(Class::Local {
+                name: tag_name,
+                properties: tag_properties,
+                ..
+            }) = prefix
+            else {
+                continue;
+            };
             let mut prefix_real = tag_name.as_str();
             for p in tag_properties {
-                let Property::Entry { name, value, .. } = p else { continue };
-                if !name.as_str().eq_ignore_ascii_case("tag") { continue; }
-                let Value::Str(value) = value else { continue; };
+                let Property::Entry { name, value, .. } = p else {
+                    continue;
+                };
+                if !name.as_str().eq_ignore_ascii_case("tag") {
+                    continue;
+                }
+                let Value::Str(value) = value else {
+                    continue;
+                };
                 prefix_real = value.value();
             }
             for p in tag_properties {
                 let Property::Class(class) = p else { continue };
-                let Class::Local { properties: properties_category, .. } = class else { continue };
+                let Class::Local {
+                    properties: properties_category,
+                    ..
+                } = class
+                else {
+                    continue;
+                };
                 for function in properties_category {
-                    let Property::Class(func_class) = function else { continue };
-                    let Some(class_name) = func_class.name() else { continue; }; 
-                    let func_name = format!("{prefix_real}_fnc_{}",class_name.as_str());
+                    let Property::Class(func_class) = function else {
+                        continue;
+                    };
+                    let Some(class_name) = func_class.name() else {
+                        continue;
+                    };
+                    let func_name = format!("{prefix_real}_fnc_{}", class_name.as_str());
                     let func_name_lower = func_name.to_lowercase();
-                    let mut functions_defined = data.functions_defined.lock().expect("mutex safety");
+                    let mut functions_defined =
+                        data.functions_defined.lock().expect("mutex safety");
                     functions_defined.insert((func_name_lower, func_name.into()));
                 }
             }

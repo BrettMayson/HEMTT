@@ -64,7 +64,12 @@ impl LintRunner<LintData> for Runner {
                 return;
             }
             for property in class.properties {
-                let Property::Entry { name, value: Value::Str(model), .. } = property else {
+                let Property::Entry {
+                    name,
+                    value: Value::Str(model),
+                    ..
+                } = property
+                else {
                     continue;
                 };
                 if !name.as_str().eq_ignore_ascii_case("model") {
@@ -131,9 +136,6 @@ impl CodeC23ModelMass {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeC23ModelMass);

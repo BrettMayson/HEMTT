@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
 use hemtt_workspace::{
+    WorkspacePath,
     position::{LineCol, Position},
     reporting::{Code, Diagnostic, Label},
-    WorkspacePath,
 };
 use pest::error::InputLocation;
 
-use crate::{parse::Rule, Error};
+use crate::{Error, parse::Rule};
 
 #[allow(unused)]
 /// Unexpected token

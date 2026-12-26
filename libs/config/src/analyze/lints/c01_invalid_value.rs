@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed},
 };
 
-use crate::{analyze::LintData, Item, Value};
+use crate::{Item, Value, analyze::LintData};
 
 crate::analyze::lint!(LintC01InvalidValue);
 
@@ -24,7 +24,7 @@ impl Lint<LintData> for LintC01InvalidValue {
     }
 
     fn documentation(&self) -> &'static str {
-r#"### Example
+        r#"### Example
 
 **Incorrect**
 ```hpp
@@ -167,12 +167,9 @@ impl CodeC01InvalidValue {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeC01InvalidValue);
 
 pub struct CodeC01InvalidValueMacro {
     span: Range<usize>,

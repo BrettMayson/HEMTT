@@ -2,9 +2,12 @@ use std::{ops::Range, sync::Arc};
 
 use float_ord::FloatOrd;
 use hemtt_common::config::LintConfig;
-use hemtt_workspace::{lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Diagnostic, Processed, Severity}};
+use hemtt_workspace::{
+    lint::{AnyLintRunner, Lint, LintRunner},
+    reporting::{Code, Diagnostic, Processed, Severity},
+};
 
-use crate::{analyze::LintData, BinaryCommand, Expression, UnaryCommand};
+use crate::{BinaryCommand, Expression, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS06FindInStr);
 
@@ -22,7 +25,7 @@ impl Lint<LintData> for LintS06FindInStr {
     }
 
     fn documentation(&self) -> &'static str {
-"### Example
+        "### Example
 
 **Incorrect**
 ```sqf
@@ -50,7 +53,7 @@ The `in` command is faster than `find` when searching for a substring in a strin
 struct Runner;
 impl LintRunner<LintData> for Runner {
     type Target = Expression;
-    
+
     fn run(
         &self,
         _project: Option<&hemtt_common::config::ProjectConfig>,
@@ -82,7 +85,7 @@ impl LintRunner<LintData> for Runner {
         if !name.eq_ignore_ascii_case("find") {
             return Vec::new();
         }
-    
+
         if let Expression::String(needle_str, _, _) = &**needle {
             let haystack_str = match &**haystack {
                 Expression::String(s, _, wrapper) => {
@@ -91,10 +94,12 @@ impl LintRunner<LintData> for Runner {
                 Expression::Variable(name, _) => name.clone(),
                 _ => return Vec::new(),
             };
-            
-            let original_haystack = crate::analyze::recover_original_source(processed, haystack.span().start);
-            let original_needle = crate::analyze::recover_original_source(processed, needle.span().start);
-            
+
+            let original_haystack =
+                crate::analyze::recover_original_source(processed, haystack.span().start);
+            let original_needle =
+                crate::analyze::recover_original_source(processed, needle.span().start);
+
             return vec![Arc::new(CodeS06FindInStr::new(
                 haystack.span().start..target.full_span().end,
                 (haystack_str, haystack.span()),
@@ -140,9 +145,7 @@ impl Code for CodeS06FindInStr {
     fn suggestion(&self) -> Option<String> {
         let needle_str = self.original_needle.as_ref().unwrap_or(&self.needle.0);
         let haystack_str = self.original_haystack.as_ref().unwrap_or(&self.haystack.0);
-        Some(format!(
-            "{needle_str} in {haystack_str}"
-        ))
+        Some(format!("{needle_str} in {haystack_str}"))
     }
 
     fn label_message(&self) -> String {
@@ -176,9 +179,6 @@ impl CodeS06FindInStr {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS06FindInStr);

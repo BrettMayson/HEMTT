@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Statements};
+use crate::{Statements, analyze::LintData};
 
 crate::analyze::lint!(LintS77CodeStringSyntax);
 
@@ -116,11 +116,7 @@ impl Code for CodeS77CodeStringSyntax {
 
 impl CodeS77CodeStringSyntax {
     #[must_use]
-    pub fn new(
-        span: Range<usize>,
-        processed: &Processed,
-        severity: Severity,
-    ) -> Self {
+    pub fn new(span: Range<usize>, processed: &Processed, severity: Severity) -> Self {
         Self {
             span,
             severity,
@@ -128,8 +124,6 @@ impl CodeS77CodeStringSyntax {
         }
         .generate_processed(processed)
     }
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS77CodeStringSyntax);

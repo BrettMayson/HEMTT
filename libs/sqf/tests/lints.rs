@@ -69,7 +69,6 @@ lint!(s30_configof, true);
 lint!(s30_macro, false);
 lint!(s32_missing_file, false);
 lint!(s33_abs, true);
-// lint!(s33_atan2, true);
 lint!(s33_ceil, true);
 lint!(s33_clamp, true);
 lint!(s33_distance, true);

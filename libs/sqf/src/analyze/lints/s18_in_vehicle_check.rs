@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression, NularCommand, UnaryCommand};
+use crate::{BinaryCommand, Expression, NularCommand, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS18InVehicleCheck);
 
@@ -66,11 +66,15 @@ impl LintRunner<LintData> for Runner {
         let Some(processed) = processed else {
             return Vec::new();
         };
-        let Expression::BinaryCommand(BinaryCommand::Eq | BinaryCommand::NotEq, lhs, rhs, _) = target else {
+        let Expression::BinaryCommand(BinaryCommand::Eq | BinaryCommand::NotEq, lhs, rhs, _) =
+            target
+        else {
             return Vec::new();
         };
-        
-        let Some((check, check_span)) = is_in_vehicle_check(lhs, rhs).or_else(|| is_in_vehicle_check(rhs, lhs)) else {
+
+        let Some((check, check_span)) =
+            is_in_vehicle_check(lhs, rhs).or_else(|| is_in_vehicle_check(rhs, lhs))
+        else {
             return Vec::new();
         };
 
@@ -80,7 +84,10 @@ impl LintRunner<LintData> for Runner {
             processed,
             config.severity(),
             check,
-            matches!(target, Expression::BinaryCommand(BinaryCommand::NotEq, _, _, _)),
+            matches!(
+                target,
+                Expression::BinaryCommand(BinaryCommand::NotEq, _, _, _)
+            ),
             original,
         ))]
     }
@@ -95,10 +102,15 @@ fn is_in_vehicle_check(lhs: &Expression, rhs: &Expression) -> Option<(String, Ra
         return None;
     }
     let var_and_span = match &**object {
-        Expression::Variable(var, span) | Expression::NularCommand(NularCommand { name: var}, span) => Some((var.clone(), span.clone())),
+        Expression::Variable(var, span)
+        | Expression::NularCommand(NularCommand { name: var }, span) => {
+            Some((var.clone(), span.clone()))
+        }
         _ => None,
     }?;
-    let (Expression::Variable(var2, _) | Expression::NularCommand(NularCommand { name: var2}, _)) = rhs else {
+    let (Expression::Variable(var2, _) | Expression::NularCommand(NularCommand { name: var2 }, _)) =
+        rhs
+    else {
         return None;
     };
     if var_and_span.0 == *var2 {
@@ -144,9 +156,11 @@ impl Code for CodeS18InVehicleCheck {
 
     fn suggestion(&self) -> Option<String> {
         let var = self.original_source.as_ref().unwrap_or(&self.ident);
-        Some(
-            format!("{} objectParent {}", if self.negated { "!isNull" } else { "isNull" }, var),
-        )
+        Some(format!(
+            "{} objectParent {}",
+            if self.negated { "!isNull" } else { "isNull" },
+            var
+        ))
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {
@@ -156,7 +170,14 @@ impl Code for CodeS18InVehicleCheck {
 
 impl CodeS18InVehicleCheck {
     #[must_use]
-    pub fn new(span: Range<usize>, processed: &Processed, severity: Severity, ident: String, negated: bool, original_source: Option<String>) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        processed: &Processed,
+        severity: Severity,
+        ident: String,
+        negated: bool,
+        original_source: Option<String>,
+    ) -> Self {
         Self {
             span,
             severity,
@@ -167,9 +188,6 @@ impl CodeS18InVehicleCheck {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS18InVehicleCheck);

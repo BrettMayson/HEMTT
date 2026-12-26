@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Severity},
 };
 
-use crate::{analyze::LintData, Key, Package, Project};
+use crate::{Key, Package, Project, analyze::LintData};
 
 crate::analyze::lint!(LintL04LanguageEmpty);
 
@@ -96,10 +96,7 @@ impl Code for CodeStringtableLanguageEmpty {
         self.severity
     }
     fn message(&self) -> String {
-        format!(
-            "stringtable at `{}` has empty localization tag",
-            self.path
-        )
+        format!("stringtable at `{}` has empty localization tag", self.path)
     }
     fn note(&self) -> Option<String> {
         Some(format!(
@@ -117,12 +114,7 @@ impl Code for CodeStringtableLanguageEmpty {
 
 impl CodeStringtableLanguageEmpty {
     #[must_use]
-    pub fn new(
-        path: String,
-        key_id: String,
-        language: String,
-        severity: Severity,
-    ) -> Self {
+    pub fn new(path: String, key_id: String, language: String, severity: Severity) -> Self {
         Self {
             path,
             key_id,

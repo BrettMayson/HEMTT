@@ -6,10 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{
-    BinaryCommand, Expression, UnaryCommand,
-    analyze::LintData,
-};
+use crate::{BinaryCommand, Expression, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS43ArraySetcount);
 
@@ -156,7 +153,13 @@ impl Code for CodeS43ArraySetcount {
 
 impl CodeS43ArraySetcount {
     #[must_use]
-    pub fn new(span: Range<usize>, processed: &Processed, severity: Severity, array: String, value: String) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        processed: &Processed,
+        severity: Severity,
+        array: String,
+        value: String,
+    ) -> Self {
         Self {
             span,
             severity,
@@ -166,9 +169,6 @@ impl CodeS43ArraySetcount {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS43ArraySetcount);

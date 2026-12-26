@@ -1,6 +1,6 @@
 use crate::{
-    analyze::{inspector::Issue, LintData},
     Statements,
+    analyze::{LintData, inspector::Issue},
 };
 use hemtt_common::config::{LintConfig, LintEnabled};
 use hemtt_workspace::{
@@ -127,8 +127,6 @@ impl CodeS15Shadowed {
         }
         .generate_processed(processed)
     }
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS15Shadowed);

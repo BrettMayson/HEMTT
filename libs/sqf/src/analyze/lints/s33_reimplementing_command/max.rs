@@ -10,7 +10,11 @@ use crate::{BinaryCommand, Expression, UnaryCommand};
 // Pattern 3: [x, y] select (x < y)
 // SQF Structure: (if condition) then {code} else {code}
 
-pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) -> Vec<Arc<dyn Code>> {
+pub fn check(
+    target: &Expression,
+    processed: &Processed,
+    config: &LintConfig,
+) -> Vec<Arc<dyn Code>> {
     let mut codes = Vec::new();
 
     // Check for select pattern: [x, y] select (x < y)
@@ -48,7 +52,8 @@ pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) ->
     }
 
     // Check for else branch
-    let Expression::BinaryCommand(BinaryCommand::Else, then_branch, else_branch, _) = &**code else {
+    let Expression::BinaryCommand(BinaryCommand::Else, then_branch, else_branch, _) = &**code
+    else {
         return codes;
     };
 
@@ -60,34 +65,34 @@ pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) ->
     // Check if then and else branches match the max pattern
     match comparison_op {
         BinaryCommand::Greater | BinaryCommand::GreaterEq
-            // if (x > y) then {x} else {y}
             if super::expressions_match(left, then_branch, true)
                 && super::expressions_match(right, else_branch, true) =>
-            {
-                let left_text = left.source(true);
-                let right_text = right.source(true);
-                codes.push(Arc::new(CodeS33ReimplementingCommandMax::new(
-                    target.full_span(),
-                    left_text,
-                    right_text,
-                    processed,
-                    config.severity(),
-                )) as Arc<dyn Code>);
+        {
+            // if (x > y) then {x} else {y}
+            let left_text = left.source(true);
+            let right_text = right.source(true);
+            codes.push(Arc::new(CodeS33ReimplementingCommandMax::new(
+                target.full_span(),
+                left_text,
+                right_text,
+                processed,
+                config.severity(),
+            )) as Arc<dyn Code>);
         }
         BinaryCommand::Less | BinaryCommand::LessEq
-            // if (x < y) then {y} else {x}
             if super::expressions_match(right, then_branch, true)
                 && super::expressions_match(left, else_branch, true) =>
-            {
-                let left_text = left.source(true);
-                let right_text = right.source(true);
-                codes.push(Arc::new(CodeS33ReimplementingCommandMax::new(
-                    target.full_span(),
-                    left_text,
-                    right_text,
-                    processed,
-                    config.severity(),
-                )) as Arc<dyn Code>);
+        {
+            // if (x < y) then {y} else {x}
+            let left_text = left.source(true);
+            let right_text = right.source(true);
+            codes.push(Arc::new(CodeS33ReimplementingCommandMax::new(
+                target.full_span(),
+                left_text,
+                right_text,
+                processed,
+                config.severity(),
+            )) as Arc<dyn Code>);
         }
         _ => {}
     }
@@ -97,7 +102,10 @@ pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) ->
 
 // Check for select pattern: [x, y] select (x < y) -> x max y
 // Returns Some((left_expr, right_expr)) if pattern matches
-fn check_select_pattern<'a>(array: &'a Expression, condition: &'a Expression) -> Option<(&'a Expression, &'a Expression)> {
+fn check_select_pattern<'a>(
+    array: &'a Expression,
+    condition: &'a Expression,
+) -> Option<(&'a Expression, &'a Expression)> {
     // Check if array is [x, y]
     let Expression::Array(elements, _) = array else {
         return None;
@@ -168,7 +176,13 @@ impl Code for CodeS33ReimplementingCommandMax {
 
 impl CodeS33ReimplementingCommandMax {
     #[must_use]
-    pub fn new(span: Range<usize>, left: String, right: String, processed: &Processed, severity: Severity) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        left: String,
+        right: String,
+        processed: &Processed,
+        severity: Severity,
+    ) -> Self {
         Self {
             span,
             left,
@@ -178,9 +192,6 @@ impl CodeS33ReimplementingCommandMax {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS33ReimplementingCommandMax);

@@ -2,7 +2,8 @@ use std::{collections::HashMap, ops::Range, sync::Arc};
 
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
-    lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Label, Processed, Severity, get_span_info},
+    lint::{AnyLintRunner, Lint, LintRunner},
+    reporting::{Code, Codes, Diagnostic, Label, Processed, Severity, get_span_info},
 };
 
 use crate::{BinaryCommand, Expression, Statement, UnaryCommand, analyze::LintData};
@@ -72,20 +73,29 @@ impl LintRunner<LintData> for Runner {
         let Some(processed) = processed else {
             return Vec::new();
         };
-        
+
         let mut codes: Codes = Vec::new();
 
         let mut pending: HashMap<String, Vec<(String, Range<usize>)>> = HashMap::new();
 
         for statement in target.content() {
             match statement {
-                Statement::Expression(Expression::BinaryCommand(BinaryCommand::Named(cmd), name, _, cmd_span), _) if is_marker_global(cmd) => {
+                Statement::Expression(
+                    Expression::BinaryCommand(BinaryCommand::Named(cmd), name, _, cmd_span),
+                    _,
+                ) if is_marker_global(cmd) => {
                     let Some(name) = marker_name(name) else {
                         continue;
                     };
-                    pending.entry(name).or_default().push((cmd.clone(), cmd_span.clone()));
+                    pending
+                        .entry(name)
+                        .or_default()
+                        .push((cmd.clone(), cmd_span.clone()));
                 }
-                Statement::Expression(Expression::UnaryCommand(UnaryCommand::Named(cmd), _, _), _) => {
+                Statement::Expression(
+                    Expression::UnaryCommand(UnaryCommand::Named(cmd), _, _),
+                    _,
+                ) => {
                     if cmd.eq_ignore_ascii_case("sleep") || cmd.eq_ignore_ascii_case("uiSleep") {
                         // Must be in scheduled environment, so repeated global calls may be intended behavior.
                         pending.clear();
@@ -94,16 +104,25 @@ impl LintRunner<LintData> for Runner {
                 Statement::Expression(_, _) => {}
                 Statement::AssignGlobal(name, _, _) | Statement::AssignLocal(name, _, _) => {
                     if let Some(existing) = pending.remove(name)
-                        && existing.len() > 1 {
-                            codes.push(Arc::new(CodeS24MarkerSpam::new(existing, processed, config.severity())));
-                        }
+                        && existing.len() > 1
+                    {
+                        codes.push(Arc::new(CodeS24MarkerSpam::new(
+                            existing,
+                            processed,
+                            config.severity(),
+                        )));
+                    }
                 }
             }
         }
 
         for (_, calls) in pending {
             if calls.len() > 1 {
-                codes.push(Arc::new(CodeS24MarkerSpam::new(calls, processed, config.severity())));
+                codes.push(Arc::new(CodeS24MarkerSpam::new(
+                    calls,
+                    processed,
+                    config.severity(),
+                )));
             }
         }
 
@@ -156,7 +175,10 @@ impl Code for CodeS24MarkerSpam {
     }
 
     fn help(&self) -> Option<String> {
-        Some("using `setMarker*Local` on all except the last call reduces network updates".to_string())
+        Some(
+            "using `setMarker*Local` on all except the last call reduces network updates"
+                .to_string(),
+        )
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {
@@ -166,7 +188,11 @@ impl Code for CodeS24MarkerSpam {
 
 impl CodeS24MarkerSpam {
     #[must_use]
-    pub fn new(calls: Vec<(String, Range<usize>)>, processed: &Processed, severity: Severity) -> Self {
+    pub fn new(
+        calls: Vec<(String, Range<usize>)>,
+        processed: &Processed,
+        severity: Severity,
+    ) -> Self {
         Self {
             calls,
             severity,
@@ -176,7 +202,11 @@ impl CodeS24MarkerSpam {
     }
 
     fn generate_processed(mut self, processed: &Processed) -> Self {
-        let Some(mut diag) = Diagnostic::from_code_processed(&self, self.calls.first().expect("at least one call").1.clone(), processed) else {
+        let Some(mut diag) = Diagnostic::from_code_processed(
+            &self,
+            self.calls.first().expect("at least one call").1.clone(),
+            processed,
+        ) else {
             return self;
         };
         diag = diag.clear_labels();
@@ -184,18 +214,16 @@ impl CodeS24MarkerSpam {
         let Some(info) = get_span_info(&last.1, processed) else {
             return self;
         };
-        diag = diag.with_label(Label::secondary(
-            info.0,
-            info.1,
-        ).with_message("last marker update, should remain global"));
+        diag = diag.with_label(
+            Label::secondary(info.0, info.1)
+                .with_message("last marker update, should remain global"),
+        );
         for (cmd, span) in self.calls.iter().rev().skip(1) {
             let Some(info) = get_span_info(span, processed) else {
                 continue;
             };
-            diag = diag.with_label(Label::primary(
-                info.0,
-                info.1,
-            ).with_message(format!("use {cmd}Local")));
+            diag = diag
+                .with_label(Label::primary(info.0, info.1).with_message(format!("use {cmd}Local")));
         }
         self.diagnostic = Some(diag);
         self

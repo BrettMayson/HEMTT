@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use hemtt_workspace::reporting::{diagnostic::Yellow, Code, Diagnostic, Label, Token};
+use hemtt_workspace::reporting::{Code, Diagnostic, Label, Token, diagnostic::Yellow};
 
 use crate::Error;
 
@@ -61,7 +61,11 @@ impl Code for UnexpectedToken {
 impl UnexpectedToken {
     #[must_use]
     pub const fn new(token: Box<Token>, expected: Vec<String>, note: Option<String>) -> Self {
-        Self { token, expected, note }
+        Self {
+            token,
+            expected,
+            note,
+        }
     }
 
     #[must_use]

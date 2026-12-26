@@ -1,9 +1,9 @@
 use crate::{
-    analyze::{
-        inspector::{Issue, VarSource},
-        LintData,
-    },
     BinaryCommand, Expression, Statements, UnaryCommand,
+    analyze::{
+        LintData,
+        inspector::{Issue, VarSource},
+    },
 };
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{

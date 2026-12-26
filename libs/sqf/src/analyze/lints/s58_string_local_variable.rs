@@ -166,7 +166,12 @@ impl Code for CodeS58StringLocalVariable {
 
 impl CodeS58StringLocalVariable {
     #[must_use]
-    pub fn new(span: Range<usize>, name: String, severity: Severity, processed: &Processed) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        name: String,
+        severity: Severity,
+        processed: &Processed,
+    ) -> Self {
         Self {
             span,
             name,
@@ -175,9 +180,6 @@ impl CodeS58StringLocalVariable {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS58StringLocalVariable);

@@ -23,7 +23,10 @@ impl Code for BuiltInNotSupported {
     }
 
     fn message(&self) -> String {
-        format!("built-in macro `{}` is not supported by HEMTT", self.token.symbol())
+        format!(
+            "built-in macro `{}` is not supported by HEMTT",
+            self.token.symbol()
+        )
     }
 
     fn note(&self) -> Option<String> {

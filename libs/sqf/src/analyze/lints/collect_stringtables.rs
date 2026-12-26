@@ -4,7 +4,7 @@ use hemtt_workspace::{
     reporting::Codes,
 };
 
-use crate::{analyze::LintData, Expression};
+use crate::{Expression, analyze::LintData};
 
 crate::analyze::lint!(LocalizeStringtable);
 
@@ -57,9 +57,10 @@ impl LintRunner<LintData> for Runner {
         let Expression::String(lstring, range, _) = target else {
             return Vec::new();
         };
-        
+
         // `localize`` strings are case-insensitive and optionally can start with $
-        if lstring.to_lowercase().starts_with("str_") || lstring.to_lowercase().starts_with("$str_") {
+        if lstring.to_lowercase().starts_with("str_") || lstring.to_lowercase().starts_with("$str_")
+        {
             let mut locations = data.localizations.lock().expect("mutex safety");
             let pos = if let Some(mapping) = processed.mapping(range.start) {
                 mapping.token().position().clone()

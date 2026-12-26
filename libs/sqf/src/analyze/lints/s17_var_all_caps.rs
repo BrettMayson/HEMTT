@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Label, Processed, Severity, Symbol},
 };
 
-use crate::{analyze::LintData, Expression};
+use crate::{Expression, analyze::LintData};
 
 crate::analyze::lint!(LintS17VarAllCaps);
 
@@ -81,9 +81,10 @@ impl LintRunner<LintData> for Runner {
             && ignore.iter().any(|i| {
                 let s = i.as_str().unwrap_or_default();
                 s == var || (s.ends_with('*') && var.starts_with(&s[0..s.len() - 1]))
-            }) {
-                return Vec::new();
-            }
+            })
+        {
+            return Vec::new();
+        }
         vec![Arc::new(CodeS17VarAllCaps::new(
             span.clone(),
             var.clone(),
@@ -142,11 +143,20 @@ impl Code for CodeS17VarAllCaps {
 
 impl CodeS17VarAllCaps {
     #[must_use]
-    pub fn new(span: Range<usize>, ident: String, processed: &Processed, severity: Severity) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        ident: String,
+        processed: &Processed,
+        severity: Severity,
+    ) -> Self {
         Self {
             similar: similar_values(
                 &ident,
-                &processed.macros().keys().map(std::string::String::as_str).collect::<Vec<_>>(),
+                &processed
+                    .macros()
+                    .keys()
+                    .map(std::string::String::as_str)
+                    .collect::<Vec<_>>(),
             )
             .iter()
             .map(std::string::ToString::to_string)
@@ -160,27 +170,24 @@ impl CodeS17VarAllCaps {
     }
 
     fn generate_processed(mut self, processed: &Processed) -> Self {
-        let Some(mut diagnostic) = Diagnostic::from_code_processed(&self, self.span.clone(), processed) else {
+        let Some(mut diagnostic) =
+            Diagnostic::from_code_processed(&self, self.span.clone(), processed)
+        else {
             return self;
         };
         self.diagnostic = Some(diagnostic.clone());
         let mut mappings = processed.mappings(self.span.start);
         mappings.pop();
         let symbol = Symbol::Word(self.ident.clone());
-        let Some(mapping) = mappings
-            .iter()
-            .find(|m| {
-                m.token().symbol() == &symbol
-            }) else {
+        let Some(mapping) = mappings.iter().find(|m| m.token().symbol() == &symbol) else {
             return self;
-            };
-        if let Some(l) = diagnostic.labels.get_mut(0) { *l = l.clone().with_message("used in macro here"); }
+        };
+        if let Some(l) = diagnostic.labels.get_mut(0) {
+            *l = l.clone().with_message("used in macro here");
+        }
         diagnostic.labels.push(
-            Label::primary(
-                mapping.original().path().clone(),
-                mapping.original().span(),
-            )
-            .with_message("all caps variable"),
+            Label::primary(mapping.original().path().clone(), mapping.original().span())
+                .with_message("all caps variable"),
         );
         self.diagnostic = Some(diagnostic);
         self

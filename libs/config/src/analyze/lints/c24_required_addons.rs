@@ -118,7 +118,12 @@ fn tag(project: &ProjectConfig) -> String {
 fn scan(config: &Config, tag: &str, processed: &Processed) -> ConfigDependencies {
     let mut dependencies = ConfigDependencies::default();
     for root in &config.0 {
-        let Property::Class(Class::Local { name: root, properties, .. }) = root else {
+        let Property::Class(Class::Local {
+            name: root,
+            properties,
+            ..
+        }) = root
+        else {
             continue;
         };
         let root = root.as_str().to_lowercase();
@@ -133,8 +138,8 @@ fn scan(config: &Config, tag: &str, processed: &Processed) -> ConfigDependencies
             if root == "cfgpatches" {
                 if matches!(class, Class::Local { .. }) {
                     if dependencies.folder.is_none() {
-                        dependencies.folder = get_span_info(ident.span(), processed)
-                            .map(|(path, _)| path.parent());
+                        dependencies.folder =
+                            get_span_info(ident.span(), processed).map(|(path, _)| path.parent());
                     }
                     dependencies
                         .patches
@@ -158,11 +163,11 @@ fn required(patch: &Class, tag: &str, processed: &Processed) -> Vec<(String, Sou
         .properties()
         .iter()
         .filter_map(|property| match property {
-            Property::Entry { name, value: Value::Array(array), .. }
-                if name.as_str().eq_ignore_ascii_case("requiredAddons") =>
-            {
-                Some(array.items())
-            }
+            Property::Entry {
+                name,
+                value: Value::Array(array),
+                ..
+            } if name.as_str().eq_ignore_ascii_case("requiredAddons") => Some(array.items()),
             _ => None,
         })
         .flatten()
@@ -241,7 +246,11 @@ enum Issue {
     /// Does not exist in the project
     Unknown { addon: String, similar: Vec<String> },
     /// Uses classes from an addon that isn't required, with the first class and how many others
-    Missing { class: String, addon: String, others: usize },
+    Missing {
+        class: String,
+        addon: String,
+        others: usize,
+    },
     /// Requires itself through other addons
     Circular { chain: Vec<String> },
 }

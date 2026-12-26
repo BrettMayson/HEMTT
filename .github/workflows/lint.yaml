@@ -20,6 +20,9 @@ jobs:
           components: rustfmt
       - name: cargo fmt --check
         run: cargo fmt --check
+      # cargo fmt does not find modules that are included with automod
+      - name: rustfmt --check
+        run: git ls-files -z '*.rs' ':!steamworks-sys-dl' | xargs -0 rustfmt --check --edition 2024
 
   clippy:
     runs-on: ubuntu-latest
