@@ -119,6 +119,7 @@ impl Module for SQFCompiler {
                 return Ok(report);
             }
         };
+        report.extend(manager.check_config_usage("sqf", "s"));
         let state = ctx.state();
         let coverage = state.try_get::<Coverage>();
         let held = ctx.workspace_path().hold();
