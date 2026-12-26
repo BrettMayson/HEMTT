@@ -2,7 +2,7 @@
 source: libs/sqf/tests/lints.rs
 expression: "lint(stringify! (s21_invalid_comparisons), true).0"
 ---
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaluation[0m
   [0m[36m┌─[0m s21_invalid_comparisons.sqf:9:43
   [0m[36m│[0m
 [0m[36m9[0m [0m[36m│[0m if ({_y && _x < 10} || {_z && _x > 30 && {[0m[36m_x < 10[0m}}) then {};
