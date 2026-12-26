@@ -349,9 +349,9 @@ fn load_wiki(force_pull: bool) -> Wiki {
     Wiki::load_git(force_pull).unwrap_or_else(|e| {
         trace!(?e, "failed to load arma 3 wiki from git: {}", e);
         if force_pull {
-            error!("Failed to update Arma 3 wiki from remote");
+            error!("Failed to update Arma 3 wiki from remote\n   WIKI: {}", e);
         } else {
-            warn!("Failed to load Arma 3 wiki from git, falling back to bundled version");
+            warn!("Failed to load Arma 3 wiki from git, falling back to bundled version\n   WIKI: {}", e);
         }
         Wiki::load_dist()
     })
