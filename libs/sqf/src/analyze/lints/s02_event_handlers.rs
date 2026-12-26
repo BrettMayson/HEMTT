@@ -150,7 +150,7 @@ _this addMPEventHandler ["MPHit", {
     }
 
     fn default_config(&self) -> LintConfig {
-        LintConfig::fatal()
+        LintConfig::warning()
     }
 
     fn runners(&self) -> Vec<Box<dyn AnyLintRunner<LintData>>> {
@@ -298,9 +298,10 @@ fn check_unknown(
         ))];
     }
 
-    if !configs.contains_key("event_incorrect_command")
-        || ns.iter().any(|n| eh.iter().any(|(ns, _)| ns == n))
-    {
+    let Some(config) = configs.get("event_incorrect_command") else {
+        return Vec::new();
+    };
+    if ns.iter().any(|n| eh.iter().any(|(ns, _)| ns == n)) {
         return Vec::new();
     }
     vec![Arc::new(CodeS02IncorrectCommand::new(
@@ -311,6 +312,7 @@ fn check_unknown(
         eh.iter().map(|(ns, _)| ns).copied().collect(),
         processed,
         database,
+        config.severity(),
     ))]
 }
 
@@ -618,6 +620,7 @@ pub struct CodeS02IncorrectCommand {
 
     alternatives: Vec<(String, bool)>,
 
+    severity: Severity,
     diagnostic: Option<Diagnostic>,
 }
 
@@ -631,7 +634,7 @@ impl Code for CodeS02IncorrectCommand {
     }
 
     fn severity(&self) -> Severity {
-        Severity::Warning
+        self.severity
     }
 
     fn message(&self) -> String {
@@ -693,6 +696,7 @@ impl Code for CodeS02IncorrectCommand {
 }
 
 impl CodeS02IncorrectCommand {
+    #[allow(clippy::too_many_arguments)]
     #[must_use]
     pub fn new(
         span: Range<usize>,
@@ -702,6 +706,7 @@ impl CodeS02IncorrectCommand {
         namespaces: Vec<EventHandlerNamespace>,
         processed: &Processed,
         database: &Database,
+        severity: Severity,
     ) -> Self {
         let prefix = command.chars().take(3).collect::<String>();
         Self {
@@ -727,6 +732,7 @@ impl CodeS02IncorrectCommand {
                 alternatives.dedup();
                 alternatives
             },
+            severity,
             diagnostic: None,
         }
         .generate_processed(processed)

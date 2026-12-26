@@ -139,58 +139,34 @@ pub fn recover_original_source(processed: &Processed, span_start: usize) -> Opti
         let source_info = processed.source(mapping.source())?;
         let source_text = &source_info.1;
 
-        // Extract the original text using the original position
+        // In bytes
         let original_start = mapping.original_start();
-        let original_end = mapping.original_end();
+        let mut end = mapping.original_end();
 
         // Get the original token's symbol as a fallback
         let token = mapping.token();
         let macro_text = token.symbol();
 
-        // Try to find the full macro call in the original source
-        // Look forward from the original position to find the closing paren/bracket
-        if original_start < source_text.len() {
-            // Start with the macro name
-            let mut end = original_end;
-
-            // Look ahead for parentheses (macro arguments)
-            while end < source_text.len()
-                && source_text
-                    .chars()
-                    .nth(end)
-                    .is_some_and(|c| c == ' ' || c == '\t')
-            {
-                end += 1;
-            }
-
-            // If we find an opening paren, include everything until the closing paren
-            if end < source_text.len() && source_text.chars().nth(end) == Some('(') {
+        // If the macro has arguments, include everything until the closing paren
+        if let Some(rest) = source_text.get(end..) {
+            let arguments = rest.trim_start_matches([' ', '\t']);
+            if arguments.starts_with('(') {
                 let mut paren_count = 0;
-                for (i, ch) in source_text[end..].chars().enumerate() {
+                for (i, ch) in arguments.char_indices() {
                     if ch == '(' {
                         paren_count += 1;
                     } else if ch == ')' {
                         paren_count -= 1;
                         if paren_count == 0 {
-                            end = end + i + 1;
+                            end += rest.len() - arguments.len() + i + 1;
                             break;
                         }
                     }
                 }
             }
-
-            // Ensure we have valid indices
-            if original_start <= source_text.len()
-                && end <= source_text.len()
-                && original_start <= end
-            {
-                let original_text = source_text
-                    .chars()
-                    .skip(original_start)
-                    .take(end - original_start)
-                    .collect::<String>();
-                return Some(original_text.trim().to_string());
-            }
+        }
+        if let Some(original_text) = source_text.get(original_start..end) {
+            return Some(original_text.trim().to_string());
         }
 
         // Fallback: just use the token's symbol

@@ -110,7 +110,7 @@ impl LintRunner<LintData> for Runner {
             processed,
             config.severity(),
             lhs_source,
-            value_expr.source(false),
+            value_expr.source(true),
         ))]
     }
 }
