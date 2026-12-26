@@ -20,7 +20,7 @@ impl Lint<LintData> for LintC12MathCouldBeUnquoted {
     }
 
     fn description(&self) -> &'static str {
-        "Reports on quoted math statements that could be evaulated at build-time"
+        "Reports on quoted math statements that could be evaluated at build-time"
     }
 
     fn documentation(&self) -> &'static str {
@@ -50,7 +50,7 @@ x = 1+1; // HEMTT will evaluate at build-time to 2
 ```
 
 ### Explanation
-Quoted math statements will have to be evaulated on each use in-game, by allowing HEMTT to evaluate the math at build-time you can save some performance."#
+Quoted math statements will have to be evaluated on each use in-game, by allowing HEMTT to evaluate the math at build-time you can save some performance."#
     }
 
     fn default_config(&self) -> LintConfig {
@@ -190,7 +190,7 @@ impl Code for Code12MathCouldBeUnquoted {
     }
 
     fn message(&self) -> String {
-        "Math could be unquoted".to_string()
+        "math could be unquoted".to_string()
     }
 
     fn label_message(&self) -> String {
@@ -198,7 +198,7 @@ impl Code for Code12MathCouldBeUnquoted {
     }
 
     fn note(&self) -> Option<String> {
-        Some("Could remove quotes to allow evaluation at build-time".to_string())
+        Some("remove the quotes to allow evaluation at build-time".to_string())
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {

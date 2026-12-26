@@ -160,7 +160,7 @@ impl Code for CodeS52DuplicateCase {
     }
 
     fn message(&self) -> String {
-        format!("Duplicate case `{}` in switch statement", self.value)
+        format!("duplicate case `{}` in switch statement", self.value)
     }
 
     fn label_message(&self) -> String {

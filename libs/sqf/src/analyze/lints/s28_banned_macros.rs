@@ -20,7 +20,7 @@ impl Lint<LintData> for LintS28BannedMacros {
     }
 
     fn description(&self) -> &'static str {
-        "Checks for banned macro in release builds."
+        "Checks for banned macro in release builds"
     }
 
     fn documentation(&self) -> &'static str {
@@ -135,9 +135,9 @@ impl Code for CodeS28BannedMacros {
 
     fn message(&self) -> String {
         if self.is_release {
-            format!("Macro `{}` is banned on release builds", self.macro_name)
+            format!("macro `{}` is banned on release builds", self.macro_name)
         } else {
-            format!("Macro `{}` is always banned", self.macro_name)
+            format!("macro `{}` is always banned", self.macro_name)
         }
     }
 

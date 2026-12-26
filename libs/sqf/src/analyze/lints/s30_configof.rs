@@ -108,7 +108,7 @@ impl Code for CodeS30ConfigOf {
     }
 
     fn message(&self) -> String {
-        format!("Use configOf instead of typeOf with configFile for variable `{}`", self.variable)
+        format!("use configOf instead of typeOf with configFile for variable `{}`", self.variable)
     }
 
     fn label_message(&self) -> String {

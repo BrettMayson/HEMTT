@@ -65,6 +65,16 @@ impl Key {
     }
 }
 
+impl Key {
+    /// Messages used to start with an uppercase letter, a baseline can be from before that
+    fn comparable(mut self) -> Self {
+        if let Some(first) = self.message.get_mut(..1) {
+            first.make_ascii_lowercase();
+        }
+        self
+    }
+}
+
 /// Some messages end with a list that is in a different order every time
 fn sorted_lines(message: &str) -> String {
     let mut lines: Vec<&str> = message.lines().collect();
@@ -140,7 +150,7 @@ impl Baseline {
         let mut remaining: BTreeMap<Key, usize> = self
             .entries
             .into_iter()
-            .map(|entry| (entry.key, entry.count))
+            .map(|entry| (entry.key.comparable(), entry.count))
             .collect();
         let files = report.files();
         let mut hidden = 0;
@@ -149,7 +159,7 @@ impl Baseline {
             if code.severity() == Severity::Error {
                 return true;
             }
-            match remaining.get_mut(&Key::new(code, &files)) {
+            match remaining.get_mut(&Key::new(code, &files).comparable()) {
                 Some(count) if *count > 0 => {
                     *count -= 1;
                     hidden += 1;

@@ -148,15 +148,15 @@ impl Code for CodeS24MarkerSpam {
     }
 
     fn message(&self) -> String {
-        "Repeated calls to global marker updates".to_string()
+        "repeated calls to global marker updates".to_string()
     }
 
     fn note(&self) -> Option<String> {
-        Some("Global marker commands update the entire state of the marker".to_string())
+        Some("global marker commands update the entire state of the marker".to_string())
     }
 
     fn help(&self) -> Option<String> {
-        Some("Using `setMarker*Local` on all except the last call reduces network updates".to_string())
+        Some("using `setMarker*Local` on all except the last call reduces network updates".to_string())
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {

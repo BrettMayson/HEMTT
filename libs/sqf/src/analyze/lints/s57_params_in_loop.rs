@@ -114,7 +114,7 @@ impl Code for CodeS57ParamsInLoop {
         self.severity
     }
     fn message(&self) -> String {
-        "Use binary `params` on `_x` inside `forEach` or `apply` loops".to_string()
+        "use binary `params` on `_x` inside `forEach` or `apply` loops".to_string()
     }
     fn label_message(&self) -> String {
         "unary `params` reads `_this`, not the current loop element".to_string()

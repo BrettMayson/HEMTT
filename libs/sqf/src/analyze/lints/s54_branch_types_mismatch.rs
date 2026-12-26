@@ -22,8 +22,7 @@ impl Lint<LintData> for LintS54BranchTypesMismatch {
         "Checks for branch types mismatch"
     }
     fn documentation(&self) -> &'static str {
-        r#"
-        ### Example
+        r#"### Example
 
 **Incorrect**
 ```sqf
@@ -90,7 +89,7 @@ impl Code for CodeS54BranchTypesMismatch {
         Some("/lints/sqf.html#branch_types_mismatch")
     }
     fn message(&self) -> String {
-        format!("Branch types mismatch in command `{}`", self.command)
+        format!("branch types mismatch in command `{}`", self.command)
     }
     fn label_message(&self) -> String {
         "mismatched types".to_string()

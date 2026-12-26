@@ -2,7 +2,7 @@ pub mod macros;
 
 use std::{
     any::TypeId,
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::Arc,
 };
 
@@ -21,6 +21,10 @@ pub trait Lint<D>: Sync + Send {
         true
     }
     fn ident(&self) -> &'static str;
+    /// Names it had before, that still work in configs and `#pragma hemtt suppress`
+    fn aliases(&self) -> &'static [&'static str] {
+        &[]
+    }
     fn sort(&self) -> u32 {
         0
     }
@@ -167,8 +171,10 @@ pub struct LintManager<D> {
     runtime: RuntimeArguments,
     /// What the lints are for in a `#pragma hemtt suppress`, like `sqf`
     group: Option<&'static str>,
-    /// Every lint, also the ones that are not enabled
-    known: BTreeSet<&'static str>,
+    /// Every lint and its number, also the ones that are not enabled
+    known: BTreeMap<&'static str, u32>,
+    /// The current name for each previous name of a lint
+    aliases: HashMap<&'static str, &'static str>,
 }
 
 impl<D> LintManager<D> {
@@ -182,7 +188,8 @@ impl<D> LintManager<D> {
             used_configs: HashSet::new(),
             runtime,
             group: None,
-            known: BTreeSet::new(),
+            known: BTreeMap::new(),
+            aliases: HashMap::new(),
         }
     }
 
@@ -253,20 +260,25 @@ impl<D> LintManager<D> {
         let mut enabled_lints = vec![];
         let mut errors: Codes = vec![];
         for lint in lints {
-            self.known.insert(lint.ident());
+            self.known.insert(lint.ident(), lint.sort() / 10);
+            self.aliases
+                .extend(lint.aliases().iter().map(|alias| (*alias, lint.ident())));
             if self.lints.iter().any(|l| l.lint.ident() == lint.ident()) {
                 errors.push(Arc::new(InvalidLintConfig {
-                    message: format!("Lint `{}` already exists", lint.ident()),
+                    message: format!("lint `{}` already exists", lint.ident()),
                 }));
             }
             let mut config = lint.default_config();
-            if let Some(config_override) = self.configs.get(lint.ident()) {
-                self.used_configs.insert(lint.ident().to_string());
+            if let Some((name, config_override)) = std::iter::once(&lint.ident())
+                .chain(lint.aliases())
+                .find_map(|name| self.configs.get_key_value(*name))
+            {
+                self.used_configs.insert(name.clone());
                 config = config_override.apply(config);
                 if config.severity() < lint.minimum_severity() {
                     errors.push(Arc::new(InvalidLintConfig {
                         message: format!(
-                            "Lint `{}` severity is lower than minimum severity of {:?}",
+                            "lint `{}` severity is lower than minimum severity of {:?}",
                             lint.ident(),
                             lint.minimum_severity(),
                         ),
@@ -276,7 +288,7 @@ impl<D> LintManager<D> {
                     && lint.minimum_severity() == Severity::Error
                 {
                     errors.push(Arc::new(InvalidLintConfig {
-                        message: format!("Lint `{}` cannot be disabled", lint.ident()),
+                        message: format!("lint `{}` cannot be disabled", lint.ident()),
                     }));
                 }
             }
@@ -364,7 +376,12 @@ impl<D> LintManager<D> {
                 .find(|label| label.is_primary())
                 .is_some_and(|label| {
                     suppressions.iter().any(|suppression| {
-                        suppression.covers(group, lint, label.file(), label.range().start)
+                        let name = self
+                            .aliases
+                            .get(suppression.lint.as_str())
+                            .filter(|ident| **ident == lint)
+                            .map_or(lint, |_| suppression.lint.as_str());
+                        suppression.covers(group, name, label.file(), label.range().start)
                     })
                 })
         })
@@ -379,7 +396,8 @@ impl<D> LintManager<D> {
             .iter()
             .filter(|suppression| {
                 self.group == Some(suppression.group.as_str())
-                    && !self.known.contains(suppression.lint.as_str())
+                    && !self.known.contains_key(suppression.lint.as_str())
+                    && !self.aliases.contains_key(suppression.lint.as_str())
                     && seen.insert(&suppression.token)
             })
             .map(|suppression| {
@@ -387,7 +405,7 @@ impl<D> LintManager<D> {
                     token: suppression.token.clone(),
                     similar: hemtt_common::similar_values(
                         &suppression.lint,
-                        &self.known.iter().copied().collect::<Vec<_>>(),
+                        &self.known.keys().copied().collect::<Vec<_>>(),
                     )
                     .into_iter()
                     .map(ToString::to_string)
@@ -401,25 +419,38 @@ impl<D> LintManager<D> {
     /// Checks configured lints and reports entries that are unused.
     /// # Panics
     pub fn check_config_usage(&self, lint_name: &str, lint_prefix: &str) -> Codes {
+        let known = self.known.keys().copied().collect::<Vec<_>>();
         self.configs
             .keys()
             .filter(|config| !self.used_configs.contains(*config))
             .map(|config| {
-                let possible = self.lints.iter().find_map(|EnabledLint { lint, .. }| {
-                    if config.eq_ignore_ascii_case(
-                        format!("{}{:02}", lint_prefix, lint.sort() / 10).as_str(),
-                    ) || config.eq_ignore_ascii_case(
-                        format!("L-{}{:02}", lint_prefix, lint.sort() / 10).as_str(),
-                    ) || config.eq_ignore_ascii_case(format!("{:02}", lint.sort() / 10).as_str())
-                    {
-                        Some(format!("Did you mean `{lint_name}.{}`?", lint.ident()))
-                    } else {
-                        None
-                    }
+                let mut possible = self
+                    .known
+                    .iter()
+                    .filter(|(_, number)| {
+                        [
+                            format!("{lint_prefix}{number:02}"),
+                            format!("L-{lint_prefix}{number:02}"),
+                            format!("{number:02}"),
+                        ]
+                        .iter()
+                        .any(|code| config.eq_ignore_ascii_case(code))
+                    })
+                    .map(|(ident, _)| *ident)
+                    .collect::<Vec<_>>();
+                if possible.is_empty() {
+                    possible = hemtt_common::similar_values(config, &known);
+                }
+                let possible = (!possible.is_empty()).then(|| {
+                    let names = possible
+                        .iter()
+                        .map(|ident| format!("`{lint_name}.{ident}`"))
+                        .collect::<Vec<_>>();
+                    format!("did you mean {}?", names.join(", "))
                 });
                 Arc::new(UnusedLintConfig {
                     message: format!(
-                        "Lint config `{lint_name}.{config}` does not exist and has no effect"
+                        "lint config `{lint_name}.{config}` does not exist and has no effect"
                     ),
                     possible,
                 }) as Arc<dyn Code>
@@ -650,6 +681,65 @@ mod tests {
 
         let codes = manager.run(&(), None, None, &target_c);
         assert_eq!(codes.len(), 0);
+    }
+
+    /// Disabled, and with a previous name
+    struct LintRenamed;
+    impl Lint<()> for LintRenamed {
+        fn ident(&self) -> &'static str {
+            "new_name"
+        }
+        fn aliases(&self) -> &'static [&'static str] {
+            &["old_name"]
+        }
+        fn sort(&self) -> u32 {
+            220
+        }
+        fn description(&self) -> &'static str {
+            ""
+        }
+        fn documentation(&self) -> &'static str {
+            ""
+        }
+        fn default_config(&self) -> LintConfig {
+            LintConfig::warning().with_enabled(LintEnabled::Disabled)
+        }
+        fn runners(&self) -> Vec<Box<dyn AnyLintRunner<()>>> {
+            vec![Box::new(LintARunner)]
+        }
+    }
+
+    fn renamed_with_config(name: &str) -> LintManager<()> {
+        let config = hemtt_common::config::LintConfigOverride::default();
+        let mut manager = LintManager::new(
+            HashMap::from([(name.to_string(), config)]),
+            RuntimeArguments::default(),
+        );
+        manager
+            .push(Arc::new(Box::new(LintRenamed)))
+            .unwrap_or_else(|_| panic!("the lint is valid"));
+        manager
+    }
+
+    #[test]
+    fn previous_name_in_config() {
+        for name in ["new_name", "old_name"] {
+            let manager = renamed_with_config(name);
+            assert!(manager.check_config_usage("sqf", "s").is_empty(), "{name}");
+        }
+    }
+
+    #[test]
+    fn unknown_config_suggests_lints() {
+        for (name, help) in [
+            ("s22", Some("did you mean `sqf.new_name`?")),
+            ("new_nam", Some("did you mean `sqf.new_name`?")),
+            ("something_else", None),
+        ] {
+            let codes = renamed_with_config(name).check_config_usage("sqf", "s");
+            assert_eq!(codes.len(), 1, "{name}");
+            assert_eq!(codes[0].help().as_deref(), help, "{name}");
+        }
     }
 
     /// Reports the start of a file for a whole project

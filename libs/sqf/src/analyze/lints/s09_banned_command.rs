@@ -17,7 +17,7 @@ impl Lint<LintData> for LintS09BannedCommand {
     }
 
     fn description(&self) -> &'static str {
-        "Checks for broken or banned commands."
+        "Checks for broken or banned commands"
     }
 
     fn documentation(&self) -> &'static str {

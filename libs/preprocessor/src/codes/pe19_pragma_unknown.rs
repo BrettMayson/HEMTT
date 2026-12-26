@@ -5,6 +5,8 @@ use hemtt_workspace::reporting::{Code, Token};
 
 use crate::Error;
 
+const COMMANDS: [&str; 3] = ["suppress", "flag", "ignore_variables"];
+
 #[allow(unused)]
 /// An unknown `#pragma` directive
 ///
@@ -34,7 +36,7 @@ impl Code for PragmaUnknown {
     }
 
     fn help(&self) -> Option<String> {
-        let similar = similar_values(self.token.to_string().as_str(), &["suppress"]);
+        let similar = similar_values(self.token.to_string().as_str(), &COMMANDS);
         if similar.is_empty() {
             None
         } else {
@@ -50,7 +52,7 @@ impl Code for PragmaUnknown {
     }
 
     fn suggestion(&self) -> Option<String> {
-        let similar = similar_values(self.token.to_string().as_str(), &["suppress"]);
+        let similar = similar_values(self.token.to_string().as_str(), &COMMANDS);
         if similar.is_empty() {
             None
         } else {

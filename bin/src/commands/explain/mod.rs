@@ -50,6 +50,8 @@ pub struct Command {
 pub struct Explanation {
     pub code: String,
     pub ident: &'static str,
+    /// Names it had before
+    aliases: &'static [&'static str],
     pub description: &'static str,
     pub documentation: &'static str,
     pub severity: String,
@@ -64,6 +66,7 @@ impl Explanation {
         Self {
             code: format!("{prefix}{}", lint.doc_ident()),
             ident: lint.ident(),
+            aliases: lint.aliases(),
             description: lint.description(),
             documentation: lint.documentation(),
             severity: format!("{:?}", config.severity()),
@@ -82,7 +85,10 @@ impl Explanation {
 
     fn matches(&self, query: &str) -> bool {
         let query = query.trim();
-        if self.ident.eq_ignore_ascii_case(query) {
+        if std::iter::once(&self.ident)
+            .chain(self.aliases)
+            .any(|name| name.eq_ignore_ascii_case(query))
+        {
             return true;
         }
         let code = self.code.trim_start_matches("L-");
@@ -285,15 +291,15 @@ impl Code for UnknownLint {
     }
 
     fn message(&self) -> String {
-        format!("No lint found for `{}`", self.query)
+        format!("no lint found for `{}`", self.query)
     }
 
     fn help(&self) -> Option<String> {
         if self.similar.is_empty() {
-            Some(format!("All lints are listed at {BOOK}/lints/index.html"))
+            Some(format!("all lints are listed at {BOOK}/lints/index.html"))
         } else {
             Some(format!(
-                "Did you mean {}?",
+                "did you mean {}?",
                 self.similar
                     .iter()
                     .map(|s| format!("`{s}`"))

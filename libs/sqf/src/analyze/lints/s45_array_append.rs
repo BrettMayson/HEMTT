@@ -142,7 +142,7 @@ impl Code for CodeS45ArrayAppend {
     }
 
     fn message(&self) -> String {
-        format!("Use `{}` instead of `array = array + [...]`", self.command)
+        format!("use `{}` instead of `array = array + [...]`", self.command)
     }
 
     fn label_message(&self) -> String {

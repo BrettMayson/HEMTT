@@ -75,7 +75,7 @@ impl Code for CodeStringtableUnknownLanguage {
     }
     fn message(&self) -> String {
         format!(
-            "Stringtable at `{}` has unknown localization tag",
+            "stringtable at `{}` has unknown localization tag",
             self.path
         )
     }
@@ -83,7 +83,7 @@ impl Code for CodeStringtableUnknownLanguage {
         Some(self.unknown_info.clone())
     }
     fn help(&self) -> Option<String> {
-        Some("Unknown languages will not be binarized".to_string())
+        Some("unknown languages will not be binarized".to_string())
     }
     fn diagnostic(&self) -> Option<Diagnostic> {
         self.diagnostic.clone()

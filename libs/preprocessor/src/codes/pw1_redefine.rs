@@ -36,7 +36,7 @@ impl Code for RedefineMacro {
             return Some("use `#ifndef` to keep the definition from the command line".to_string());
         };
         if self.token.position() == original.position() {
-            return Some("A file is being included multiple times".to_string());
+            return Some("a file is being included multiple times".to_string());
         }
         Some("`#undef` macros before redefining them".to_string())
     }

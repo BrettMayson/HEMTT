@@ -17,12 +17,12 @@ impl Code for CodeStringtableUnusedFile {
     }
 
     fn message(&self) -> String {
-        format!("There are {} unused keys in stringtables.", self.count)
+        format!("there are {} unused keys in stringtables", self.count)
     }
 
     fn note(&self) -> Option<String> {
         Some(String::from(
-            "A list has been generated in .hemttout/unused_stringtables.txt",
+            "a list has been generated in .hemttout/unused_stringtables.txt",
         ))
     }
 
