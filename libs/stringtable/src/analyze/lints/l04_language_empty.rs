@@ -97,18 +97,18 @@ impl Code for CodeStringtableLanguageEmpty {
     }
     fn message(&self) -> String {
         format!(
-            "Stringtable at `{}` has empty localization tag",
+            "stringtable at `{}` has empty localization tag",
             self.path
         )
     }
     fn note(&self) -> Option<String> {
         Some(format!(
-            "Key `{}` - Language `{}`",
+            "key `{}`, language `{}`",
             self.key_id, self.language
         ))
     }
     fn help(&self) -> Option<String> {
-        Some("Remove empty localization tags and provide appropriate translations.\nOr add <Key allow-empty=\"true\">.".to_string())
+        Some("remove empty localization tags and provide appropriate translations.\nOr add <Key allow-empty=\"true\">.".to_string())
     }
     fn diagnostic(&self) -> Option<Diagnostic> {
         self.diagnostic.clone()

@@ -197,7 +197,7 @@ impl Code for CodeS44StringConcatFormat {
     }
 
     fn message(&self) -> String {
-        "Use `format` instead of string concatenation".to_string()
+        "use `format` instead of string concatenation".to_string()
     }
 
     fn label_message(&self) -> String {

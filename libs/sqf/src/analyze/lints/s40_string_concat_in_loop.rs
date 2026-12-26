@@ -26,7 +26,16 @@ impl Lint<LintData> for LintS40StringConcatInLoop {
     }
 
     fn documentation(&self) -> &'static str {
-        r#"### Example
+        r#"### Configuration
+
+- **threshold**: Only loops that run more often than this are reported. The default is `1000`
+
+```toml
+[lints.sqf.string_concat_in_loop]
+options.threshold = 100
+```
+
+### Example
 
 **Incorrect**
 ```sqf
@@ -392,7 +401,7 @@ impl Code for CodeS40StringConcatInLoop {
     }
 
     fn message(&self) -> String {
-        "String concatenation inside a loop can become slow; use an array and joinString instead".to_string()
+        "string concatenation inside a loop can become slow; use an array and joinString instead".to_string()
     }
 
     fn label_message(&self) -> String {
@@ -404,7 +413,7 @@ impl Code for CodeS40StringConcatInLoop {
     }
 
     fn note(&self) -> Option<String> {
-        Some("If the array being iterated is large, this can become slow".to_string())
+        Some("if the array being iterated is large, this can become slow".to_string())
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {

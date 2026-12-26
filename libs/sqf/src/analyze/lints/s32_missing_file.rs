@@ -94,7 +94,7 @@ impl Code for CodeS32MissingFile {
         self.severity
     }
     fn message(&self) -> String {
-        "File Missing".to_string()
+        "file missing".to_string()
     }
     fn label_message(&self) -> String {
         "missing".to_string()
@@ -108,7 +108,7 @@ impl Code for CodeS32MissingFile {
     }
     fn help(&self) -> Option<String> {
         if self.path.contains('/') {
-            Some("Forward slashes are not valid in paths".to_string())
+            Some("forward slashes are not valid in paths".to_string())
         } else {
             None
         }

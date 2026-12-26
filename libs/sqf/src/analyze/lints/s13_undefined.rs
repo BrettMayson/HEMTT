@@ -19,7 +19,7 @@ impl Lint<LintData> for LintS13Undefined {
         130
     }
     fn description(&self) -> &'static str {
-        "Undefined Variable"
+        "Checks for local variables that are not defined"
     }
     fn documentation(&self) -> &'static str {
         r#"### Configuration
@@ -129,7 +129,7 @@ impl Code for CodeS13Undefined {
         Some("/lints/sqf.html#undefined")
     }
     fn message(&self) -> String {
-        format!("Undefined variable `{}`", self.variable)
+        format!("undefined variable `{}`", self.variable)
     }
     fn label_message(&self) -> String {
         String::from("undefined variable")

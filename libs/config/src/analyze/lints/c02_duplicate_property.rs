@@ -20,7 +20,7 @@ impl Lint<LintData> for LintC02DuplicateProperty {
     }
 
     fn description(&self) -> &'static str {
-        "Reports on duplicated properties."
+        "Reports on duplicated properties"
     }
 
     fn documentation(&self) -> &'static str {

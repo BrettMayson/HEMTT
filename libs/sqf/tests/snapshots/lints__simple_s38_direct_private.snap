@@ -2,7 +2,7 @@
 source: libs/sqf/tests/lints.rs
 expression: "lint(stringify! (s38_direct_private), true).0"
 ---
-[0m[1m[38;5;14mhelp[L-S38][0m[1m: Use `private _a = <value>` instead of declaring then assigning[0m
+[0m[1m[38;5;14mhelp[L-S38][0m[1m: use `private _a = <value>` instead of declaring then assigning[0m
   [0m[36m┌─[0m s38_direct_private.sqf:2:1
   [0m[36m│[0m
 [0m[36m1[0m [0m[36m│[0m private ["_a", "_b", "_c", "_d"];
@@ -13,7 +13,7 @@ expression: "lint(stringify! (s38_direct_private), true).0"
   [0m[36m=[0m [32mtry[0m: private _a = <value>
 
 
-[0m[1m[38;5;14mhelp[L-S38][0m[1m: Use `private _b = <value>` instead of declaring then assigning[0m
+[0m[1m[38;5;14mhelp[L-S38][0m[1m: use `private _b = <value>` instead of declaring then assigning[0m
   [0m[36m┌─[0m s38_direct_private.sqf:3:1
   [0m[36m│[0m
 [0m[36m1[0m [0m[36m│[0m private ["_a", "_b", "_c", "_d"];
@@ -25,7 +25,7 @@ expression: "lint(stringify! (s38_direct_private), true).0"
   [0m[36m=[0m [32mtry[0m: private _b = <value>
 
 
-[0m[1m[38;5;14mhelp[L-S38][0m[1m: Use `private _c = <value>` instead of declaring then assigning[0m
+[0m[1m[38;5;14mhelp[L-S38][0m[1m: use `private _c = <value>` instead of declaring then assigning[0m
   [0m[36m┌─[0m s38_direct_private.sqf:4:1
   [0m[36m│[0m
 [0m[36m1[0m [0m[36m│[0m private ["_a", "_b", "_c", "_d"];
@@ -37,7 +37,7 @@ expression: "lint(stringify! (s38_direct_private), true).0"
   [0m[36m=[0m [32mtry[0m: private _c = <value>
 
 
-[0m[1m[38;5;14mhelp[L-S38][0m[1m: Use `private _d = <value>` instead of declaring then assigning[0m
+[0m[1m[38;5;14mhelp[L-S38][0m[1m: use `private _d = <value>` instead of declaring then assigning[0m
   [0m[36m┌─[0m s38_direct_private.sqf:5:1
   [0m[36m│[0m
 [0m[36m1[0m [0m[36m│[0m private ["_a", "_b", "_c", "_d"];
@@ -49,7 +49,7 @@ expression: "lint(stringify! (s38_direct_private), true).0"
   [0m[36m=[0m [32mtry[0m: private _d = <value>
 
 
-[0m[1m[38;5;14mhelp[L-S38][0m[1m: Use `private _e = <value>` instead of declaring then assigning[0m
+[0m[1m[38;5;14mhelp[L-S38][0m[1m: use `private _e = <value>` instead of declaring then assigning[0m
   [0m[36m┌─[0m s38_direct_private.sqf:8:1
   [0m[36m│[0m
 [0m[36m7[0m [0m[36m│[0m private "_e";
@@ -60,7 +60,7 @@ expression: "lint(stringify! (s38_direct_private), true).0"
   [0m[36m=[0m [32mtry[0m: private _e = <value>
 
 
-[0m[1m[38;5;14mhelp[L-S38][0m[1m: Use `private _x = <value>` instead of declaring then assigning[0m
+[0m[1m[38;5;14mhelp[L-S38][0m[1m: use `private _x = <value>` instead of declaring then assigning[0m
    [0m[36m┌─[0m s38_direct_private.sqf:11:1
    [0m[36m│[0m
 [0m[36m10[0m [0m[36m│[0m private ["_x"];

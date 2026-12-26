@@ -131,7 +131,7 @@ impl Code for CodeS18InVehicleCheck {
     }
 
     fn message(&self) -> String {
-        "Using `vehicle` to check if a unit is in a vehicle is inefficient".to_string()
+        "using `vehicle` to check if a unit is in a vehicle is inefficient".to_string()
     }
 
     fn label_message(&self) -> String {

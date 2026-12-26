@@ -140,7 +140,7 @@ impl Code for CodeS38DirectPrivate {
     }
 
     fn message(&self) -> String {
-        format!("Use `private {} = <value>` instead of declaring then assigning", self.variable)
+        format!("use `private {} = <value>` instead of declaring then assigning", self.variable)
     }
 
     fn label_message(&self) -> String {

@@ -21,7 +21,18 @@ impl Lint<LintData> for LintL01Sorted {
     }
 
     fn documentation(&self) -> &'static str {
-        "Stringtables should be sorted alphabetically and the keys in the order from the [Arma 3 Wiki](https://community.bistudio.com/wiki/Stringtable.xml#Supported_Languages)."
+        r"### Configuration
+
+- **only-lang**: Only check the order of the languages in each key, and not the order of the keys. The default is `false`
+
+```toml
+[lints.stringtables.sorted]
+options.only-lang = true
+```
+
+### Explanation
+
+Stringtables should be sorted alphabetically and the keys in the order from the [Arma 3 Wiki](https://community.bistudio.com/wiki/Stringtable.xml#Supported_Languages)."
     }
 
     fn default_config(&self) -> LintConfig {
@@ -107,7 +118,7 @@ impl Code for CodeStringtableNotSorted {
 
     fn message(&self) -> String {
         match &self.unsorted {
-            Unsorted::Path(path) => format!("Stringtable at `{path}` is not sorted"),
+            Unsorted::Path(path) => format!("stringtable at `{path}` is not sorted"),
             Unsorted::Paths(paths) => {
                 format!("{} stringtables are not sorted", paths.len())
             }
@@ -116,9 +127,9 @@ impl Code for CodeStringtableNotSorted {
 
     fn help(&self) -> Option<String> {
         if self.only_lang {
-            Some("Run `hemtt ln sort --only-lang` to sort the stringtable".to_string())
+            Some("run `hemtt ln sort --only-lang` to sort the stringtable".to_string())
         } else {
-            Some("Run `hemtt ln sort` to sort the stringtable".to_string())
+            Some("run `hemtt ln sort` to sort the stringtable".to_string())
         }
     }
 

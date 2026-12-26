@@ -17,7 +17,7 @@ impl Code for IncludeForwardSlash {
         Some(&self.token)
     }
     fn message(&self) -> String {
-        "Include path contains a forward_slash".to_string()
+        "include path contains a forward slash".to_string()
     }
     fn label_message(&self) -> String {
         "wrong slash type".to_string()

@@ -99,7 +99,7 @@ fn pedantic_enables_more_lints() {
     run(&["check", "--pedantic"])
         .succeeds()
         .prints("help[L-S15]")
-        .prints("Shadowing variable `_a`");
+        .prints("shadowing variable `_a`");
 }
 
 /// What a called function might use is only reported with `--pedantic`
@@ -112,12 +112,12 @@ fn pedantic_unused_before_calls() {
     );
     run(&["check"])
         .succeeds()
-        .prints("Unused variable `_unused`")
+        .prints("unused variable `_unused`")
         .does_not_print("`_maybe`");
     run(&["check", "--pedantic"])
         .succeeds()
-        .prints("Unused variable `_unused`")
-        .prints("Unused variable `_maybe`");
+        .prints("unused variable `_unused`")
+        .prints("unused variable `_maybe`");
 }
 
 /// Players can only edit what is saved in their profile
@@ -270,7 +270,7 @@ fn explicit_lint_unknown_fails_with_suggestion() {
     let result = run(&["check", "-L", "if_not_els"]);
     assert!(matches!(result.fails(), Error::ReportFailed));
     result
-        .prints("No lint found for `if_not_els`")
+        .prints("no lint found for `if_not_els`")
         .prints("if_not_else");
 }
 
@@ -286,10 +286,10 @@ fn explicit_config_lint() {
     write("addons/main/config.cpp", format!("{externals}{config}"));
     run(&["check"])
         .succeeds()
-        .prints("There are 8 unused external classes")
+        .prints("there are 8 unused external classes")
         .prints("hemtt check -Lc14");
     let explicit = run(&["check", "-Lc14"]);
-    explicit.succeeds().does_not_print("There are 8");
+    explicit.succeeds().does_not_print("there are 8");
     for i in 0..8 {
         explicit.prints(&format!("external class External{i} is never used"));
     }
@@ -398,7 +398,7 @@ fn baseline_is_stale() {
     run(&["check", "--baseline-file", "baseline.json"])
         .prints("warning[BCCW1]")
         .prints("2 reports in the baseline no longer exist:")
-        .prints("addons/main/old.sqf: L-S19 Unneeded Not (2 times)")
+        .prints("addons/main/old.sqf: L-S19 unneeded `!` (2 times)")
         .succeeds();
     run(&["check", "-e", "--baseline-file", "baseline.json"]).fails();
 }
@@ -556,4 +556,22 @@ fn format_sarif() {
         .find(|rule| rule["id"] == "L-S04")
         .expect("the lint is described");
     assert_eq!(rule["name"], "command_case");
+}
+
+/// Messages used to start with an uppercase letter
+#[sealed_test]
+fn baseline_from_before_lowercase_messages() {
+    let _directory = clean_workspace();
+    write("addons/main/undefined.sqf", "systemChat str _missing;\n");
+    run(&["check", "--baseline-write", "baseline.json"]).succeeds();
+    let baseline = fs_err::read_to_string("baseline.json").expect("read baseline");
+    assert!(baseline.contains("\"undefined variable"), "{baseline}");
+    write(
+        "baseline.json",
+        baseline.replace("\"undefined variable", "\"Undefined variable"),
+    );
+    run(&["check", "--baseline-file", "baseline.json"])
+        .succeeds()
+        .does_not_print("L-S13")
+        .does_not_print("BCCW1");
 }

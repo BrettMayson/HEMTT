@@ -2,7 +2,7 @@
 source: libs/sqf/tests/lints.rs
 expression: "lint(stringify! (s14_maybe_used), false).0"
 ---
-[0m[1m[38;5;14mhelp[L-S14][0m[1m: Unused variable `_last`[0m
+[0m[1m[38;5;14mhelp[L-S14][0m[1m: unused variable `_last`[0m
   [0m[36m┌─[0m s14_maybe_used.sqf:8:9
   [0m[36m│[0m
 [0m[36m8[0m [0m[36m│[0m private [0m[36m_last[0m = 3; // nothing is called after this

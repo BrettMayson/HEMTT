@@ -20,7 +20,7 @@ impl Lint<LintData> for LintS26ShortCircuitBoolVar {
     }
 
     fn description(&self) -> &'static str {
-        "Checks for inefficent short ciruit evaulation"
+        "Checks for inefficient short circuit evaluation"
     }
 
     fn documentation(&self) -> &'static str {
@@ -426,7 +426,7 @@ impl Code for CodeS26ShortCircuitBoolVar {
     }
 
     fn message(&self) -> String {
-        "Inefficent short circuit evaulation".to_string()
+        "inefficient short circuit evaluation".to_string()
     }
 
     fn label_message(&self) -> String {

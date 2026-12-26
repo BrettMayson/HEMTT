@@ -210,7 +210,7 @@ impl Code for CodeS42ForRange {
     }
 
     fn message(&self) -> String {
-        String::from("Use `for .. from .. to .. do` instead of `for [{},{},{}]`")
+        String::from("use `for .. from .. to .. do` instead of `for [{},{},{}]`")
     }
 
     fn label_message(&self) -> String {
@@ -226,7 +226,7 @@ impl Code for CodeS42ForRange {
     }
 
     // fn help(&self) -> Option<String> {
-    //     Some("Remove `_this` from the call".to_string())
+    //     Some("remove `_this` from the call".to_string())
     // }
 
     fn diagnostic(&self) -> Option<Diagnostic> {

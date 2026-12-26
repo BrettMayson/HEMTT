@@ -539,7 +539,7 @@ impl Code for CodeS02UnknownEvent {
     }
 
     fn message(&self) -> String {
-        format!("Using `{}` with unknown event `{}`", self.command, self.id)
+        format!("using `{}` with unknown event `{}`", self.command, self.id)
     }
 
     fn label_message(&self) -> String {
@@ -550,7 +550,7 @@ impl Code for CodeS02UnknownEvent {
         if self.similar.is_empty() {
             None
         } else {
-            Some(format!("Did you mean: `{}`?", self.similar.join("`, `")))
+            Some(format!("did you mean `{}`?", self.similar.join("`, `")))
         }
     }
 
@@ -639,7 +639,7 @@ impl Code for CodeS02IncorrectCommand {
 
     fn message(&self) -> String {
         format!(
-            "Event `{}` was not expected for command `{}`",
+            "event `{}` was not expected for command `{}`",
             self.id, self.command
         )
     }
@@ -680,7 +680,7 @@ impl Code for CodeS02IncorrectCommand {
             None
         } else {
             Some(format!(
-                "Did you mean: `{}`?",
+                "did you mean `{}`?",
                 self.alternatives
                     .iter()
                     .map(|(a, _)| a.as_str())
@@ -779,7 +779,7 @@ impl Code for CodeS02EventParams {
     fn message(&self) -> String {
         match &self.problem {
             ParamProblem::NotPassed(_) => {
-                format!("Event `{}` does not pass a value for `{}`", self.event, self.variable)
+                format!("event `{}` does not pass a value for `{}`", self.event, self.variable)
             }
             ParamProblem::Newer { since, .. } => {
                 format!("`{}` of event `{}` requires version {since}", self.variable, self.event)
@@ -881,7 +881,7 @@ impl Code for CodeS02InsufficientVersion {
     fn note(&self) -> Option<String> {
         if self.version > self.stable {
             Some(format!(
-                "Current stable version is {}. Using {} will require the development branch.",
+                "current stable version is {}. Using {} will require the development branch.",
                 self.stable, self.version
             ))
         } else {

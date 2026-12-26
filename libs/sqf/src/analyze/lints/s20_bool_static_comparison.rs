@@ -119,7 +119,7 @@ impl Code for CodeS20BoolStaticComparison {
     }
 
     fn message(&self) -> String {
-        "Variable compared to static boolean".to_string()
+        "variable compared to static boolean".to_string()
     }
 
     fn label_message(&self) -> String {

@@ -92,7 +92,7 @@ fn c16_forward_slashes_are_reported() {
     );
     run(&["check"])
         .prints("L-C16")
-        .prints("Forward slashes are not valid in paths");
+        .prints("forward slashes are not valid in paths");
 }
 
 #[sealed_test]

@@ -19,7 +19,7 @@ impl Lint<LintData> for LintS16NotPrivate {
         160
     }
     fn description(&self) -> &'static str {
-        "Not Private Var"
+        "Checks for local variables that are not `private`"
     }
     fn documentation(&self) -> &'static str {
         r#"### Example
@@ -105,7 +105,7 @@ impl Code for CodeS16NotPrivate {
         Some("/lints/sqf.html#not_private")
     }
     fn message(&self) -> String {
-        format!("Local variable `{}` is not private", self.variable)
+        format!("local variable `{}` is not private", self.variable)
     }
     fn label_message(&self) -> String {
         String::from("can be private")

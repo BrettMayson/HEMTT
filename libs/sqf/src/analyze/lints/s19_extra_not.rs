@@ -108,10 +108,10 @@ impl Code for Code19ExtraNot {
         self.severity
     }
     fn message(&self) -> String {
-        "Unneeded Not".to_string()
+        "unneeded `!`".to_string()
     }
     fn label_message(&self) -> String {
-        "unneeded not".to_string()
+        "unneeded `!`".to_string()
     }
     fn diagnostic(&self) -> Option<Diagnostic> {
         self.diagnostic.clone()

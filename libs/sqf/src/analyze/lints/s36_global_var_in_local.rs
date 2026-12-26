@@ -21,8 +21,7 @@ impl Lint<LintData> for LintS36GlobalVarInLocal {
         "Checks for use of global variables in `private` and `param` variable declarations"
     }
     fn documentation(&self) -> &'static str {
-        r#"
-        ### Example
+        r#"### Example
 
 **Incorrect**
 ```sqf
@@ -137,7 +136,7 @@ impl Code for Code36GlobalVarInLocal {
         self.severity
     }
     fn message(&self) -> String {
-        format!("Global variables cannot be used with {}", self.cmd)
+        format!("global variables cannot be used with {}", self.cmd)
     }
     fn label_message(&self) -> String {
         "global variable".to_string()

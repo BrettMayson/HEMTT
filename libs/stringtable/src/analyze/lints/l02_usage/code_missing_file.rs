@@ -17,12 +17,12 @@ impl Code for CodeStringtableMissingFile {
     }
 
     fn message(&self) -> String {
-        format!("There are {} missing keys in use.", self.count)
+        format!("there are {} missing keys in use", self.count)
     }
 
     fn note(&self) -> Option<String> {
         Some(String::from(
-            "A list has been generated in .hemttout/missing_stringtables.txt",
+            "a list has been generated in .hemttout/missing_stringtables.txt",
         ))
     }
 

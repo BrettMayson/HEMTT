@@ -17,12 +17,12 @@ impl Code for CodeStringtableDuplicateFile {
     }
 
     fn message(&self) -> String {
-        format!("There are {} duplicate keys in use.", self.count)
+        format!("there are {} duplicate keys in use", self.count)
     }
 
     fn note(&self) -> Option<String> {
         Some(String::from(
-            "A list has been generated in .hemttout/duplicate_stringtables.txt",
+            "a list has been generated in .hemttout/duplicate_stringtables.txt",
         ))
     }
 

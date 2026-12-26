@@ -17,7 +17,7 @@ expression: "lint(stringify! (s07_select_parse_number), true).0"
 [0m[36m2[0m [0m[36m│[0m private _isLand = [0m[33m[1, 0] select (surfaceIsWater getPos player[0m);
   [0m[36m│[0m                   [0m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[33muse `parseNumber`[0m
   [0m[36m│[0m
-  [0m[36m=[0m [36mnote[0m: The condition is now negated with !
+  [0m[36m=[0m [36mnote[0m: the condition is now negated with !
   [0m[36m=[0m [32mtry[0m: parseNumber !(surfaceIsWater getPos player)
 
 
