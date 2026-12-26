@@ -867,6 +867,11 @@ impl<'a> Inspector<'a> {
                             let _ = self.cmd_generic_call(&rhs_set, None, false);
                             None
                         }
+                        "collect3denhistory" => {
+                            // code runs immediately, in the current scope
+                            let _ = self.cmd_generic_call(&rhs_set, None, false);
+                            None
+                        }
                         "catch" => {
                             let magic = vec![("_exception", GameValue::Anything)];
                             let _ = self.cmd_generic_call(&rhs_set, Some((&magic, source)), false);
