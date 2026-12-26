@@ -7,9 +7,9 @@ use hemtt_workspace::{
 
 use crate::{analyze::LintData, Expression};
 
-crate::analyze::lint!(LintS30ConfigOf);
+crate::analyze::lint!(LintS32MissingFile);
 
-impl Lint<LintData> for LintS30ConfigOf {
+impl Lint<LintData> for LintS32MissingFile {
     fn ident(&self) -> &'static str {
         "missing_file"
     }
@@ -134,9 +134,6 @@ impl CodeS32MissingFile {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS32MissingFile);

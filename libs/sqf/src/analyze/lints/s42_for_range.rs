@@ -225,10 +225,6 @@ impl Code for CodeS42ForRange {
         }
     }
 
-    // fn help(&self) -> Option<String> {
-    //     Some("remove `_this` from the call".to_string())
-    // }
-
     fn diagnostic(&self) -> Option<Diagnostic> {
         self.diagnostic.clone()
     }
@@ -248,9 +244,6 @@ impl CodeS42ForRange {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS42ForRange);

@@ -19,10 +19,7 @@ use hemtt_workspace::{
     remote_exec::RemoteExecCall,
     reporting::{Code, Codes, Diagnostic, Processed, Severity, Suppression, TomlLintCode},
 };
-use lints::s02_event_handlers::{
-    EventHandlerRunner, LintS02EventIncorrectCommand, LintS02EventInsufficientVersion,
-    LintS02EventParams, LintS02EventUnknown,
-};
+use lints::s02_event_handlers::{EventHandlerRunner, event_handler_lints};
 
 use inspector::project_functions::ProjectFunctions;
 
@@ -34,12 +31,7 @@ use crate::{
 lint_manager!(
     sqf,
     vec![(
-        vec![
-            Arc::new(Box::new(LintS02EventUnknown)),
-            Arc::new(Box::new(LintS02EventIncorrectCommand)),
-            Arc::new(Box::new(LintS02EventInsufficientVersion)),
-            Arc::new(Box::new(LintS02EventParams)),
-        ],
+        event_handler_lints(),
         Box::new(EventHandlerRunner),
     )]
 );
@@ -552,12 +544,7 @@ pub fn create_lint_manager(
     .with_group("sqf");
     manager.extend(SQF_LINTS.iter().map(|l| (**l).clone()).collect::<Vec<_>>())?;
     manager.push_group(
-        vec![
-            Arc::new(Box::new(LintS02EventUnknown)),
-            Arc::new(Box::new(LintS02EventIncorrectCommand)),
-            Arc::new(Box::new(LintS02EventInsufficientVersion)),
-            Arc::new(Box::new(LintS02EventParams)),
-        ],
+        event_handler_lints(),
         Box::new(EventHandlerRunner),
     )?;
     let codes = manager.check_config_usage("sqf", "s");

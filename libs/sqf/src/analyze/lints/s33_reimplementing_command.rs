@@ -4,7 +4,6 @@ use hemtt_workspace::lint::{AnyLintRunner, Lint, LintRunner};
 use crate::{analyze::LintData, Expression};
 
 mod abs;
-// mod atan2;
 mod ceil;
 mod clamp;
 mod distance;
@@ -101,8 +100,7 @@ impl LintRunner<LintData> for Runner {
             return codes;
         }
         codes.extend(abs::check(target, processed, config));
-        // https://github.com/acemod/ACE3/pull/6773/files#r250479159
-        // codes.extend(atan2::check(target, processed, config));
+        // `atan2` is not suggested, see https://github.com/acemod/ACE3/pull/6773/files#r250479159
         codes.extend(ceil::check(target, processed, config));
         codes.extend(distance::check(target, processed, config));
         codes.extend(floor::check(target, processed, config));

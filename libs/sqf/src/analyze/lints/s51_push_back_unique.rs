@@ -243,12 +243,9 @@ impl CodeS51PushBackUnique {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS51PushBackUnique);
 
 /// Check if two expressions match, considering variables and numbers
 fn expressions_match(expr1: &Expression, expr2: &Expression) -> bool {

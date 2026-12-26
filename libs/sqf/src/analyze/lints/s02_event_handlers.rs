@@ -213,6 +213,17 @@ Check [the wiki](https://community.bistudio.com/wiki/Arma_3:_Event_Handlers) to 
     }
 }
 
+#[must_use]
+/// The lints that [`EventHandlerRunner`] reports, they are not in [`SQF_LINTS`](crate::analyze::SQF_LINTS)
+pub fn event_handler_lints() -> hemtt_workspace::lint::Lints<LintData> {
+    vec![
+        Arc::new(Box::new(LintS02EventUnknown)),
+        Arc::new(Box::new(LintS02EventIncorrectCommand)),
+        Arc::new(Box::new(LintS02EventInsufficientVersion)),
+        Arc::new(Box::new(LintS02EventParams)),
+    ]
+}
+
 pub struct EventHandlerRunner;
 impl LintGroupRunner<LintData> for EventHandlerRunner {
     type Target = Statements;
@@ -605,12 +616,9 @@ impl CodeS02UnknownEvent {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS02UnknownEvent);
 
 pub struct CodeS02IncorrectCommand {
     span: Range<usize>,
@@ -737,12 +745,9 @@ impl CodeS02IncorrectCommand {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS02IncorrectCommand);
 
 enum ParamProblem {
     /// The event passes fewer parameters, with how many it does
