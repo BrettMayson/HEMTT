@@ -174,7 +174,7 @@ impl CodeS17VarAllCaps {
             }) else {
             return self;
             };
-        if let Some(l) = diagnostic.labels.get_mut(0) { *l = l.clone().with_message("used in macro here"); }
+        if let Some(l) = diagnostic.labels.first_mut() { *l = l.clone().with_message("used in macro here"); }
         diagnostic.labels.push(
             Label::primary(
                 mapping.original().path().clone(),
