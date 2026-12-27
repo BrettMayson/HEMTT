@@ -57,6 +57,11 @@ static RESERVED: [&str; 8] = [
     "this","_this","_forEachIndex","_exception","_thisScript","_thisFSM","thisList","thisTrigger",
 ];
 
+/// Variables are not case-sensitive
+fn is_reserved(name: &str) -> bool {
+    RESERVED.iter().any(|reserved| reserved.eq_ignore_ascii_case(name))
+}
+
 struct StatementsRunner {}
 impl LintRunner<LintData> for StatementsRunner {
     type Target = crate::Statements;
@@ -77,7 +82,8 @@ impl LintRunner<LintData> for StatementsRunner {
         
         let mut just_saved: Option<(String, String, Range<usize>)> = None;
         let mut codes: Codes = Vec::new();
-        let mut need_to_restore: HashMap<String, (String, Range<usize>, Range<usize>)> = HashMap::new();
+        // By the lowercase name of the holder: its name, what it saved, where that is changed, and where it was saved
+        let mut need_to_restore: HashMap<String, (String, String, Range<usize>, Range<usize>)> = HashMap::new();
 
         for statement in target.content() {
             let (Statement::AssignGlobal(var, exp, span) | Statement::AssignLocal(var, exp, span)) = statement else {
@@ -86,30 +92,30 @@ impl LintRunner<LintData> for StatementsRunner {
             };
     
             if let Some((saved, original, saved_span)) = just_saved.as_ref()
-                && saved == var {
-                    need_to_restore.insert(original.clone(), (saved.clone(), span.clone(), saved_span.clone()));
+                && saved.eq_ignore_ascii_case(var) {
+                    need_to_restore.insert(original.to_ascii_lowercase(), (original.clone(), saved.clone(), span.clone(), saved_span.clone()));
                     just_saved.take();
                     continue
                 }
 
-            if let Some((saved, original_save, saved_span)) = need_to_restore.get(var) {
+            if let Some((_, saved, original_save, saved_span)) = need_to_restore.get(&var.to_ascii_lowercase()) {
                 codes.push(Arc::new(CodeS23ReassignReservedVariable::new(Variant::SavedWhileSaved(var.clone(), span.clone(), original_save.clone(), saved.clone(), saved_span.clone()), processed, config.severity())));
             }
 
             if let Expression::Variable(restoring, _) = exp
-                && need_to_restore.remove(restoring).is_some() {
+                && need_to_restore.remove(&restoring.to_ascii_lowercase()).is_some() {
                     continue
                 }
     
-            if RESERVED.contains(&var.as_str()) {
+            if is_reserved(var) {
                 codes.push(Arc::new(CodeS23ReassignReservedVariable::new(Variant::Overwrite(var.clone(), span.clone()), processed, config.severity())));
             } else if let Expression::Variable(saved, new_saved_span) = exp
-                && RESERVED.contains(&saved.as_str()) {
+                && is_reserved(saved) {
                     just_saved.replace((saved.clone(), var.clone(), new_saved_span.clone()));
                 }
         }
 
-        for (saved, (original, span, saved_span)) in need_to_restore {
+        for (saved, original, span, saved_span) in need_to_restore.into_values() {
             codes.push(Arc::new(CodeS23ReassignReservedVariable::new(Variant::NeverRestored((saved, span), (original, saved_span)), processed, config.severity())));
         }
 
@@ -154,7 +160,7 @@ impl LintRunner<LintData> for ExpressionRunner {
                     }
                     _ => continue,
                 };
-                if RESERVED.contains(&&**name) {
+                if is_reserved(name) {
                     return vec![Arc::new(CodeS23ReassignReservedVariable::new(Variant::Overwrite(name.to_string(), span.clone()), processed, config.severity()))];
                 }
             }

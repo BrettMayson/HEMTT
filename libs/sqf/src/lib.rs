@@ -276,7 +276,8 @@ impl Expression {
                 out
             }
             Self::String(string, _, wrapper) => {
-                format!("{}{}{}", wrapper.as_str(), string, wrapper.as_str())
+                let quote = wrapper.as_str();
+                format!("{quote}{}{quote}", string.replace(quote, &quote.repeat(2)))
             }
             Self::Number(number, _) => number.0.to_string(),
             Self::Boolean(boolean, _) => boolean.to_string(),

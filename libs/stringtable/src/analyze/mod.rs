@@ -57,7 +57,7 @@ pub fn lint_all(
     ) {
         return e;
     }
-    let mut codes = manager.check_config_usage("stringtable", "l");
+    let mut codes = manager.check_config_usage("stringtables", "l");
     codes.extend(manager.run(&LintData { addons }, project_config, None, projects));
     codes
 }

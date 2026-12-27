@@ -477,8 +477,45 @@ fn format_json() {
     assert_eq!(entry["column"], 20);
     assert_eq!(entry["end_column"], 27);
     assert_eq!(entry["suggestions"][0], "forEach");
+    assert_eq!(entry["fix"]["column"], 20);
+    assert_eq!(entry["fix"]["end_column"], 27);
+    assert_eq!(entry["fix"]["replacement"], "forEach");
     // the report for people isn't there as well
     result.does_not_print("help[L-S04]");
+}
+
+/// Only suggestions that fit the code are a fix, with all of the brackets in its range
+#[sealed_test]
+fn format_json_fix() {
+    let _directory = clean_workspace();
+    let line = "private _last = (_this + [1]) select (count (_this + [1]) - 1);";
+    write(
+        "addons/main/fix.sqf",
+        format!("{line}\nprivate \"_a\";\n_a = _last;\n_a\n"),
+    );
+    let json = report(&run(&["check", "--format", "json"]));
+    let entry = |code: &str| {
+        json["reports"]
+            .as_array()
+            .expect("an array")
+            .iter()
+            .find(|entry| entry["code"] == code)
+            .unwrap_or_else(|| panic!("{code} is reported"))
+            .clone()
+    };
+    // `private _a = <value>` is only an example
+    let example = entry("L-S38");
+    assert!(example["suggestions"][0].is_string());
+    assert!(example["fix"].is_null());
+
+    let fix = &entry("L-S27")["fix"];
+    let column = |name: &str| usize::try_from(fix[name].as_u64().expect("a number")).expect("fits");
+    let mut fixed = line.to_string();
+    fixed.replace_range(
+        column("column") - 1..column("end_column") - 1,
+        fix["replacement"].as_str().expect("a string"),
+    );
+    assert_eq!(fixed, "private _last = _this + [1] select -1;");
 }
 
 #[sealed_test]

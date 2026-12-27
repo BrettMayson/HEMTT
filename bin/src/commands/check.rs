@@ -52,6 +52,14 @@ use crate::{
 ///       "help": [],
 ///       "notes": [],
 ///       "suggestions": ["forEach"],
+///       "fix": {
+///         "file": "addons/main/functions/fnc_heal.sqf",
+///         "line": 3,
+///         "column": 3,
+///         "end_line": 3,
+///         "end_column": 10,
+///         "replacement": "forEach"
+///       },
 ///       "related": [],
 ///       "url": "https://hemtt.dev/lints/sqf.html#command_case"
 ///     }
@@ -59,7 +67,7 @@ use crate::{
 /// }
 /// ```
 ///
-/// `suggestions` can replace the code from `column` to `end_column`. There is no `file` when a report isn't about one place.
+/// `fix` is only there when the code from its `column` to `end_column` can be replaced with `replacement`. `suggestions` are for people, and can be only an example. There is no `file` when a report isn't about one place.
 ///
 /// `sarif` is a [standard format](https://sarifweb.azurewebsites.net/) that other tools can read. On GitHub, it can be shown on pull requests and in the Security tab:
 ///

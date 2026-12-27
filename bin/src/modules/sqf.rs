@@ -491,7 +491,7 @@ pub struct SqfcFailed {
 
 impl Code for SqfcFailed {
     fn ident(&self) -> &'static str {
-        "BSE1"
+        "BSE2"
     }
 
     fn severity(&self) -> Severity {
