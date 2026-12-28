@@ -2,7 +2,7 @@
 source: libs/sqf/tests/lints.rs
 expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
 ---
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
   [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:7:16
   [0m[36m│[0m
 [0m[36m7[0m [0m[36m│[0m if (_test1 && {[0m[36m_test2[0m}) then { };
@@ -11,7 +11,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
   [0m[36m=[0m [36mnote[0m: remove the { } and use the variable directly (if safe to do so)
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:12:16
    [0m[36m│[0m
 [0m[36m12[0m [0m[36m│[0m if (_test1 && {[0m[36m_a isEqualTo _b[0m}) then { };
@@ -20,7 +20,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [36mnote[0m: remove the { } and use the comparison directly, it is cheaper than the short circuit
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:13:16
    [0m[36m│[0m
 [0m[36m13[0m [0m[36m│[0m if (_test1 && {[0m[36m_a isNotEqualTo "text"[0m}) then { };
@@ -29,7 +29,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [36mnote[0m: remove the { } and use the comparison directly, it is cheaper than the short circuit
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:14:16
    [0m[36m│[0m
 [0m[36m14[0m [0m[36m│[0m if (_test1 && {[0m[36m_a == _b[0m}) then { };
@@ -38,7 +38,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [36mnote[0m: remove the { } and use the comparison directly, it is cheaper than the short circuit
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:15:16
    [0m[36m│[0m
 [0m[36m15[0m [0m[36m│[0m if (_test1 && {[0m[36m_a != 5[0m}) then { };
@@ -47,7 +47,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [36mnote[0m: remove the { } and use the comparison directly, it is cheaper than the short circuit
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:16:16
    [0m[36m│[0m
 [0m[36m16[0m [0m[36m│[0m if (_test1 && {[0m[36m_a > 5[0m}) then { };
@@ -56,7 +56,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [36mnote[0m: remove the { } and use the comparison directly, it is cheaper than the short circuit
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:17:16
    [0m[36m│[0m
 [0m[36m17[0m [0m[36m│[0m if (_test1 && {[0m[36m_a < _b[0m}) then { };
@@ -65,7 +65,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [36mnote[0m: remove the { } and use the comparison directly, it is cheaper than the short circuit
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:18:16
    [0m[36m│[0m
 [0m[36m18[0m [0m[36m│[0m if (_test1 && {[0m[36m_a >= 5[0m}) then { };
@@ -74,7 +74,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [36mnote[0m: remove the { } and use the comparison directly, it is cheaper than the short circuit
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:19:16
    [0m[36m│[0m
 [0m[36m19[0m [0m[36m│[0m if (_test1 && {[0m[36m_a <= _b[0m}) then { };
@@ -83,7 +83,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [36mnote[0m: remove the { } and use the comparison directly, it is cheaper than the short circuit
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:20:16
    [0m[36m│[0m
 [0m[36m20[0m [0m[36m│[0m if (_test1 || {[0m[36m_a isEqualTo _b[0m}) then { };
@@ -92,7 +92,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [36mnote[0m: remove the { } and use the comparison directly, it is cheaper than the short circuit
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:21:16
    [0m[36m│[0m
 [0m[36m21[0m [0m[36m│[0m if (_test1 && {[0m[36m_a isEqualRef _b[0m}) then { };
@@ -101,7 +101,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [36mnote[0m: remove the { } and use the comparison directly, it is cheaper than the short circuit
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:22:16
    [0m[36m│[0m
 [0m[36m22[0m [0m[36m│[0m if (_test1 && {[0m[36m_a isNotEqualRef _b[0m}) then { };
@@ -110,7 +110,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [36mnote[0m: remove the { } and use the comparison directly, it is cheaper than the short circuit
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:23:16
    [0m[36m│[0m
 [0m[36m23[0m [0m[36m│[0m if (_test1 && {[0m[36m_a isEqualType _b[0m}) then { };
@@ -119,7 +119,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [36mnote[0m: remove the { } and use the comparison directly, it is cheaper than the short circuit
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:44:42
    [0m[36m│[0m
 [0m[36m44[0m [0m[36m│[0m if ((isNil "_aaa" || {isNil "_bbb"}) && {[0m[36m_ccc[0m}) then { }; // linted because vars are different
@@ -128,7 +128,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [36mnote[0m: remove the { } and use the variable directly (if safe to do so)
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:51:5
    [0m[36m│[0m
 [0m[36m51[0m [0m[36m│[0m if ([0m[36m_x isEqualType "" && {_x != ""}[0m) then { }; // linted, suggests isNotEqualTo
@@ -138,7 +138,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [32mtry[0m: _x isNotEqualTo ""
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:52:5
    [0m[36m│[0m
 [0m[36m52[0m [0m[36m│[0m if ([0m[36mtypeName _x == "STRING" && { "123" == _x; }[0m) then { }; // linted, suggests isEqualTo
@@ -148,7 +148,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [32mtry[0m: "123" isEqualTo _x
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:54:5
    [0m[36m│[0m
 [0m[36m54[0m [0m[36m│[0m if ([0m[36m!(_x isEqualType 0) || {_x != 1}[0m) then { }; // linted, suggests isNotEqualTo
@@ -158,7 +158,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [32mtry[0m: _x isNotEqualTo 1
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:55:27
    [0m[36m│[0m
 [0m[36m55[0m [0m[36m│[0m if (_y isEqualType "" && {[0m[36m_x != ""[0m}) then { }; // linted, the guard is on a different variable
@@ -167,7 +167,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [36mnote[0m: remove the { } and use the comparison directly, it is cheaper than the short circuit
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:56:35
    [0m[36m│[0m
 [0m[36m56[0m [0m[36m│[0m if (_x isEqualTypeAny [0, ""] && {[0m[36m_x isNotEqualTo 0[0m}) then { }; // linted, isNotEqualTo never errors
@@ -176,7 +176,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [36mnote[0m: remove the { } and use the comparison directly, it is cheaper than the short circuit
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:57:26
    [0m[36m│[0m
 [0m[36m57[0m [0m[36m│[0m if (_x isEqualType 0 && {[0m[36m_x isEqualTo 5[0m}) then { }; // linted, isEqualTo never errors
@@ -185,7 +185,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [36mnote[0m: remove the { } and use the comparison directly, it is cheaper than the short circuit
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:58:11
    [0m[36m│[0m
 [0m[36m58[0m [0m[36m│[0m if (_a && [0m[36m_x isEqualType "" && {_x != ""}[0m) then { }; // linted, keeps _a
@@ -195,7 +195,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [32mtry[0m: _x isNotEqualTo ""
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:59:5
    [0m[36m│[0m
 [0m[36m59[0m [0m[36m│[0m if ([0m[36m(_x isEqualType "") && {_x != ""}[0m) then { }; // linted, with the parentheses
@@ -205,7 +205,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [32mtry[0m: _x isNotEqualTo ""
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:60:29
    [0m[36m│[0m
 [0m[36m60[0m [0m[36m│[0m if (!(_x isEqualType "") || [0m[36m{_x == ""}[0m) then { }; // linted, keeps the type check, isEqualTo is false for other types
@@ -215,7 +215,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [32mtry[0m: _x isEqualTo ""
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:61:32
    [0m[36m│[0m
 [0m[36m61[0m [0m[36m│[0m if (_x isEqualType "" && _a && [0m[36m{_x != ""}[0m) then { }; // linted, keeps the type check, it isn't next to the block
@@ -225,7 +225,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [32mtry[0m: _x isNotEqualTo ""
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:62:35
    [0m[36m│[0m
 [0m[36m62[0m [0m[36m│[0m if (_x isEqualTypeAny ["", []] && [0m[36m{_x != ""}[0m) then { }; // linted, keeps the type check
@@ -235,7 +235,7 @@ expression: "lint(stringify! (s26_short_circuit_bool_var), true).0"
    [0m[36m=[0m [32mtry[0m: _x isNotEqualTo ""
 
 
-[0m[1m[38;5;14mhelp[L-S26][0m[1m: Inefficent short circuit evaulation[0m
+[0m[1m[38;5;14mhelp[L-S26][0m[1m: inefficient short circuit evaluation[0m
    [0m[36m┌─[0m s26_short_circuit_bool_var.sqf:63:18
    [0m[36m│[0m
 [0m[36m63[0m [0m[36m│[0m if ("é" != _a && [0m[36m_x isEqualType "" && {_x != ""}[0m) then { }; // linted, spans count characters

@@ -385,8 +385,8 @@ impl Code for CodeS21InvalidComparisons {
 
     fn message(&self) -> String {
         match self.issue.issue {
-            ComparisonIssueType::Impossible => "Impossible comparison".to_string(),
-            ComparisonIssueType::Overlapping => "Overlapping comparison".to_string(),
+            ComparisonIssueType::Impossible => "impossible comparison".to_string(),
+            ComparisonIssueType::Overlapping => "overlapping comparison".to_string(),
         }
     }
 

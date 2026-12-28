@@ -114,7 +114,7 @@ fn regression_1310_c14_count_is_per_run() {
     let second = lint(stringify!(c14_many_unused_external), None).0;
     assert_eq!(first, second);
     assert!(
-        first.contains("There are 7 unused external classes"),
+        first.contains("there are 7 unused external classes"),
         "expected a summary of all 7 unused externals, got:\n{first}"
     );
 }

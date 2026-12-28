@@ -20,7 +20,7 @@ impl Lint<LintData> for LintS11IfNotElse {
     }
 
     fn description(&self) -> &'static str {
-        "Checks for unneeded not"
+        "Checks for an unneeded `!` in an `if` that has an `else`"
     }
 
     fn documentation(&self) -> &'static str {
@@ -108,7 +108,7 @@ impl Code for CodeS11IfNot {
     }
 
     fn message(&self) -> String {
-        "Unneeded not in if".to_string()
+        "unneeded `!` in `if`".to_string()
     }
 
     fn label_message(&self) -> String {

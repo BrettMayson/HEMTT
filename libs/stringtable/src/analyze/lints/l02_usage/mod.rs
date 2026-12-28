@@ -33,7 +33,7 @@ impl Lint<LintData> for LintL02Usage {
     }
 
     fn description(&self) -> &'static str {
-        "Checks for unused, missing, or duplicate stringtable keys."
+        "Checks for unused, missing, or duplicate stringtable keys"
     }
 
     fn documentation(&self) -> &'static str {

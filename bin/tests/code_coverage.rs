@@ -155,3 +155,18 @@ fn lints_link_to_their_page() {
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
+
+/// `hemtt explain` links to this page for preprocessor codes
+#[test]
+fn every_preprocessor_code_is_in_the_book() {
+    let page = fs_err::read_to_string(root().join("book/lints/preprocessor.md"))
+        .expect("read preprocessor page");
+    let missing = codes_in(&root().join("libs/preprocessor/src/codes"), &["pe", "pw"])
+        .into_iter()
+        .map(|code| code.to_uppercase())
+        .filter(|code| {
+            !page.contains(&format!("| {code} |")) && !page.contains(&format!("[{code}]"))
+        })
+        .collect::<Vec<_>>();
+    assert!(missing.is_empty(), "not in the book: {missing:?}");
+}

@@ -20,7 +20,7 @@ impl Lint<LintData> for LintC17ExtraSemicolon {
     }
 
     fn description(&self) -> &'static str {
-        "Reports on extra semicolons after properties."
+        "Reports on extra semicolons after properties"
     }
 
     fn documentation(&self) -> &'static str {

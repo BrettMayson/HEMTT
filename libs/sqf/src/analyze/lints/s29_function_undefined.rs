@@ -274,7 +274,7 @@ impl Code for Code29FunctionUndefined {
         self.severity
     }
     fn message(&self) -> String {
-        format!("Undefined Function: {}", self.name)
+        format!("undefined function `{}`", self.name)
     }
     fn label_message(&self) -> String {
         "undefined function".to_string()
@@ -283,7 +283,7 @@ impl Code for Code29FunctionUndefined {
         if self.usage.len() == 1 {
             return None;
         }
-        Some(format!("Used in:\n{}", self.usage
+        Some(format!("used in:\n{}", self.usage
             .iter()
             .map(|s| {
                 let s = &s.0;
@@ -297,7 +297,7 @@ impl Code for Code29FunctionUndefined {
             None
         } else {
             Some(format!(
-                "Did you mean: `{}`?",
+                "did you mean `{}`?",
                 self.suggestions.join("`, `")
             ))
         }

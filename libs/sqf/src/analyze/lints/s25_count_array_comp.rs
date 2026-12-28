@@ -19,7 +19,7 @@ impl Lint<LintData> for LintS25CountArrayComparison {
         250
     }
     fn description(&self) -> &'static str {
-        "Count Array Comparison"
+        "Checks for comparing the `count` of an array with 0 to see if it is empty"
     }
     fn documentation(&self) -> &'static str {
         r"### Example
@@ -101,7 +101,7 @@ impl Code for CodeS25CountArrayComp {
     }
 
     fn message(&self) -> String {
-        "Unoptimized `count` array comparison".into()
+        "unoptimized `count` array comparison".into()
     }
 
     fn label_message(&self) -> String {

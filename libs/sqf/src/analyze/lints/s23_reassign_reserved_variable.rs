@@ -11,7 +11,11 @@ crate::analyze::lint!(LintS23ReassignReservedVariable);
 
 impl Lint<LintData> for LintS23ReassignReservedVariable {
     fn ident(&self) -> &'static str {
-        "reasign_reserved_variable"
+        "reassign_reserved_variable"
+    }
+
+    fn aliases(&self) -> &'static [&'static str] {
+        &["reasign_reserved_variable"]
     }
 
     fn sort(&self) -> u32 {
@@ -200,7 +204,7 @@ impl Code for CodeS23ReassignReservedVariable {
     }
 
     fn link(&self) -> Option<&str> {
-        Some("/lints/sqf.html#reasign_reserved_variable")
+        Some("/lints/sqf.html#reassign_reserved_variable")
     }
 
     fn severity(&self) -> Severity {
@@ -209,9 +213,9 @@ impl Code for CodeS23ReassignReservedVariable {
 
     fn message(&self) -> String {
         match &self.variant {
-            Variant::Overwrite(var, _) => format!("Reassigning reserved variable `{var}`"),
-            Variant::NeverRestored((saved, _), (original, _)) => format!("Reserved variable `{original}` was never restored after being saved to `{saved}`"),
-            Variant::SavedWhileSaved(saved, _, _, original, _) => format!("Holder variable `{saved}` is overwritten before restoring `{original}`"),
+            Variant::Overwrite(var, _) => format!("reassigning reserved variable `{var}`"),
+            Variant::NeverRestored((saved, _), (original, _)) => format!("reserved variable `{original}` was never restored after being saved to `{saved}`"),
+            Variant::SavedWhileSaved(saved, _, _, original, _) => format!("holder variable `{saved}` is overwritten before restoring `{original}`"),
         }
     }
 

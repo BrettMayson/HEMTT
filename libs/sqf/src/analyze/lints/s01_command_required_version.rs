@@ -129,7 +129,7 @@ impl Code for CodeS01CommandRequiredVersion {
     fn note(&self) -> Option<String> {
         if self.version > self.stable {
             Some(format!(
-                "Current stable version is {}. Using {} will require the development branch.",
+                "current stable version is {}. Using {} will require the development branch.",
                 self.stable, self.version
             ))
         } else {

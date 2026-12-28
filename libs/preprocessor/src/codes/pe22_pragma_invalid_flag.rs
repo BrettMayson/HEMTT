@@ -30,7 +30,7 @@ impl Code for PragmaInvalidFlag {
     }
 
     fn label_message(&self) -> String {
-        "unknown #pragma flag`".to_string()
+        "unknown #pragma flag".to_string()
     }
 
     fn help(&self) -> Option<String> {

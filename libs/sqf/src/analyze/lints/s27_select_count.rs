@@ -131,11 +131,11 @@ impl Code for CodeS27SelectCount {
     }
 
     fn message(&self) -> String {
-        "Using `select` with `count`".to_string()
+        "using `select` with `count`".to_string()
     }
 
     fn label_message(&self) -> String {
-        String::new()
+        "use a negative index".to_string()
     }
 
     fn suggestion(&self) -> Option<String> {

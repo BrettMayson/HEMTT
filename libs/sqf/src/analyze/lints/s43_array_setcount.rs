@@ -138,7 +138,7 @@ impl Code for CodeS43ArraySetcount {
     }
 
     fn message(&self) -> String {
-        "Use `pushBack` instead of `set [count _array, value]`".to_string()
+        "use `pushBack` instead of `set [count _array, value]`".to_string()
     }
 
     fn label_message(&self) -> String {
