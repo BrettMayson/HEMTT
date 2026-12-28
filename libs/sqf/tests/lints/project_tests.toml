@@ -83,3 +83,7 @@ enabled = true
 [lints.sqf.function_length]
 enabled = true
 options.max = 200
+
+[lints.sqf.select_complicated]
+enabled = true
+options.threshold = 2

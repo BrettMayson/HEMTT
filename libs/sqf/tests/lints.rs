@@ -127,6 +127,7 @@ lint!(s77_code_string_syntax, true);
 lint!(s77_code_in_strings, false);
 lint!(s78_network_in_loop, true);
 lint!(s80_useless_statement, true);
+lint!(s81_select_complicated, true);
 
 #[test]
 fn test_s29_function_undefined() {
