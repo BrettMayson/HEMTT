@@ -27,8 +27,8 @@ impl Lint<LintData> for LintS81SelectComplicated {
 
 ```toml
 [lints.sqf.select_complicated]
-enabled = true
-options.threshold = 4
+enabled = true              # lint is pedantic only by default
+options.threshold = 1       # 1 is minimum and default
 ```
 
  ### Example
@@ -72,9 +72,13 @@ impl LintRunner<LintData> for Runner {
         let Some(processed) = processed else {
             return Vec::new();
         };
-        let Expression::BinaryCommand(cmd, lhs, _rhs, _) = target else {
+        let Expression::BinaryCommand(cmd, lhs, rhs, _) = target else {
             return Vec::new();
         };
+        // Ignore slices or conditional selects as there may be legit uses
+        if matches!(&**rhs, Expression::Array(_, _)) || matches!(&**rhs, Expression::Code(_)) {
+            return Vec::new();
+        }
         if !(matches!(cmd, BinaryCommand::Select)
             || matches!(cmd, BinaryCommand::Named(name) if name.eq_ignore_ascii_case("select")))
         {
@@ -148,17 +152,14 @@ impl Code for CodeS81SelectComplicated {
         "using `select` on an array of commands".to_string()
     }
     fn label_message(&self) -> String {
-        "all elements are evaluated".to_string()
+        match self.len {
+            0 | 1 => "Why are you using `select` on a small array???".to_string(),
+            2 => "replace with if/else".to_string(),
+            _ => format!("replace with switch for {} elements", self.len),
+        }
     }
     fn note(&self) -> Option<String> {
-        Some(format!("This array has a relative cost of {}", self.cost))
-    }
-    fn suggestion(&self) -> Option<String> {
-        match self.len {
-            0 | 1 => Some("Why are you using `select` on a small array???".to_string()),
-            2 => Some("Replace with if/else".to_string()),
-            _ => Some(format!("Replace with switch for {} elements", self.len)),
-        }
+        Some(format!("All elements are always evaluated with a relative cost of {}", self.cost))
     }
     fn diagnostic(&self) -> Option<Diagnostic> {
         self.diagnostic.clone()
