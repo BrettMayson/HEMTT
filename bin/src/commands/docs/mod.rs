@@ -51,6 +51,9 @@ pub struct Command {
     #[arg(long, action = clap::ArgAction::SetTrue)]
     /// Only functions with `Public: Yes` in their header
     public: bool,
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    /// Write all documentation to index.md instead of separate addon pages
+    singlepage: bool,
 }
 
 struct Function {
@@ -103,16 +106,23 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
 
     pages.sort_by(|a, b| a.0.cmp(&b.0));
     fs_err::create_dir_all(&cmd.output)?;
-    for (addon, functions) in &pages {
+    if cmd.singlepage {
         fs_err::write(
-            cmd.output.join(format!("{addon}.md")),
-            page::addon(addon, functions),
+            cmd.output.join("index.md"),
+            page::singlepage(ctx.config().name(), &pages),
+        )?;
+    } else {
+        for (addon, functions) in &pages {
+            fs_err::write(
+                cmd.output.join(format!("{addon}.md")),
+                page::addon(addon, functions),
+            )?;
+        }
+        fs_err::write(
+            cmd.output.join("index.md"),
+            page::index(ctx.config().name(), &pages),
         )?;
     }
-    fs_err::write(
-        cmd.output.join("index.md"),
-        page::index(ctx.config().name(), &pages),
-    )?;
     println!(
         "Documented {documented} functions of {} addons in {}",
         pages.len(),
