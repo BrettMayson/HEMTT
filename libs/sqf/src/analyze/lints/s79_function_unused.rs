@@ -110,7 +110,9 @@ impl LintRunner<LintData> for Runner {
                             && is_file_of(&mentioned.file, &name)
                     })
                     // `tests/name.sqf` is not `functions/fnc_name.sqf`
-                    .min_by_key(|mentioned| !mentioned.file.filename().to_lowercase().starts_with("fn"));
+                    .min_by_key(|mentioned| {
+                        !mentioned.file.filename().to_lowercase().starts_with("fn")
+                    });
                 if let Some(own) = file {
                     files
                         .entry(&own.file)
@@ -297,8 +299,10 @@ impl CodeS79FunctionUnused {
     }
 
     fn generate(&self) -> Diagnostic {
-        Diagnostic::from_code(self)
-            .with_label(Label::primary(self.file.clone(), self.name_in_file()).with_message(self.label_message()))
+        Diagnostic::from_code(self).with_label(
+            Label::primary(self.file.clone(), self.name_in_file())
+                .with_message(self.label_message()),
+        )
     }
 
     /// The name of the function in its header, or else the first line

@@ -6,9 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{
-    BinaryCommand, Expression, Statement, analyze::LintData,
-};
+use crate::{BinaryCommand, Expression, Statement, analyze::LintData};
 
 crate::analyze::lint!(LintS44StringConcatFormat);
 
@@ -71,10 +69,9 @@ impl LintRunner<LintData> for Runner {
         };
 
         let expression = match target {
-            Statement::Expression(expression, _) => expression,
-            Statement::AssignLocal(_, expression, _) | Statement::AssignGlobal(_, expression, _) => {
-                expression
-            }
+            Statement::Expression(expression, _)
+            | Statement::AssignLocal(_, expression, _)
+            | Statement::AssignGlobal(_, expression, _) => expression,
         };
 
         let Some((_, best_expr)) = find_best_concat_chain(expression) else {
@@ -107,7 +104,10 @@ fn find_best_concat_chain(expr: &Expression) -> Option<(usize, &Expression)> {
             let lhs_best = find_best_concat_chain(lhs);
             let rhs_best = find_best_concat_chain(rhs);
 
-            let best_child = lhs_best.iter().chain(rhs_best.iter()).max_by_key(|(count, _)| *count);
+            let best_child = lhs_best
+                .iter()
+                .chain(rhs_best.iter())
+                .max_by_key(|(count, _)| *count);
             match best_child {
                 Some((child_count, child_expr)) if *child_count > current_parts => {
                     Some((*child_count, child_expr))
@@ -172,7 +172,7 @@ fn build_format_suggestion(parts: &[String]) -> Option<String> {
 
     let format_string = format_parts.join("");
     let args = placeholders.join(", ");
-    Some(format!("format [\"{format_string}\", {args}]") )
+    Some(format!("format [\"{format_string}\", {args}]"))
 }
 
 #[allow(clippy::module_name_repetitions)]
@@ -215,7 +215,12 @@ impl Code for CodeS44StringConcatFormat {
 
 impl CodeS44StringConcatFormat {
     #[must_use]
-    pub fn new(span: Range<usize>, processed: &Processed, severity: Severity, suggestion: String) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        processed: &Processed,
+        severity: Severity,
+        suggestion: String,
+    ) -> Self {
         Self {
             span,
             severity,
@@ -224,9 +229,6 @@ impl CodeS44StringConcatFormat {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS44StringConcatFormat);

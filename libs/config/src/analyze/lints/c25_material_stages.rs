@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Class, Config, Property, Str, Value};
+use crate::{Class, Config, Property, Str, Value, analyze::LintData};
 
 crate::analyze::lint!(LintC25MaterialStages);
 
@@ -152,7 +152,12 @@ impl LintRunner<LintData> for Runner {
         };
         let mut codes: Codes = Vec::new();
         for property in &target.0 {
-            let Property::Class(Class::Local { name: stage, properties, .. }) = property else {
+            let Property::Class(Class::Local {
+                name: stage,
+                properties,
+                ..
+            }) = property
+            else {
                 continue;
             };
             let Some(texture) = string(properties, "texture") else {
@@ -181,11 +186,11 @@ impl LintRunner<LintData> for Runner {
 
 fn string<'a>(properties: &'a [Property], key: &str) -> Option<&'a Str> {
     properties.iter().find_map(|property| match property {
-        Property::Entry { name, value: Value::Str(value), .. }
-            if name.as_str().eq_ignore_ascii_case(key) =>
-        {
-            Some(value)
-        }
+        Property::Entry {
+            name,
+            value: Value::Str(value),
+            ..
+        } if name.as_str().eq_ignore_ascii_case(key) => Some(value),
         _ => None,
     })
 }
@@ -255,9 +260,6 @@ impl CodeC25MaterialStages {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeC25MaterialStages);

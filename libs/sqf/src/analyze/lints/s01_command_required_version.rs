@@ -3,12 +3,12 @@ use std::{ops::Range, sync::Arc};
 use arma3_wiki::model::Version;
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
+    WorkspacePath,
     lint::{AnyLintRunner, Lint, LintRunner},
     reporting::{Code, Codes, Diagnostic, Label, Processed},
-    WorkspacePath,
 };
 
-use crate::{analyze::LintData, Statements};
+use crate::{Statements, analyze::LintData};
 
 crate::analyze::lint!(LintS01CommandRequiredVersion);
 
@@ -26,7 +26,7 @@ impl Lint<LintData> for LintS01CommandRequiredVersion {
     }
 
     fn documentation(&self) -> &'static str {
-"### Example
+        "### Example
 
 **Incorrect**
 ```hpp
@@ -70,7 +70,13 @@ impl LintRunner<LintData> for Runner {
         let Some(processed) = processed else {
             return Vec::new();
         };
-        let Some(required) = data.addon.as_ref().expect("addon will exist").build_data().required_version() else {
+        let Some(required) = data
+            .addon
+            .as_ref()
+            .expect("addon will exist")
+            .build_data()
+            .required_version()
+        else {
             // TODO what to do here?
             return Vec::new();
         };
@@ -171,7 +177,8 @@ impl CodeS01CommandRequiredVersion {
     }
 
     fn generate_processed(mut self, processed: &Processed) -> Self {
-        let Some(diag) = Diagnostic::from_code_processed(&self, self.span.clone(), processed) else {
+        let Some(diag) = Diagnostic::from_code_processed(&self, self.span.clone(), processed)
+        else {
             return self;
         };
         self.diagnostic = Some(diag.with_label(

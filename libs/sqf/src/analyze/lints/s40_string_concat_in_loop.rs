@@ -2,13 +2,11 @@ use std::{ops::Range, sync::Arc};
 
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
-    lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Label, Processed, Severity, get_span_info},
+    lint::{AnyLintRunner, Lint, LintRunner},
+    reporting::{Code, Codes, Diagnostic, Label, Processed, Severity, get_span_info},
 };
 
-use crate::{
-    BinaryCommand, Expression, Statement, Statements, UnaryCommand,
-    analyze::LintData,
-};
+use crate::{BinaryCommand, Expression, Statement, Statements, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS40StringConcatInLoop);
 
@@ -62,11 +60,7 @@ Repeatedly concatenating a string inside a loop can become very slow for large i
 
     fn default_config(&self) -> LintConfig {
         LintConfig::help().with_options(
-            std::iter::once((
-                "threshold".to_string(),
-                toml::Value::Integer(1000),
-            ))
-            .collect(),
+            std::iter::once(("threshold".to_string(), toml::Value::Integer(1000))).collect(),
         )
     }
 
@@ -112,7 +106,9 @@ impl LintRunner<LintData> for Runner {
             if !is_string_accumulator(target.content(), index, &concat_var) {
                 continue;
             }
-            let Some(declaration_span) = find_variable_declaration_span(target.content(), index, &concat_var) else {
+            let Some(declaration_span) =
+                find_variable_declaration_span(target.content(), index, &concat_var)
+            else {
                 continue;
             };
 
@@ -134,23 +130,35 @@ fn extract_loop_body(statement: &Statement) -> Option<(i64, &Statements)> {
     };
 
     match expression {
-        Expression::BinaryCommand(BinaryCommand::Named(cmd), lhs, rhs, _) if cmd.eq_ignore_ascii_case("do") => {
+        Expression::BinaryCommand(BinaryCommand::Named(cmd), lhs, rhs, _)
+            if cmd.eq_ignore_ascii_case("do") =>
+        {
             let loop_count = match lhs.as_ref() {
-                Expression::UnaryCommand(UnaryCommand::Named(name), _, _) if name.eq_ignore_ascii_case("for") => {
+                Expression::UnaryCommand(UnaryCommand::Named(name), _, _)
+                    if name.eq_ignore_ascii_case("for") =>
+                {
                     parse_for_loop_iterations(lhs.as_ref())
                 }
                 _ => parse_for_loop_iterations(lhs.as_ref()),
             }?;
 
-            let Expression::Code(body) = rhs.as_ref() else { return None };
+            let Expression::Code(body) = rhs.as_ref() else {
+                return None;
+            };
 
             Some((loop_count, body))
         }
-        Expression::BinaryCommand(BinaryCommand::Named(cmd), lhs, rhs, _) if cmd.eq_ignore_ascii_case("forEach") => {
-            let Expression::Code(body) = lhs.as_ref() else { return None };
+        Expression::BinaryCommand(BinaryCommand::Named(cmd), lhs, rhs, _)
+            if cmd.eq_ignore_ascii_case("forEach") =>
+        {
+            let Expression::Code(body) = lhs.as_ref() else {
+                return None;
+            };
             #[allow(clippy::cast_possible_wrap)]
             let loop_count = match rhs.as_ref() {
-                Expression::Array(values, _) | Expression::ConsumableArray(values, _) => values.len() as i64,
+                Expression::Array(values, _) | Expression::ConsumableArray(values, _) => {
+                    values.len() as i64
+                }
                 _ => i64::MAX,
             };
             Some((loop_count, body))
@@ -159,7 +167,11 @@ fn extract_loop_body(statement: &Statement) -> Option<(i64, &Statements)> {
     }
 }
 
-fn find_variable_declaration_span(statements: &[Statement], current_index: usize, variable: &str) -> Option<Range<usize>> {
+fn find_variable_declaration_span(
+    statements: &[Statement],
+    current_index: usize,
+    variable: &str,
+) -> Option<Range<usize>> {
     for statement in statements.iter().take(current_index).rev() {
         match statement {
             Statement::AssignGlobal(name, _, span) | Statement::AssignLocal(name, _, span) => {
@@ -167,13 +179,19 @@ fn find_variable_declaration_span(statements: &[Statement], current_index: usize
                     return Some(span.clone());
                 }
             }
-            Statement::Expression(Expression::UnaryCommand(UnaryCommand::Named(command), rhs, _), _) if command.eq_ignore_ascii_case("private") => {
-                if let Some((declared_var, span)) = collect_declared_variables(rhs).into_iter().find(|(declared_var, _)| declared_var == variable) {
+            Statement::Expression(
+                Expression::UnaryCommand(UnaryCommand::Named(command), rhs, _),
+                _,
+            ) if command.eq_ignore_ascii_case("private") => {
+                if let Some((declared_var, span)) = collect_declared_variables(rhs)
+                    .into_iter()
+                    .find(|(declared_var, _)| declared_var == variable)
+                {
                     let _ = declared_var;
                     return Some(span);
                 }
             }
-            Statement::Expression(_, _) => {},
+            Statement::Expression(_, _) => {}
         }
     }
     None
@@ -181,11 +199,15 @@ fn find_variable_declaration_span(statements: &[Statement], current_index: usize
 
 fn collect_declared_variables(expression: &Expression) -> Vec<(String, Range<usize>)> {
     match expression {
-        Expression::String(name, span, _) if !name.is_empty() => vec![(name.to_string(), span.clone())],
+        Expression::String(name, span, _) if !name.is_empty() => {
+            vec![(name.to_string(), span.clone())]
+        }
         Expression::Array(values, _) => values
             .iter()
             .filter_map(|value| match value {
-                Expression::String(name, span, _) if !name.is_empty() => Some((name.to_string(), span.clone())),
+                Expression::String(name, span, _) if !name.is_empty() => {
+                    Some((name.to_string(), span.clone()))
+                }
                 _ => None,
             })
             .collect(),
@@ -195,17 +217,23 @@ fn collect_declared_variables(expression: &Expression) -> Vec<(String, Range<usi
 
 fn parse_for_loop_iterations(expression: &Expression) -> Option<i64> {
     match expression {
-        Expression::UnaryCommand(UnaryCommand::Named(name), loop_args, _) if name.eq_ignore_ascii_case("for") => {
+        Expression::UnaryCommand(UnaryCommand::Named(name), loop_args, _)
+            if name.eq_ignore_ascii_case("for") =>
+        {
             if let Some(iterations) = parse_bracket_loop_iterations(loop_args.as_ref()) {
                 return Some(iterations);
             }
 
             parse_from_to_loop_iterations(loop_args.as_ref())
         }
-        Expression::BinaryCommand(BinaryCommand::Named(command), lhs, rhs, _) if command.eq_ignore_ascii_case("to") => {
+        Expression::BinaryCommand(BinaryCommand::Named(command), lhs, rhs, _)
+            if command.eq_ignore_ascii_case("to") =>
+        {
             parse_from_to_loop_iterations(expression)
         }
-        Expression::BinaryCommand(BinaryCommand::Named(command), lhs, rhs, _) if command.eq_ignore_ascii_case("from") => {
+        Expression::BinaryCommand(BinaryCommand::Named(command), lhs, rhs, _)
+            if command.eq_ignore_ascii_case("from") =>
+        {
             parse_from_to_loop_iterations(expression)
         }
         _ => None,
@@ -223,7 +251,9 @@ fn parse_bracket_loop_iterations(expression: &Expression) -> Option<i64> {
     let Some(Expression::Code(Statements { content, .. })) = parts.first() else {
         return None;
     };
-    let Some(Statement::AssignGlobal(_, init, _) | Statement::AssignLocal(_, init, _)) = content.first() else {
+    let Some(Statement::AssignGlobal(_, init, _) | Statement::AssignLocal(_, init, _)) =
+        content.first()
+    else {
         return None;
     };
     let init_value = match init {
@@ -234,7 +264,9 @@ fn parse_bracket_loop_iterations(expression: &Expression) -> Option<i64> {
     let Some(Expression::Code(Statements { content, .. })) = parts.get(1) else {
         return None;
     };
-    let Some(Statement::Expression(Expression::BinaryCommand(command, lhs, rhs, _), _)) = content.first() else {
+    let Some(Statement::Expression(Expression::BinaryCommand(command, lhs, rhs, _), _)) =
+        content.first()
+    else {
         return None;
     };
     let limit = match command {
@@ -252,7 +284,9 @@ fn parse_bracket_loop_iterations(expression: &Expression) -> Option<i64> {
     let Some(Expression::Code(Statements { content, .. })) = parts.get(2) else {
         return None;
     };
-    let Some(Statement::AssignGlobal(_, increment, _) | Statement::AssignLocal(_, increment, _)) = content.first() else {
+    let Some(Statement::AssignGlobal(_, increment, _) | Statement::AssignLocal(_, increment, _)) =
+        content.first()
+    else {
         return None;
     };
     let step = match increment {
@@ -317,27 +351,35 @@ fn parse_from_expression(expression: &Expression) -> Option<i64> {
 }
 
 fn find_string_concat_assignment(statements: &Statements) -> Option<(String, Range<usize>)> {
-    statements.content().iter().find_map(|statement| match statement {
-        Statement::AssignGlobal(var, expr, span) | Statement::AssignLocal(var, expr, span) => {
-            is_string_concat_assignment(var, expr).then(|| (var.clone(), span.clone()))
-        }
-        Statement::Expression(_, _) => None,
-    })
+    statements
+        .content()
+        .iter()
+        .find_map(|statement| match statement {
+            Statement::AssignGlobal(var, expr, span) | Statement::AssignLocal(var, expr, span) => {
+                is_string_concat_assignment(var, expr).then(|| (var.clone(), span.clone()))
+            }
+            Statement::Expression(_, _) => None,
+        })
 }
 
 fn is_string_accumulator(statements: &[Statement], current_index: usize, variable: &str) -> bool {
     for statement in statements.iter().take(current_index).rev() {
         match statement {
-            Statement::AssignGlobal(name, expr, _) | Statement::AssignLocal(name, expr, _) if name == variable => {
+            Statement::AssignGlobal(name, expr, _) | Statement::AssignLocal(name, expr, _)
+                if name == variable =>
+            {
                 return is_string_initializer(expr);
             }
-            Statement::Expression(Expression::UnaryCommand(UnaryCommand::Named(command), rhs, _), _) if command.eq_ignore_ascii_case("private")
+            Statement::Expression(
+                Expression::UnaryCommand(UnaryCommand::Named(command), rhs, _),
+                _,
+            ) if command.eq_ignore_ascii_case("private")
                 && collect_declared_variables(rhs)
                     .into_iter()
-                    .any(|(declared_var, _)| declared_var == variable)
-                => {
-                    return false;
-                }
+                    .any(|(declared_var, _)| declared_var == variable) =>
+            {
+                return false;
+            }
             _ => {}
         }
     }
@@ -401,7 +443,8 @@ impl Code for CodeS40StringConcatInLoop {
     }
 
     fn message(&self) -> String {
-        "string concatenation inside a loop can become slow; use an array and joinString instead".to_string()
+        "string concatenation inside a loop can become slow; use an array and joinString instead"
+            .to_string()
     }
 
     fn label_message(&self) -> String {
@@ -439,16 +482,22 @@ impl CodeS40StringConcatInLoop {
     }
 
     fn generate_processed(mut self, processed: &Processed) -> Self {
-        let Some(mut diag) = Diagnostic::from_code_processed(&self, self.concat_span.clone(), processed) else {
+        let Some(mut diag) =
+            Diagnostic::from_code_processed(&self, self.concat_span.clone(), processed)
+        else {
             return self;
         };
         diag = diag.clear_labels();
         if let Some(span) = &self.declaration_span
-            && let Some((file, span)) = get_span_info(span, processed) {
-                diag = diag.with_label(Label::secondary(file, span).with_message("accumulator declaration"));
-            }
+            && let Some((file, span)) = get_span_info(span, processed)
+        {
+            diag = diag
+                .with_label(Label::secondary(file, span).with_message("accumulator declaration"));
+        }
         if let Some((file, span)) = get_span_info(&self.concat_span, processed) {
-            diag = diag.with_label(Label::primary(file, span).with_message("string concatenation in loop"));
+            diag = diag.with_label(
+                Label::primary(file, span).with_message("string concatenation in loop"),
+            );
         }
         self.diagnostic = Some(diag);
         self

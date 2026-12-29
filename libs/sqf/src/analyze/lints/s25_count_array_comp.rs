@@ -1,6 +1,6 @@
 use crate::{
-    analyze::{inspector::Issue, LintData},
     Statements,
+    analyze::{LintData, inspector::Issue},
 };
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
@@ -66,7 +66,8 @@ impl LintRunner<LintData> for Runner {
         let mut errors: Codes = Vec::new();
         for issue in target.issues() {
             if let Issue::CountArrayComparison(equal_zero, range, variable, input_span) = issue {
-                let original_source = crate::analyze::recover_original_source(processed, input_span.start);
+                let original_source =
+                    crate::analyze::recover_original_source(processed, input_span.start);
                 errors.push(Arc::new(CodeS25CountArrayComp::new(
                     range.to_owned(),
                     equal_zero.to_owned(),
@@ -146,8 +147,6 @@ impl CodeS25CountArrayComp {
         }
         .generate_processed(processed)
     }
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS25CountArrayComp);

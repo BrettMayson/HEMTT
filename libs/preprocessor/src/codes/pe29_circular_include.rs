@@ -1,6 +1,9 @@
 use std::sync::Arc;
 
-use hemtt_workspace::{reporting::{Code, Diagnostic, Label, Token}, WorkspacePath};
+use hemtt_workspace::{
+    WorkspacePath,
+    reporting::{Code, Diagnostic, Label, Token},
+};
 
 use crate::Error;
 
@@ -24,15 +27,16 @@ impl Code for CircularInclude {
         let first = self.token.first()?;
         let last = self.token.last()?;
         Some(
-            Diagnostic::new(self.ident(), self.message()).with_label(
-                Label::primary(
-                    first.position().path().clone(),
-                    first.position().span().start..last.position().span().end,
+            Diagnostic::new(self.ident(), self.message())
+                .with_label(
+                    Label::primary(
+                        first.position().path().clone(),
+                        first.position().span().start..last.position().span().end,
+                    )
+                    .with_message(self.label_message()),
                 )
-                .with_message(self.label_message()),
-            ).with_note(
-                format!(
-                        "include stack: {}",
+                .with_note(format!(
+                    "include stack: {}",
                     if self.stack.len() > 1 {
                         format!(
                             "\n ┬ {}\n ╰ {}",
@@ -43,13 +47,16 @@ impl Code for CircularInclude {
                                 .collect::<Vec<String>>()
                                 .join("\n ├ ")
                                 .as_str(),
-                            self.stack.last().map_or_default(std::string::ToString::to_string)
+                            self.stack
+                                .last()
+                                .map_or_default(std::string::ToString::to_string)
                         )
                     } else {
-                        self.stack.first().map_or_default(std::string::ToString::to_string)
+                        self.stack
+                            .first()
+                            .map_or_default(std::string::ToString::to_string)
                     }
-                )
-            )
+                )),
         )
     }
 }

@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Severity},
 };
 
-use crate::{analyze::LintData, Project};
+use crate::{Project, analyze::LintData};
 
 crate::analyze::lint!(LintL05UnknownLanguage);
 
@@ -92,11 +92,7 @@ impl Code for CodeStringtableUnknownLanguage {
 
 impl CodeStringtableUnknownLanguage {
     #[must_use]
-    pub fn new(
-        path: String,
-        unknown_info: String,
-        severity: Severity,
-    ) -> Self {
+    pub fn new(path: String, unknown_info: String, severity: Severity) -> Self {
         Self {
             path,
             unknown_info,

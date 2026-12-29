@@ -3,7 +3,7 @@ use std::sync::Arc;
 use hemtt_common::similar_values;
 use hemtt_workspace::reporting::{Code, Token};
 
-use crate::{processor::pragma::Flag, Error};
+use crate::{Error, processor::pragma::Flag};
 
 #[allow(unused)]
 /// An unknown `#pragma hemtt flag` code

@@ -7,7 +7,7 @@ use hemtt_workspace::{
 };
 use indexmap::IndexMap;
 
-use crate::{analyze::LintData, Class, Config, Property};
+use crate::{Class, Config, Property, analyze::LintData};
 
 crate::analyze::lint!(LintC04ExternalMissing);
 

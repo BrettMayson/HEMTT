@@ -3,7 +3,7 @@ use std::{
     io::Write,
     path::Path,
     rc::Rc,
-    sync::{atomic::AtomicU16, Arc, Once},
+    sync::{Arc, Once, atomic::AtomicU16},
 };
 
 use hemtt_common::config::{LintConfig, ProjectConfig, RuntimeArguments};
@@ -13,7 +13,7 @@ use hemtt_workspace::{
 };
 use indexmap::IndexMap;
 
-use crate::{analyze::LintData, Class, Config, Property};
+use crate::{Class, Config, Property, analyze::LintData};
 
 const PATH: &str = ".hemttout/unused_external_classes.txt";
 
@@ -84,17 +84,19 @@ impl LintRunner<LintData> for Runner {
         }));
         check(&target.0, &root);
         let mut file = if Path::new(PATH).exists() {
-            Some(match fs_err::OpenOptions::new()
-                .append(true)
-                .create(true)
-                .open(PATH)
-            {
-                Ok(file) => file,
-                Err(e) => {
-                    eprintln!("Failed to open {PATH}: {e}");
-                    return vec![];
-                }
-            })
+            Some(
+                match fs_err::OpenOptions::new()
+                    .append(true)
+                    .create(true)
+                    .open(PATH)
+                {
+                    Ok(file) => file,
+                    Err(e) => {
+                        eprintln!("Failed to open {PATH}: {e}");
+                        return vec![];
+                    }
+                },
+            )
         } else {
             None
         };
@@ -159,8 +161,8 @@ impl ClassNode {
                         "{} - {}:{}:{}",
                         name.as_str(),
                         pos.path().as_str().trim_start_matches('/'),
-                        pos.start().1 .0,
-                        pos.start().1 .1 + 1,
+                        pos.start().1.0,
+                        pos.start().1.1 + 1,
                     )
                 {
                     eprintln!("Failed to write to {PATH}: {e}");

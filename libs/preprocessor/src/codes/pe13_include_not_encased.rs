@@ -44,7 +44,8 @@ impl Code for IncludeNotEncased {
             "{}{}{}",
             wrapper,
             self.path
-                .iter().filter(|t| !t.symbol().is_single_quote())
+                .iter()
+                .filter(|t| !t.symbol().is_single_quote())
                 .map(|t| t.symbol().to_string())
                 .collect::<String>(),
             wrapper

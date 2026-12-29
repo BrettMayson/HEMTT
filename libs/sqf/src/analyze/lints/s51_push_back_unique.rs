@@ -103,15 +103,16 @@ fn check(target: &Expression, processed: &Processed, config: &LintConfig) -> Vec
     };
 
     // the array searched has to be the array pushed to, and the value likewise
-    if !expressions_match(haystack, array)
-        || !expressions_match(needle, value)
-    {
+    if !expressions_match(haystack, array) || !expressions_match(needle, value) {
         return codes;
     }
 
     // the condition is for more than this with other macros
     if let Expression::Code(code) = &**code
-        && processed.left_out(code.block_span(processed)).next().is_some()
+        && processed
+            .left_out(code.block_span(processed))
+            .next()
+            .is_some()
     {
         return codes;
     }
@@ -152,8 +153,10 @@ fn as_push(expr: &Expression) -> Option<(&Expression, &Expression, bool)> {
     if statements.content().len() != 1 {
         return None;
     }
-    let Statement::Expression(Expression::BinaryCommand(BinaryCommand::Named(name), array, value, _), _) =
-        &statements.content()[0]
+    let Statement::Expression(
+        Expression::BinaryCommand(BinaryCommand::Named(name), array, value, _),
+        _,
+    ) = &statements.content()[0]
     else {
         return None;
     };
@@ -243,12 +246,9 @@ impl CodeS51PushBackUnique {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS51PushBackUnique);
 
 /// Check if two expressions match, considering variables and numbers
 fn expressions_match(expr1: &Expression, expr2: &Expression) -> bool {

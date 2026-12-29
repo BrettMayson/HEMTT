@@ -4,8 +4,8 @@ use hemtt_common::similar_values;
 use hemtt_workspace::reporting::{Code, Token};
 
 use crate::{
-    processor::pragma::{LINT_GROUPS, Suppress},
     Error,
+    processor::pragma::{LINT_GROUPS, Suppress},
 };
 
 #[allow(unused)]
@@ -39,7 +39,9 @@ impl Code for PragmaInvalidSuppress {
     fn help(&self) -> Option<String> {
         let code = self.token.to_string();
         if LINT_GROUPS.contains(&code.as_str()) {
-            return Some(format!("add the name of a lint, like `{code}.name_of_lint`"));
+            return Some(format!(
+                "add the name of a lint, like `{code}.name_of_lint`"
+            ));
         }
         let similar = similar_values(code.as_str(), Suppress::as_slice());
         if similar.is_empty() {

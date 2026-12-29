@@ -75,12 +75,13 @@ impl LintRunner<LintData> for Runner {
         let Expression::BinaryCommand(BinaryCommand::Named(cmd), lhs, _, _) = target else {
             return Vec::new();
         };
-        
+
         if !cmd.eq_ignore_ascii_case("do") {
             return Vec::new();
         }
 
-        let Expression::UnaryCommand(UnaryCommand::Named(unary_cmd), lhs, for_span) = lhs.as_ref() else {
+        let Expression::UnaryCommand(UnaryCommand::Named(unary_cmd), lhs, for_span) = lhs.as_ref()
+        else {
             return Vec::new();
         };
         if !unary_cmd.eq_ignore_ascii_case("for") {
@@ -93,21 +94,33 @@ impl LintRunner<LintData> for Runner {
         };
 
         // First part is AssignGlobal
-        let Some(Expression::Code(Statements { content: statements, .. })) = parts.first() else {
+        let Some(Expression::Code(Statements {
+            content: statements,
+            ..
+        })) = parts.first()
+        else {
             return Vec::new();
         };
         if statements.len() != 1 {
             return Vec::new();
         }
-        let Some(Statement::AssignGlobal(variable, Expression::Number(from, _), _)) = statements.first() else {
+        let Some(Statement::AssignGlobal(variable, Expression::Number(from, _), _)) =
+            statements.first()
+        else {
             return Vec::new();
         };
 
         // Second part is a comparison
-        let Some(Expression::Code(Statements { content: statements, .. })) = parts.get(1) else {
+        let Some(Expression::Code(Statements {
+            content: statements,
+            ..
+        })) = parts.get(1)
+        else {
             return Vec::new();
         };
-        let [Statement::Expression(Expression::BinaryCommand(comparison, compared, limit, _), _)] = statements.as_slice() else {
+        let [Statement::Expression(Expression::BinaryCommand(comparison, compared, limit, _), _)] =
+            statements.as_slice()
+        else {
             return Vec::new();
         };
         let Expression::Number(limit, _) = limit.as_ref() else {
@@ -115,10 +128,21 @@ impl LintRunner<LintData> for Runner {
         };
 
         // Third part is an increment
-        let Some(Expression::Code(Statements { content: statements, .. })) = parts.get(2) else {
+        let Some(Expression::Code(Statements {
+            content: statements,
+            ..
+        })) = parts.get(2)
+        else {
             return Vec::new();
         };
-        let [Statement::AssignGlobal(assigned, Expression::BinaryCommand(operation, changed, step, _), _)] = statements.as_slice() else {
+        let [
+            Statement::AssignGlobal(
+                assigned,
+                Expression::BinaryCommand(operation, changed, step, _),
+                _,
+            ),
+        ] = statements.as_slice()
+        else {
             return Vec::new();
         };
         let Expression::Number(step, _) = step.as_ref() else {
@@ -131,10 +155,11 @@ impl LintRunner<LintData> for Runner {
         };
 
         // All three parts need to be about the same variable
-        let is_variable = |expression: &Expression| {
-            matches!(expression, Expression::Variable(name, _) if name.eq_ignore_ascii_case(variable))
-        };
-        if !assigned.eq_ignore_ascii_case(variable) || !is_variable(compared) || !is_variable(changed) {
+        let is_variable = |expression: &Expression| matches!(expression, Expression::Variable(name, _) if name.eq_ignore_ascii_case(variable));
+        if !assigned.eq_ignore_ascii_case(variable)
+            || !is_variable(compared)
+            || !is_variable(changed)
+        {
             return Vec::new();
         }
 
@@ -142,17 +167,15 @@ impl LintRunner<LintData> for Runner {
             return Vec::new();
         };
 
-        vec![
-            Arc::new(CodeS42ForRange::new(
-                span_start..target.span().end,
-                processed,
-                config.severity(),
-                variable.clone(),
-                from.0,
-                to,
-                step,
-            ))
-        ]
+        vec![Arc::new(CodeS42ForRange::new(
+            span_start..target.span().end,
+            processed,
+            config.severity(),
+            variable.clone(),
+            from.0,
+            to,
+            step,
+        ))]
     }
 }
 
@@ -219,15 +242,17 @@ impl Code for CodeS42ForRange {
 
     fn suggestion(&self) -> Option<String> {
         if (self.step - 1.0).abs() < f32::EPSILON {
-            Some(format!("for \"{}\" from {} to {} do", self.variable, self.from, self.to))
+            Some(format!(
+                "for \"{}\" from {} to {} do",
+                self.variable, self.from, self.to
+            ))
         } else {
-            Some(format!("for \"{}\" from {} to {} step {} do", self.variable, self.from, self.to, self.step))
+            Some(format!(
+                "for \"{}\" from {} to {} step {} do",
+                self.variable, self.from, self.to, self.step
+            ))
         }
     }
-
-    // fn help(&self) -> Option<String> {
-    //     Some("remove `_this` from the call".to_string())
-    // }
 
     fn diagnostic(&self) -> Option<Diagnostic> {
         self.diagnostic.clone()
@@ -236,7 +261,15 @@ impl Code for CodeS42ForRange {
 
 impl CodeS42ForRange {
     #[must_use]
-    pub fn new(span: Range<usize>, processed: &Processed, severity: Severity, variable: String, from: f32, to: f32, step: f32) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        processed: &Processed,
+        severity: Severity,
+        variable: String,
+        from: f32,
+        to: f32,
+        step: f32,
+    ) -> Self {
         Self {
             span,
             severity,
@@ -248,9 +281,6 @@ impl CodeS42ForRange {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS42ForRange);

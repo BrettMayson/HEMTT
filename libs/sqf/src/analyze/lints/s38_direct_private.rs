@@ -2,13 +2,11 @@ use std::{ops::Range, sync::Arc};
 
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
-    lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Label, Processed, Severity, get_span_info},
+    lint::{AnyLintRunner, Lint, LintRunner},
+    reporting::{Code, Codes, Diagnostic, Label, Processed, Severity, get_span_info},
 };
 
-use crate::{
-    Expression, Statement, UnaryCommand,
-    analyze::LintData,
-};
+use crate::{Expression, Statement, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS38DirectPrivate);
 
@@ -76,12 +74,19 @@ impl LintRunner<LintData> for Runner {
 
         for statement in target.content() {
             match statement {
-                Statement::Expression(Expression::UnaryCommand(UnaryCommand::Named(cname), rhs, _), _) if cname.eq_ignore_ascii_case("private") => {
+                Statement::Expression(
+                    Expression::UnaryCommand(UnaryCommand::Named(cname), rhs, _),
+                    _,
+                ) if cname.eq_ignore_ascii_case("private") => {
                     pending.extend(collect_declared_variables(rhs));
                 }
                 Statement::AssignGlobal(var, _, assignment_span)
                 | Statement::AssignLocal(var, _, assignment_span) => {
-                    if let Some((declared_var, declaration_span)) = pending.iter().find_map(|(name, span)| (name == var).then_some((name.clone(), span.clone()))) {
+                    if let Some((declared_var, declaration_span)) =
+                        pending.iter().find_map(|(name, span)| {
+                            (name == var).then_some((name.clone(), span.clone()))
+                        })
+                    {
                         // with other macros it is assigned somewhere else
                         if processed.is_there_with(assignment_span.start, declaration_span.start) {
                             codes.push(Arc::new(CodeS38DirectPrivate::new(
@@ -95,7 +100,7 @@ impl LintRunner<LintData> for Runner {
                         pending.retain(|(name, _)| name != var);
                     }
                 }
-                Statement::Expression(_, _) => {},
+                Statement::Expression(_, _) => {}
             }
         }
 
@@ -105,11 +110,15 @@ impl LintRunner<LintData> for Runner {
 
 fn collect_declared_variables(expression: &Expression) -> Vec<(String, Range<usize>)> {
     match expression {
-        Expression::String(name, span, _) if !name.is_empty() => vec![(name.to_string(), span.clone())],
+        Expression::String(name, span, _) if !name.is_empty() => {
+            vec![(name.to_string(), span.clone())]
+        }
         Expression::Array(values, _) => values
             .iter()
             .filter_map(|value| match value {
-                Expression::String(name, span, _) if !name.is_empty() => Some((name.to_string(), span.clone())),
+                Expression::String(name, span, _) if !name.is_empty() => {
+                    Some((name.to_string(), span.clone()))
+                }
                 _ => None,
             })
             .collect(),
@@ -140,7 +149,10 @@ impl Code for CodeS38DirectPrivate {
     }
 
     fn message(&self) -> String {
-        format!("use `private {} = <value>` instead of declaring then assigning", self.variable)
+        format!(
+            "use `private {} = <value>` instead of declaring then assigning",
+            self.variable
+        )
     }
 
     fn label_message(&self) -> String {
@@ -180,7 +192,9 @@ impl CodeS38DirectPrivate {
     }
 
     fn generate_processed(mut self, processed: &Processed) -> Self {
-        let Some(mut diag) = Diagnostic::from_code_processed(&self, self.assignment_span.clone(), processed) else {
+        let Some(mut diag) =
+            Diagnostic::from_code_processed(&self, self.assignment_span.clone(), processed)
+        else {
             return self;
         };
         diag = diag.clear_labels();

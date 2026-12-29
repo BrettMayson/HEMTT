@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use hemtt_common::config::{LintConfig, ProjectConfig};
 use hemtt_workspace::{
-    lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Processed, Severity},
+    lint::{AnyLintRunner, Lint, LintRunner},
+    reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Class, Config, Property};
+use crate::{Class, Config, Property, analyze::LintData};
 
 crate::analyze::lint!(LintC19StandardCase);
 
@@ -84,18 +85,18 @@ fn check(config: &LintConfig, properties: &[Property], processed: &Processed) ->
                     codes.extend(check(config, properties, processed));
                 }
                 Class::External { name } => {
-                    if let Some(correct_case) =
-                        STANDARD_CLASSES.iter().find(|&&class| {
-                            class.eq_ignore_ascii_case(&name.value)
-                        })
-                        && &name.value != correct_case {
-                            codes.push(Arc::new(CodeC19StandardCase::new(
-                                config.severity(),
-                                c.clone(),
-                                correct_case.to_string(),
-                                processed,
-                            )));
-                        }
+                    if let Some(correct_case) = STANDARD_CLASSES
+                        .iter()
+                        .find(|&&class| class.eq_ignore_ascii_case(&name.value))
+                        && &name.value != correct_case
+                    {
+                        codes.push(Arc::new(CodeC19StandardCase::new(
+                            config.severity(),
+                            c.clone(),
+                            correct_case.to_string(),
+                            processed,
+                        )));
+                    }
                 }
                 Class::Local {
                     name,
@@ -103,18 +104,18 @@ fn check(config: &LintConfig, properties: &[Property], processed: &Processed) ->
                     properties,
                     err_missing_braces: _,
                 } => {
-                    if let Some(correct_case) =
-                        STANDARD_CLASSES.iter().find(|&&class| {
-                            class.eq_ignore_ascii_case(&name.value)
-                        })
-                        && &name.value != correct_case {
-                            codes.push(Arc::new(CodeC19StandardCase::new(
-                                config.severity(),
-                                c.clone(),
-                                correct_case.to_string(),
-                                processed,
-                            )));
-                        }
+                    if let Some(correct_case) = STANDARD_CLASSES
+                        .iter()
+                        .find(|&&class| class.eq_ignore_ascii_case(&name.value))
+                        && &name.value != correct_case
+                    {
+                        codes.push(Arc::new(CodeC19StandardCase::new(
+                            config.severity(),
+                            c.clone(),
+                            correct_case.to_string(),
+                            processed,
+                        )));
+                    }
                     codes.extend(check(config, properties, processed));
                 }
             }
@@ -166,7 +167,12 @@ impl Code for CodeC19StandardCase {
 
 impl CodeC19StandardCase {
     #[must_use]
-    pub fn new(severity: Severity, class: Class, correct_case: String, processed: &Processed) -> Self {
+    pub fn new(
+        severity: Severity,
+        class: Class,
+        correct_case: String,
+        processed: &Processed,
+    ) -> Self {
         Self {
             severity,
             class,

@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression};
+use crate::{BinaryCommand, Expression, analyze::LintData};
 
 crate::analyze::lint!(LintS39ReplacedFunctions);
 
@@ -56,15 +56,39 @@ pub enum ReplacedShaped {
 }
 
 const REPLACED_FUNCTIONS: &[(&str, &str, ReplacedShaped)] = &[
-    ("BIS_fnc_selectRandom", "selectRandom", ReplacedShaped::Unary),
-    ("BIS_fnc_selectRandomWeighted", "selectRandomWeighted", ReplacedShaped::Unary),
+    (
+        "BIS_fnc_selectRandom",
+        "selectRandom",
+        ReplacedShaped::Unary,
+    ),
+    (
+        "BIS_fnc_selectRandomWeighted",
+        "selectRandomWeighted",
+        ReplacedShaped::Unary,
+    ),
     ("BIS_fnc_areEqual", "isEqualTo", ReplacedShaped::Binary),
-    ("BIS_fnc_vectorMultiply", "vectorMultiply", ReplacedShaped::Binary),
-    ("BIS_fnc_vectorDivide", "vectorDivide", ReplacedShaped::Binary),
+    (
+        "BIS_fnc_vectorMultiply",
+        "vectorMultiply",
+        ReplacedShaped::Binary,
+    ),
+    (
+        "BIS_fnc_vectorDivide",
+        "vectorDivide",
+        ReplacedShaped::Binary,
+    ),
     ("BIS_fnc_vectorAdd", "vectorAdd", ReplacedShaped::Binary),
-    ("BIS_fnc_vectorSubtract", "vectorSubtract", ReplacedShaped::Binary),
+    (
+        "BIS_fnc_vectorSubtract",
+        "vectorSubtract",
+        ReplacedShaped::Binary,
+    ),
     ("BIS_fnc_vectorDiff", "vectorDiff", ReplacedShaped::Binary),
-    ("BIS_fnc_linearConversion", "linearConversion", ReplacedShaped::Unary),
+    (
+        "BIS_fnc_linearConversion",
+        "linearConversion",
+        ReplacedShaped::Unary,
+    ),
     ("BIS_fnc_param", "param", ReplacedShaped::Unary),
     ("BIS_fnc_paramIn", "param", ReplacedShaped::Unary),
     ("BIS_fnc_MP", "remoteExec", ReplacedShaped::Unary),
@@ -100,7 +124,7 @@ impl LintRunner<LintData> for Runner {
         let Expression::BinaryCommand(BinaryCommand::Named(cmd), lhs, rhs, _) = target else {
             return Vec::new();
         };
-        
+
         if !cmd.eq_ignore_ascii_case("call") {
             return Vec::new();
         }
@@ -109,7 +133,10 @@ impl LintRunner<LintData> for Runner {
             return Vec::new();
         };
 
-        let Some((_, replacement, shape)) = REPLACED_FUNCTIONS.iter().find(|(name, _, _)| name.eq_ignore_ascii_case(function_name)) else {
+        let Some((_, replacement, shape)) = REPLACED_FUNCTIONS
+            .iter()
+            .find(|(name, _, _)| name.eq_ignore_ascii_case(function_name))
+        else {
             return Vec::new();
         };
 
@@ -135,7 +162,7 @@ impl LintRunner<LintData> for Runner {
                     rhs,
                     lhs_span,
                 )
-            },
+            }
         };
 
         vec![Arc::new(CodeS39ReplacedFunctions::new(
@@ -196,7 +223,13 @@ impl Code for CodeS39ReplacedFunctions {
 
 impl CodeS39ReplacedFunctions {
     #[must_use]
-    pub fn new(span: Range<usize>, processed: &Processed, severity: Severity, replacement: String, replacement_cmd: String) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        processed: &Processed,
+        severity: Severity,
+        replacement: String,
+        replacement_cmd: String,
+    ) -> Self {
         Self {
             span,
             severity,
@@ -206,9 +239,6 @@ impl CodeS39ReplacedFunctions {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS39ReplacedFunctions);

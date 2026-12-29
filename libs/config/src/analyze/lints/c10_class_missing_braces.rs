@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Diagnostic, Processed},
 };
 
-use crate::{analyze::LintData, Class, Property};
+use crate::{Class, Property, analyze::LintData};
 
 crate::analyze::lint!(LintC10ClassMissingBraces);
 
@@ -24,7 +24,7 @@ impl Lint<LintData> for LintC10ClassMissingBraces {
     }
 
     fn documentation(&self) -> &'static str {
-"### Example
+        "### Example
 
 **Incorrect**
 ```hpp
@@ -75,13 +75,21 @@ impl LintRunner<LintData> for Runner {
         let Some(processed) = processed else {
             return vec![];
         };
-        if let Property::Class(Class::Local { err_missing_braces, parent, .. }) = target
-            && *err_missing_braces {
-                return vec![Arc::new(Code10ClassMissingBraces::new(
-                    parent.clone().expect("parent must be present for err_missing_braces").span,
-                    processed,
-                ))];
-            }
+        if let Property::Class(Class::Local {
+            err_missing_braces,
+            parent,
+            ..
+        }) = target
+            && *err_missing_braces
+        {
+            return vec![Arc::new(Code10ClassMissingBraces::new(
+                parent
+                    .clone()
+                    .expect("parent must be present for err_missing_braces")
+                    .span,
+                processed,
+            ))];
+        }
         vec![]
     }
 }

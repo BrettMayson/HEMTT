@@ -1,9 +1,12 @@
 use std::sync::Arc;
 
 use hemtt_common::config::LintConfig;
-use hemtt_workspace::{lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Severity}};
+use hemtt_workspace::{
+    lint::{AnyLintRunner, Lint, LintRunner},
+    reporting::{Code, Codes, Diagnostic, Severity},
+};
 
-use crate::{analyze::LintData, Project};
+use crate::{Project, analyze::LintData};
 
 crate::analyze::lint!(LintL01Sorted);
 

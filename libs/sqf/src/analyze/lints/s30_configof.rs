@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression, NularCommand, UnaryCommand};
+use crate::{BinaryCommand, Expression, NularCommand, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS30ConfigOf);
 
@@ -66,21 +66,34 @@ impl LintRunner<LintData> for Runner {
         let Some(processed) = processed else {
             return Vec::new();
         };
-        let Expression::BinaryCommand(BinaryCommand::ConfigPath | BinaryCommand::Div, lhs, rhs, _) = target else {
+        let Expression::BinaryCommand(BinaryCommand::ConfigPath | BinaryCommand::Div, lhs, rhs, _) =
+            target
+        else {
             return Vec::new();
         };
 
-        if let Expression::UnaryCommand(UnaryCommand::Named(rhs_cmd), rhs_rhs, _ ) = &**rhs
-        && rhs_cmd.eq_ignore_ascii_case("typeof")
-        && let Expression::BinaryCommand(BinaryCommand::ConfigPath | BinaryCommand::Div, lhs_lhs, lhs_rhs, _) = &**lhs
-        && let Expression::NularCommand(NularCommand { name }, _) = lhs_lhs.as_ref()
-        && name.eq_ignore_ascii_case("configfile")
-        && let Expression::String(str, _, _) = lhs_rhs.as_ref()
-        && (str.eq_ignore_ascii_case("cfgvehicles") || str.eq_ignore_ascii_case("cfgammo"))
-    {
-        let original = crate::analyze::recover_original_source(processed, rhs_rhs.span().start);
-        return vec![Arc::new(CodeS30ConfigOf::new(rhs_rhs.source(false), lhs_lhs.full_span().start .. rhs_rhs.full_span().end, processed, config.severity(), original))];
-    }
+        if let Expression::UnaryCommand(UnaryCommand::Named(rhs_cmd), rhs_rhs, _) = &**rhs
+            && rhs_cmd.eq_ignore_ascii_case("typeof")
+            && let Expression::BinaryCommand(
+                BinaryCommand::ConfigPath | BinaryCommand::Div,
+                lhs_lhs,
+                lhs_rhs,
+                _,
+            ) = &**lhs
+            && let Expression::NularCommand(NularCommand { name }, _) = lhs_lhs.as_ref()
+            && name.eq_ignore_ascii_case("configfile")
+            && let Expression::String(str, _, _) = lhs_rhs.as_ref()
+            && (str.eq_ignore_ascii_case("cfgvehicles") || str.eq_ignore_ascii_case("cfgammo"))
+        {
+            let original = crate::analyze::recover_original_source(processed, rhs_rhs.span().start);
+            return vec![Arc::new(CodeS30ConfigOf::new(
+                rhs_rhs.source(false),
+                lhs_lhs.full_span().start..rhs_rhs.full_span().end,
+                processed,
+                config.severity(),
+                original,
+            ))];
+        }
         Vec::new()
     }
 }
@@ -108,7 +121,10 @@ impl Code for CodeS30ConfigOf {
     }
 
     fn message(&self) -> String {
-        format!("use configOf instead of typeOf with configFile for variable `{}`", self.variable)
+        format!(
+            "use configOf instead of typeOf with configFile for variable `{}`",
+            self.variable
+        )
     }
 
     fn label_message(&self) -> String {
@@ -117,7 +133,14 @@ impl Code for CodeS30ConfigOf {
 
     fn suggestion(&self) -> Option<String> {
         let to_suggest = self.original_source.as_ref().unwrap_or(&self.variable);
-        Some(format!("configOf {}", if to_suggest.contains(' ') { format!("({to_suggest})") } else { to_suggest.clone() }))
+        Some(format!(
+            "configOf {}",
+            if to_suggest.contains(' ') {
+                format!("({to_suggest})")
+            } else {
+                to_suggest.clone()
+            }
+        ))
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {
@@ -127,7 +150,13 @@ impl Code for CodeS30ConfigOf {
 
 impl CodeS30ConfigOf {
     #[must_use]
-    pub fn new(variable: String, span: Range<usize>, processed: &Processed, severity: Severity, original_source: Option<String>) -> Self {
+    pub fn new(
+        variable: String,
+        span: Range<usize>,
+        processed: &Processed,
+        severity: Severity,
+        original_source: Option<String>,
+    ) -> Self {
         Self {
             variable,
             span,
@@ -137,9 +166,6 @@ impl CodeS30ConfigOf {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS30ConfigOf);

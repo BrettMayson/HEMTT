@@ -6,9 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{
-    BinaryCommand, Expression, Statement, Statements, analyze::LintData,
-};
+use crate::{BinaryCommand, Expression, Statement, Statements, analyze::LintData};
 
 use super::s76_delete_each::single_command;
 
@@ -75,7 +73,8 @@ impl LintRunner<LintData> for Runner {
         let Some(processed) = processed else {
             return Vec::new();
         };
-        let Statement::Expression(expression, _) = target else { // skip assignements
+        let Statement::Expression(expression, _) = target else {
+            // skip assignements
             return Vec::new();
         };
         let Expression::BinaryCommand(BinaryCommand::Named(command), lhs, _, _) = expression else {
@@ -157,9 +156,6 @@ impl CodeS41ForeachApply {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS41ForeachApply);

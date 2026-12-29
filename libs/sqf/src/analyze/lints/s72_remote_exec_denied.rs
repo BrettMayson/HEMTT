@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
-use hemtt_common::config::{LintConfig, ProjectConfig, RuntimeArguments, LintEnabled};
+use hemtt_common::config::{LintConfig, LintEnabled, ProjectConfig, RuntimeArguments};
 use hemtt_workspace::{
-    addons::Addon,
-    remote_exec::{Denied, RemoteExecCall, RemoteExecRules},
     WorkspacePath,
+    addons::Addon,
     lint::{AnyLintRunner, Lint, LintRunner},
+    remote_exec::{Denied, RemoteExecCall, RemoteExecRules},
     reporting::{Code, Codes, Diagnostic, Label, Processed, Severity},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression, UnaryCommand};
+use crate::{BinaryCommand, Expression, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS72RemoteExecDenied);
 
@@ -88,8 +88,7 @@ impl LintRunner<LintData> for Runner {
         let Some(Expression::String(name, span, _)) = name else {
             return Vec::new();
         };
-        let (Some(start), Some(end)) =
-            (processed.mapping(span.start), processed.mapping(span.end))
+        let (Some(start), Some(end)) = (processed.mapping(span.start), processed.mapping(span.end))
         else {
             return Vec::new();
         };
@@ -183,7 +182,10 @@ fn denied(
         })
         .collect();
     let used = if mission.is_empty() {
-        rules.iter().filter(|(folder, _)| folder.is_none()).collect()
+        rules
+            .iter()
+            .filter(|(folder, _)| folder.is_none())
+            .collect()
     } else {
         mission
     };
@@ -219,7 +221,10 @@ impl Code for CodeS72RemoteExecDenied {
         self.severity
     }
     fn message(&self) -> String {
-        format!("clients are not allowed to remotely execute `{}`", self.name)
+        format!(
+            "clients are not allowed to remotely execute `{}`",
+            self.name
+        )
     }
     fn label_message(&self) -> String {
         match self.denied {
@@ -231,7 +236,11 @@ impl Code for CodeS72RemoteExecDenied {
         .to_string()
     }
     fn note(&self) -> Option<String> {
-        let list = if self.is_command { "Commands" } else { "Functions" };
+        let list = if self.is_command {
+            "Commands"
+        } else {
+            "Functions"
+        };
         Some(match self.denied {
             Denied::Disabled => format!("`CfgRemoteExec >> {list}` has `mode = 0`"),
             Denied::NotListed => format!("it is not in `CfgRemoteExec >> {list}`"),
@@ -258,9 +267,10 @@ impl CodeS72RemoteExecDenied {
             severity,
             diagnostic: None,
         };
-        code.diagnostic = Some(Diagnostic::from_code(&code).with_label(
-            Label::primary(call.file, call.span).with_message(code.label_message()),
-        ));
+        code.diagnostic =
+            Some(Diagnostic::from_code(&code).with_label(
+                Label::primary(call.file, call.span).with_message(code.label_message()),
+            ));
         code
     }
 }

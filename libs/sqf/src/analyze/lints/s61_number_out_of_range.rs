@@ -148,8 +148,9 @@ impl CodeS61NumberOutOfRange {
             diagnostic: None,
         };
         code.diagnostic =
-            Diagnostic::from_code_processed(&code, code.value.value.full_span(), processed)
-                .map(|diagnostic| super::s60_unknown_value::with_use(diagnostic, &code.value, processed));
+            Diagnostic::from_code_processed(&code, code.value.value.full_span(), processed).map(
+                |diagnostic| super::s60_unknown_value::with_use(diagnostic, &code.value, processed),
+            );
         code
     }
 }

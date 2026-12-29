@@ -118,10 +118,7 @@ impl IfIncompatibleType {
         right: &(Arc<Vec<Arc<Token>>>, bool),
     ) -> Self {
         Self {
-            left: (
-                left.0.iter().map(|t| t.as_ref().clone()).collect(),
-                left.1,
-            ),
+            left: (left.0.iter().map(|t| t.as_ref().clone()).collect(), left.1),
             operator: operator.into_iter().map(|t| t.as_ref().clone()).collect(),
             right: (
                 right.0.iter().map(|t| t.as_ref().clone()).collect(),

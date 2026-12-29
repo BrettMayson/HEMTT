@@ -1,9 +1,12 @@
 use std::{ops::Range, sync::Arc};
 
 use hemtt_common::config::LintConfig;
-use hemtt_workspace::{lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Processed, Severity}};
+use hemtt_workspace::{
+    lint::{AnyLintRunner, Lint, LintRunner},
+    reporting::{Code, Codes, Diagnostic, Processed, Severity},
+};
 
-use crate::{analyze::LintData, BinaryCommand, Expression};
+use crate::{BinaryCommand, Expression, analyze::LintData};
 
 crate::analyze::lint!(LintS20BoolStaticComparison);
 
@@ -61,11 +64,15 @@ impl LintRunner<LintData> for Runner {
         let Some(processed) = processed else {
             return Vec::new();
         };
-        let Expression::BinaryCommand(BinaryCommand::Eq | BinaryCommand::NotEq, lhs, rhs, _) = target else {
+        let Expression::BinaryCommand(BinaryCommand::Eq | BinaryCommand::NotEq, lhs, rhs, _) =
+            target
+        else {
             return Vec::new();
         };
-        
-        let Some((ident, against_true, var_span)) = is_static_comparison(lhs, rhs).or_else(|| is_static_comparison(rhs, lhs)) else {
+
+        let Some((ident, against_true, var_span)) =
+            is_static_comparison(lhs, rhs).or_else(|| is_static_comparison(rhs, lhs))
+        else {
             return Vec::new();
         };
 
@@ -76,20 +83,24 @@ impl LintRunner<LintData> for Runner {
             config.severity(),
             ident,
             against_true,
-            matches!(target, Expression::BinaryCommand(BinaryCommand::NotEq, _, _, _)),
+            matches!(
+                target,
+                Expression::BinaryCommand(BinaryCommand::NotEq, _, _, _)
+            ),
             original,
         ))]
     }
 }
 
-fn is_static_comparison(lhs: &Expression, rhs: &Expression) -> Option<(String, bool, Range<usize>)> {
+fn is_static_comparison(
+    lhs: &Expression,
+    rhs: &Expression,
+) -> Option<(String, bool, Range<usize>)> {
     match rhs {
-        Expression::Boolean(against_true, _) => {
-            match lhs {
-                Expression::Variable(var, span) => Some((var.clone(), *against_true, span.clone())),
-                _ => None,
-            }
-        }
+        Expression::Boolean(against_true, _) => match lhs {
+            Expression::Variable(var, span) => Some((var.clone(), *against_true, span.clone())),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -148,7 +159,15 @@ impl Code for CodeS20BoolStaticComparison {
 
 impl CodeS20BoolStaticComparison {
     #[must_use]
-    pub fn new(span: Range<usize>, processed: &Processed, severity: Severity, ident: String, against_true: bool, negated: bool, original_source: Option<String>) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        processed: &Processed,
+        severity: Severity,
+        ident: String,
+        against_true: bool,
+        negated: bool,
+        original_source: Option<String>,
+    ) -> Self {
         Self {
             span,
             severity,
@@ -160,9 +179,6 @@ impl CodeS20BoolStaticComparison {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS20BoolStaticComparison);

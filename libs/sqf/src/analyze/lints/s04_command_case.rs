@@ -1,9 +1,13 @@
 use std::{ops::Range, sync::Arc};
 
 use hemtt_common::config::{LintConfig, ProjectConfig};
-use hemtt_workspace::{lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Processed, Severity}, WorkspacePath};
+use hemtt_workspace::{
+    WorkspacePath,
+    lint::{AnyLintRunner, Lint, LintRunner},
+    reporting::{Code, Codes, Diagnostic, Processed, Severity},
+};
 
-use crate::{analyze::LintData, Expression};
+use crate::{Expression, analyze::LintData};
 
 crate::analyze::lint!(LintS04CommandCase);
 
@@ -21,7 +25,7 @@ impl Lint<LintData> for LintS04CommandCase {
     }
 
     fn documentation(&self) -> &'static str {
-r#"### Configuration
+        r#"### Configuration
 
 - **ignore**: An array of commands to ignore
 
@@ -57,7 +61,7 @@ private _leaky = getWaterLeakiness vehicle player;
 struct Runner;
 impl LintRunner<LintData> for Runner {
     type Target = Expression;
-    
+
     fn run(
         &self,
         _project: Option<&ProjectConfig>,
@@ -74,19 +78,26 @@ impl LintRunner<LintData> for Runner {
             return Vec::new();
         };
         if let Some(toml::Value::Array(ignore)) = config.option("ignore")
-            && ignore.iter().any(|i| i.as_str().map(str::to_lowercase) == Some(command.to_lowercase())) {
-                return Vec::new();
-            }
+            && ignore
+                .iter()
+                .any(|i| i.as_str().map(str::to_lowercase) == Some(command.to_lowercase()))
+        {
+            return Vec::new();
+        }
         let Some(wiki) = data.database.wiki().commands().get(command) else {
             return Vec::new();
         };
         if command != wiki.name() {
-            let definition_location = processed.expansions.get_at(target.span().start).map(|metadata| {
-                (
-                    metadata.definition_location.path().clone(),
-                    metadata.definition_span.clone(),
-                )
-            });
+            let definition_location =
+                processed
+                    .expansions
+                    .get_at(target.span().start)
+                    .map(|metadata| {
+                        (
+                            metadata.definition_location.path().clone(),
+                            metadata.definition_span.clone(),
+                        )
+                    });
 
             return vec![Arc::new(CodeS04CommandCase::new(
                 target.span(),
@@ -158,13 +169,14 @@ impl CodeS04CommandCase {
         severity: Severity,
     ) -> Self {
         Self {
-            include: processed.mappings(span.end).first().is_some_and(|mapping| {
-                mapping.original().path().is_include()
-            }),
+            include: processed
+                .mappings(span.end)
+                .first()
+                .is_some_and(|mapping| mapping.original().path().is_include()),
             severity,
             diagnostic: None,
             definition_location,
-            
+
             span,
             used,
             wiki,
@@ -173,13 +185,14 @@ impl CodeS04CommandCase {
     }
 
     fn generate_processed(mut self, processed: &Processed) -> Self {
-        let Some(mut diag) = Diagnostic::from_code_processed(&self, self.span.clone(), processed) else {
+        let Some(mut diag) = Diagnostic::from_code_processed(&self, self.span.clone(), processed)
+        else {
             return self;
         };
         if let Some((def_file, def_span)) = &self.definition_location {
             diag = diag.with_label(
                 hemtt_workspace::reporting::Label::secondary(def_file.clone(), def_span.clone())
-                    .with_message("defined here")
+                    .with_message("defined here"),
             );
         }
         self.diagnostic = Some(diag);

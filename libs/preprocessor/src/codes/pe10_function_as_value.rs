@@ -33,11 +33,13 @@ impl Code for FunctionAsValue {
     }
 
     fn expand_diagnostic(&self, diag: Diagnostic) -> Diagnostic {
-        diag.with_labels(vec![Label::secondary(
-            self.source.position().path().clone(),
-            self.source.position().span(),
-        )
-        .with_message("defined as a function")])
+        diag.with_labels(vec![
+            Label::secondary(
+                self.source.position().path().clone(),
+                self.source.position().span(),
+            )
+            .with_message("defined as a function"),
+        ])
     }
 }
 

@@ -1,6 +1,9 @@
 use std::{collections::HashSet, ops::Range, sync::Arc};
 
-use hemtt_common::{config::{LintConfig, PreprocessorOptions, ProjectConfig}, similar_values};
+use hemtt_common::{
+    config::{LintConfig, PreprocessorOptions, ProjectConfig},
+    similar_values,
+};
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
@@ -137,8 +140,12 @@ impl LintRunner<LintData> for Runner {
             .into_iter()
             .filter(|(_, span)| seen.insert((span.start, span.end)))
             .map(|(issue, span)| {
-                Arc::new(CodeC20ModelConfig::new(span, issue, processed, config.severity()))
-                    as Arc<dyn Code>
+                Arc::new(CodeC20ModelConfig::new(
+                    span,
+                    issue,
+                    processed,
+                    config.severity(),
+                )) as Arc<dyn Code>
             })
             .collect()
     }
@@ -161,7 +168,9 @@ fn children<'a>(config: &'a Config, name: &str) -> impl Iterator<Item = &'a Clas
         .iter()
         .filter_map(move |property| match property {
             Property::Class(class)
-                if class.name().is_some_and(|n| n.as_str().eq_ignore_ascii_case(&name)) =>
+                if class
+                    .name()
+                    .is_some_and(|n| n.as_str().eq_ignore_ascii_case(&name)) =>
             {
                 Some(class.properties())
             }
@@ -193,7 +202,10 @@ fn check_skeletons(config: &Config, resolved: &Resolved, issues: &mut Issues) {
             continue;
         };
         for property in class.properties() {
-            let Property::Entry { name: key, value, .. } = property else {
+            let Property::Entry {
+                name: key, value, ..
+            } = property
+            else {
                 continue;
             };
             match value {
@@ -368,9 +380,6 @@ impl CodeC20ModelConfig {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeC20ModelConfig);

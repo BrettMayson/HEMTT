@@ -11,7 +11,10 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression, NularCommand, Statement, Statements, UnaryCommand, parser::database::Database};
+use crate::{
+    BinaryCommand, Expression, NularCommand, Statement, Statements, UnaryCommand,
+    analyze::LintData, parser::database::Database,
+};
 
 crate::analyze::lint!(LintS74LocalArgument);
 
@@ -200,9 +203,7 @@ impl Search<'_> {
                 .find(|command| command.eq_ignore_ascii_case(name))
                 .map(str::to_string),
             Expression::UnaryCommand(UnaryCommand::Named(command), unit, _)
-                if self.check_all
-                    && command.eq_ignore_ascii_case("vehicle")
-                    && !self.driver =>
+                if self.check_all && command.eq_ignore_ascii_case("vehicle") && !self.driver =>
             {
                 matches!(&**unit, Expression::NularCommand(NularCommand { name }, _)
                     if name.eq_ignore_ascii_case("player"))
@@ -357,8 +358,6 @@ impl CodeS74LocalArgument {
         }
         .generate_processed(processed)
     }
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS74LocalArgument);

@@ -6,7 +6,9 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Label, Processed, Severity},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression, NularCommand, Statement, Statements, UnaryCommand};
+use crate::{
+    BinaryCommand, Expression, NularCommand, Statement, Statements, UnaryCommand, analyze::LintData,
+};
 
 crate::analyze::lint!(LintS66UnreachableCode);
 
@@ -80,8 +82,8 @@ impl LintRunner<LintData> for Runner {
             processed,
             config,
         )
-            .into_iter()
-            .collect()
+        .into_iter()
+        .collect()
     }
 }
 
@@ -107,7 +109,12 @@ impl LintRunner<LintData> for LoopRunner {
         let mut blocks = vec![body];
         let mut codes = Vec::new();
         while let Some(block) = blocks.pop() {
-            codes.extend(report(block, |_, last| leaves_loop(last), processed, config));
+            codes.extend(report(
+                block,
+                |_, last| leaves_loop(last),
+                processed,
+                config,
+            ));
             for statement in block.content() {
                 let (Statement::Expression(expression, _)
                 | Statement::AssignLocal(_, expression, _)
@@ -165,7 +172,10 @@ fn loop_body(expression: &Expression) -> Option<&Statements> {
             body
         }
         Expression::BinaryCommand(BinaryCommand::Named(name), lhs, rhs, _) => {
-            match find(name, &["forEach", "count", "apply", "select", "findIf", "do"])? {
+            match find(
+                name,
+                &["forEach", "count", "apply", "select", "findIf", "do"],
+            )? {
                 "forEach" | "count" => lhs,
                 // `switch` and `with` also have a `do`
                 "do" if !is_loop(lhs) => return None,
@@ -355,7 +365,10 @@ impl Code for CodeS66UnreachableCode {
         "never runs".to_string()
     }
     fn note(&self) -> Option<String> {
-        Some(format!("`{}` always leaves the scope before this", self.command))
+        Some(format!(
+            "`{}` always leaves the scope before this",
+            self.command
+        ))
     }
     fn diagnostic(&self) -> Option<Diagnostic> {
         self.diagnostic.clone()
