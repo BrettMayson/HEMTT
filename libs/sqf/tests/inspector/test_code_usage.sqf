@@ -15,4 +15,8 @@ private _created = 0;
 collect3DENHistory { _created = _created + 1 }; // called immediately in this scope
 systemChat str _created;
 
+private _entities = flatten (get3DENSelected "Marker" + get3DENSelected "Trigger" + get3DENSelected "Object" + get3DENSelected "Logic");
+[localize "STR_ENH_MAIN_FOLDER_ORIENT", nil, "a3\ui_f\data\gui\rsc\rscdisplayarsenal\compass_ca.paa"] collect3DENHistory { systemChat str _entities };
+
+
 // ToDo 2.22 spawn/continueWith

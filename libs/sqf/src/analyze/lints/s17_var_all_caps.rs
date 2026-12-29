@@ -182,7 +182,7 @@ impl CodeS17VarAllCaps {
         let Some(mapping) = mappings.iter().find(|m| m.token().symbol() == &symbol) else {
             return self;
         };
-        if let Some(l) = diagnostic.labels.get_mut(0) {
+        if let Some(l) = diagnostic.labels.first_mut() {
             *l = l.clone().with_message("used in macro here");
         }
         diagnostic.labels.push(

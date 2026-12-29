@@ -529,8 +529,12 @@ pub fn lint_all(
 }
 
 /// Creates and configures the SQF lint manager.
+///
+/// Configured lints that don't exist are not an error, use [`LintManager::check_config_usage`]
+/// to report them.
+///
 /// # Errors
-/// Returns Lint Manager or Err containing the lint error codes.
+/// Returns the codes for lints that have an invalid config.
 pub fn create_lint_manager(
     project: Option<&ProjectConfig>,
 ) -> Result<LintManager<LintData>, Vec<Arc<dyn Code>>> {
@@ -541,9 +545,5 @@ pub fn create_lint_manager(
     .with_group("sqf");
     manager.extend(SQF_LINTS.iter().map(|l| (**l).clone()).collect::<Vec<_>>())?;
     manager.push_group(event_handler_lints(), Box::new(EventHandlerRunner))?;
-    let codes = manager.check_config_usage("sqf", "s");
-    if !codes.is_empty() {
-        return Err(codes);
-    }
     Ok(manager)
 }
