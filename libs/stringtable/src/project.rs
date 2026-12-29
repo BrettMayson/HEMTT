@@ -217,7 +217,8 @@ fn process_keys(
                     ));
             }
         }
-        offset += line.chars().count() + 1;
+        // In bytes, like the positions in the line
+        offset += line.len() + 1;
     }
     for (key, _) in all_keys {
         keys.entry(key.to_lowercase()).or_insert_with(Vec::new);

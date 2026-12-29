@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Project name="test">
+    <Package name="test">
+        <Key ID="MyMod_Key1">
+            <English>Key 1</English>
+        </Key>
+        <Key ID="MyMod_Key2">
+            <English>Key 2</English>
+        </Key>
+        <Key ID="MyMod_Key3">
+            <English>Key 3</English>
+        </Key>
+        <Key ID="MyMod_Key4">
+            <English>Key 4</English>
+        </Key>
+        <Key ID="MyMod_Key5">
+            <English>Key 5</English>
+        </Key>
+        <Key ID="MyMod_Key6">
+            <English>Key 6</English>
+        </Key>
+    </Package>
+</Project>

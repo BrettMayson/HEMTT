@@ -11358,14 +11358,14 @@ Project {
         "str_ace_arsenal_buttonhidetooltip": [
             Position {
                 start: LineCol(
-                    696,
+                    721,
                     (
                         20,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    729,
+                    754,
                     (
                         20,
                         51,
@@ -11377,14 +11377,14 @@ Project {
         "str_ace_arsenal_buttonloadoutstext": [
             Position {
                 start: LineCol(
-                    1408,
+                    1505,
                     (
                         36,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    1442,
+                    1539,
                     (
                         36,
                         52,
@@ -11396,14 +11396,14 @@ Project {
         "str_ace_arsenal_buttonexporttext": [
             Position {
                 start: LineCol(
-                    2062,
+                    2193,
                     (
                         52,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    2094,
+                    2225,
                     (
                         52,
                         50,
@@ -11415,14 +11415,14 @@ Project {
         "str_ace_arsenal_buttonimporttext": [
             Position {
                 start: LineCol(
-                    2676,
+                    2844,
                     (
                         68,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    2708,
+                    2876,
                     (
                         68,
                         50,
@@ -11434,14 +11434,14 @@ Project {
         "str_ace_arsenal_buttonclosetext": [
             Position {
                 start: LineCol(
-                    3285,
+                    3486,
                     (
                         84,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    3316,
+                    3517,
                     (
                         84,
                         49,
@@ -11453,14 +11453,14 @@ Project {
         "str_ace_arsenal_novirtualitems": [
             Position {
                 start: LineCol(
-                    3875,
+                    4104,
                     (
                         100,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    3905,
+                    4134,
                     (
                         100,
                         48,
@@ -11472,14 +11472,14 @@ Project {
         "str_ace_arsenal_buttonsavetext": [
             Position {
                 start: LineCol(
-                    4757,
+                    5117,
                     (
                         116,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    4787,
+                    5147,
                     (
                         116,
                         48,
@@ -11491,14 +11491,14 @@ Project {
         "str_ace_arsenal_buttonsavetooltip": [
             Position {
                 start: LineCol(
-                    5351,
+                    5737,
                     (
                         132,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    5384,
+                    5770,
                     (
                         132,
                         51,
@@ -11510,14 +11510,14 @@ Project {
         "str_ace_arsenal_buttonsavetooltip_shiftclick": [
             Position {
                 start: LineCol(
-                    6189,
+                    6683,
                     (
                         148,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    6233,
+                    6727,
                     (
                         148,
                         62,
@@ -11529,14 +11529,14 @@ Project {
         "str_ace_arsenal_buttonrenametooltip": [
             Position {
                 start: LineCol(
-                    7363,
+                    8028,
                     (
                         164,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    7398,
+                    8063,
                     (
                         164,
                         53,
@@ -11548,14 +11548,14 @@ Project {
         "str_ace_arsenal_buttonloadtext": [
             Position {
                 start: LineCol(
-                    8281,
+                    9090,
                     (
                         180,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    8311,
+                    9120,
                     (
                         180,
                         48,
@@ -11567,14 +11567,14 @@ Project {
         "str_ace_arsenal_buttonloadtooltip": [
             Position {
                 start: LineCol(
-                    8873,
+                    9717,
                     (
                         196,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    8906,
+                    9750,
                     (
                         196,
                         51,
@@ -11586,14 +11586,14 @@ Project {
         "str_ace_arsenal_buttondeletetext": [
             Position {
                 start: LineCol(
-                    9743,
+                    10717,
                     (
                         212,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    9775,
+                    10749,
                     (
                         212,
                         50,
@@ -11605,14 +11605,14 @@ Project {
         "str_ace_arsenal_buttondeletetooltip": [
             Position {
                 start: LineCol(
-                    10337,
+                    11334,
                     (
                         228,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    10372,
+                    11369,
                     (
                         228,
                         53,
@@ -11624,14 +11624,14 @@ Project {
         "str_ace_arsenal_tabmyloadoutstext": [
             Position {
                 start: LineCol(
-                    11212,
+                    12333,
                     (
                         244,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    11245,
+                    12366,
                     (
                         244,
                         51,
@@ -11643,14 +11643,14 @@ Project {
         "str_ace_arsenal_tabmyloadoutstooltip": [
             Position {
                 start: LineCol(
-                    11908,
+                    13081,
                     (
                         260,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    11944,
+                    13117,
                     (
                         260,
                         54,
@@ -11662,14 +11662,14 @@ Project {
         "str_ace_arsenal_tabdefaultloadoutstext": [
             Position {
                 start: LineCol(
-                    12873,
+                    14198,
                     (
                         276,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    12911,
+                    14236,
                     (
                         276,
                         56,
@@ -11681,14 +11681,14 @@ Project {
         "str_ace_arsenal_tabdefaultloadoutstooltip": [
             Position {
                 start: LineCol(
-                    13617,
+                    14999,
                     (
                         292,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    13658,
+                    15040,
                     (
                         292,
                         59,
@@ -11700,14 +11700,14 @@ Project {
         "str_ace_arsenal_tabsharedloadoutstext": [
             Position {
                 start: LineCol(
-                    14722,
+                    16277,
                     (
                         308,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    14759,
+                    16314,
                     (
                         308,
                         55,
@@ -11719,14 +11719,14 @@ Project {
         "str_ace_arsenal_tabsharedloadoutstooltip": [
             Position {
                 start: LineCol(
-                    15470,
+                    17090,
                     (
                         324,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    15510,
+                    17130,
                     (
                         324,
                         58,
@@ -11738,14 +11738,14 @@ Project {
         "str_ace_arsenal_sortbyweighttext": [
             Position {
                 start: LineCol(
-                    16588,
+                    18398,
                     (
                         340,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    16620,
+                    18430,
                     (
                         340,
                         50,
@@ -11757,14 +11757,14 @@ Project {
         "str_ace_arsenal_sortbyamounttext": [
             Position {
                 start: LineCol(
-                    17300,
+                    19180,
                     (
                         356,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    17332,
+                    19212,
                     (
                         356,
                         50,
@@ -11776,14 +11776,14 @@ Project {
         "str_ace_arsenal_sortbyloadtext": [
             Position {
                 start: LineCol(
-                    18040,
+                    20000,
                     (
                         372,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    18070,
+                    20030,
                     (
                         372,
                         48,
@@ -11795,14 +11795,14 @@ Project {
         "str_ace_arsenal_sortbyaccuracytext": [
             Position {
                 start: LineCol(
-                    18671,
+                    20696,
                     (
                         385,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    18705,
+                    20730,
                     (
                         385,
                         52,
@@ -11814,14 +11814,14 @@ Project {
         "str_ace_arsenal_sortbyrateoffiretext": [
             Position {
                 start: LineCol(
-                    19348,
+                    21443,
                     (
                         399,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    19384,
+                    21479,
                     (
                         399,
                         54,
@@ -11833,14 +11833,14 @@ Project {
         "str_ace_arsenal_sortbymagnificationtext": [
             Position {
                 start: LineCol(
-                    20058,
+                    22234,
                     (
                         413,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    20097,
+                    22273,
                     (
                         413,
                         57,
@@ -11852,14 +11852,14 @@ Project {
         "str_ace_arsenal_sortbymagcounttext": [
             Position {
                 start: LineCol(
-                    20717,
+                    22975,
                     (
                         426,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    20751,
+                    23009,
                     (
                         426,
                         52,
@@ -11871,14 +11871,14 @@ Project {
         "str_ace_arsenal_sortbyprotectionballistic": [
             Position {
                 start: LineCol(
-                    21457,
+                    23802,
                     (
                         440,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    21498,
+                    23843,
                     (
                         440,
                         59,
@@ -11890,14 +11890,14 @@ Project {
         "str_ace_arsenal_sortbyprotectionexplosive": [
             Position {
                 start: LineCol(
-                    22175,
+                    24609,
                     (
                         453,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    22216,
+                    24650,
                     (
                         453,
                         59,
@@ -11909,14 +11909,14 @@ Project {
         "str_ace_arsenal_buttonsharetooltip": [
             Position {
                 start: LineCol(
-                    22899,
+                    25416,
                     (
                         466,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    22933,
+                    25450,
                     (
                         466,
                         52,
@@ -11928,14 +11928,14 @@ Project {
         "str_ace_arsenal_buttonshareprivatetext": [
             Position {
                 start: LineCol(
-                    24018,
+                    26705,
                     (
                         482,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    24056,
+                    26743,
                     (
                         482,
                         56,
@@ -11947,14 +11947,14 @@ Project {
         "str_ace_arsenal_buttonsharepublictext": [
             Position {
                 start: LineCol(
-                    24620,
+                    27337,
                     (
                         498,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    24657,
+                    27374,
                     (
                         498,
                         55,
@@ -11966,14 +11966,14 @@ Project {
         "str_ace_arsenal_exportdefaulterror": [
             Position {
                 start: LineCol(
-                    25233,
+                    27982,
                     (
                         514,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    25267,
+                    28016,
                     (
                         514,
                         52,
@@ -11985,14 +11985,14 @@ Project {
         "str_ace_arsenal_exportdefault": [
             Position {
                 start: LineCol(
-                    26214,
+                    29098,
                     (
                         530,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    26243,
+                    29127,
                     (
                         530,
                         47,
@@ -12004,14 +12004,14 @@ Project {
         "str_ace_arsenal_exportcurrent": [
             Position {
                 start: LineCol(
-                    27398,
+                    30499,
                     (
                         546,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    27427,
+                    30528,
                     (
                         546,
                         47,
@@ -12023,14 +12023,14 @@ Project {
         "str_ace_arsenal_importformaterror": [
             Position {
                 start: LineCol(
-                    28451,
+                    31742,
                     (
                         562,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    28484,
+                    31775,
                     (
                         562,
                         51,
@@ -12042,14 +12042,14 @@ Project {
         "str_ace_arsenal_importeddefault": [
             Position {
                 start: LineCol(
-                    29241,
+                    32640,
                     (
                         578,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    29272,
+                    32671,
                     (
                         578,
                         49,
@@ -12061,14 +12061,14 @@ Project {
         "str_ace_arsenal_importedcurrent": [
             Position {
                 start: LineCol(
-                    30415,
+                    34025,
                     (
                         594,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    30446,
+                    34056,
                     (
                         594,
                         49,
@@ -12080,14 +12080,14 @@ Project {
         "str_ace_arsenal_loadoutdeleted": [
             Position {
                 start: LineCol(
-                    31387,
+                    35169,
                     (
                         610,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    31417,
+                    35199,
                     (
                         610,
                         48,
@@ -12099,14 +12099,14 @@ Project {
         "str_ace_arsenal_loadoutunshared": [
             Position {
                 start: LineCol(
-                    32296,
+                    36190,
                     (
                         626,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    32327,
+                    36221,
                     (
                         626,
                         49,
@@ -12118,14 +12118,14 @@ Project {
         "str_ace_arsenal_saveemptynamebox": [
             Position {
                 start: LineCol(
-                    33303,
+                    37356,
                     (
                         642,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    33335,
+                    37388,
                     (
                         642,
                         50,
@@ -12137,14 +12137,14 @@ Project {
         "str_ace_arsenal_saveauthorerror": [
             Position {
                 start: LineCol(
-                    34092,
+                    38227,
                     (
                         658,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    34123,
+                    38258,
                     (
                         658,
                         49,
@@ -12156,14 +12156,14 @@ Project {
         "str_ace_arsenal_savesharederror": [
             Position {
                 start: LineCol(
-                    34993,
+                    39255,
                     (
                         674,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    35024,
+                    39286,
                     (
                         674,
                         49,
@@ -12175,14 +12175,14 @@ Project {
         "str_ace_arsenal_loadoutsaved": [
             Position {
                 start: LineCol(
-                    36112,
+                    40592,
                     (
                         690,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    36140,
+                    40620,
                     (
                         690,
                         46,
@@ -12194,14 +12194,14 @@ Project {
         "str_ace_arsenal_loadoutloaded": [
             Position {
                 start: LineCol(
-                    37020,
+                    41614,
                     (
                         706,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    37049,
+                    41643,
                     (
                         706,
                         47,
@@ -12213,14 +12213,14 @@ Project {
         "str_ace_arsenal_renameexisterror": [
             Position {
                 start: LineCol(
-                    37924,
+                    42635,
                     (
                         722,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    37956,
+                    42667,
                     (
                         722,
                         50,
@@ -12232,14 +12232,14 @@ Project {
         "str_ace_arsenal_loadoutrenamed": [
             Position {
                 start: LineCol(
-                    38941,
+                    43808,
                     (
                         738,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    38971,
+                    43838,
                     (
                         738,
                         48,
@@ -12251,14 +12251,14 @@ Project {
         "str_ace_arsenal_invertcamerasetting": [
             Position {
                 start: LineCol(
-                    39675,
+                    44634,
                     (
                         754,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    39710,
+                    44669,
                     (
                         754,
                         53,
@@ -12270,14 +12270,14 @@ Project {
         "str_ace_arsenal_modiconssetting": [
             Position {
                 start: LineCol(
-                    40500,
+                    45559,
                     (
                         770,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    40531,
+                    45590,
                     (
                         770,
                         49,
@@ -12289,14 +12289,14 @@ Project {
         "str_ace_arsenal_fontheightsetting": [
             Position {
                 start: LineCol(
-                    41252,
+                    46384,
                     (
                         786,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    41285,
+                    46417,
                     (
                         786,
                         51,
@@ -12308,14 +12308,14 @@ Project {
         "str_ace_arsenal_allowdefaultloadoutssetting": [
             Position {
                 start: LineCol(
-                    42052,
+                    47274,
                     (
                         802,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    42095,
+                    47317,
                     (
                         802,
                         61,
@@ -12327,14 +12327,14 @@ Project {
         "str_ace_arsenal_allowsharingsetting": [
             Position {
                 start: LineCol(
-                    42941,
+                    48259,
                     (
                         818,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    42976,
+                    48294,
                     (
                         818,
                         53,
@@ -12346,14 +12346,14 @@ Project {
         "str_ace_arsenal_printtorptsetting": [
             Position {
                 start: LineCol(
-                    43807,
+                    49218,
                     (
                         834,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    43840,
+                    49251,
                     (
                         834,
                         51,
@@ -12365,14 +12365,14 @@ Project {
         "str_ace_arsenal_buttoncurrentmagtooltip": [
             Position {
                 start: LineCol(
-                    44834,
+                    50393,
                     (
                         850,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    44873,
+                    50432,
                     (
                         850,
                         57,
@@ -12384,14 +12384,14 @@ Project {
         "str_ace_arsenal_buttoncurrentmag2tooltip": [
             Position {
                 start: LineCol(
-                    45550,
+                    51177,
                     (
                         866,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    45590,
+                    51217,
                     (
                         866,
                         58,
@@ -12403,14 +12403,14 @@ Project {
         "str_ace_arsenal_settingcategory": [
             Position {
                 start: LineCol(
-                    46282,
+                    51979,
                     (
                         882,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    46313,
+                    52010,
                     (
                         882,
                         49,
@@ -12422,14 +12422,14 @@ Project {
         "str_ace_arsenal_loadoutsubcategory": [
             Position {
                 start: LineCol(
-                    46942,
+                    52680,
                     (
                         898,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    46976,
+                    52714,
                     (
                         898,
                         52,
@@ -12441,14 +12441,14 @@ Project {
         "str_ace_arsenal_defaultloadoutstooltip": [
             Position {
                 start: LineCol(
-                    47596,
+                    53368,
                     (
                         914,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    47634,
+                    53406,
                     (
                         914,
                         56,
@@ -12460,14 +12460,14 @@ Project {
         "str_ace_arsenal_modiconstooltip": [
             Position {
                 start: LineCol(
-                    48678,
+                    54621,
                     (
                         930,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    48709,
+                    54652,
                     (
                         930,
                         49,
@@ -12479,14 +12479,14 @@ Project {
         "str_ace_arsenal_fontheighttooltip": [
             Position {
                 start: LineCol(
-                    49737,
+                    55850,
                     (
                         946,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    49770,
+                    55883,
                     (
                         946,
                         51,
@@ -12498,14 +12498,14 @@ Project {
         "str_ace_arsenal_printtorpttooltip": [
             Position {
                 start: LineCol(
-                    50919,
+                    57228,
                     (
                         962,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    50952,
+                    57261,
                     (
                         962,
                         51,
@@ -12517,14 +12517,14 @@ Project {
         "str_ace_arsenal_cantopendisplay": [
             Position {
                 start: LineCol(
-                    52045,
+                    58533,
                     (
                         978,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    52076,
+                    58564,
                     (
                         978,
                         49,
@@ -12536,14 +12536,14 @@ Project {
         "str_ace_arsenal_portloadoutstext": [
             Position {
                 start: LineCol(
-                    52930,
+                    59524,
                     (
                         994,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    52962,
+                    59556,
                     (
                         994,
                         50,
@@ -12555,14 +12555,14 @@ Project {
         "str_ace_arsenal_portloadoutsplayererror": [
             Position {
                 start: LineCol(
-                    53969,
+                    60743,
                     (
                         1009,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    54008,
+                    60782,
                     (
                         1009,
                         57,
@@ -12574,14 +12574,14 @@ Project {
         "str_ace_arsenal_portloadoutsloadouterror": [
             Position {
                 start: LineCol(
-                    55285,
+                    62370,
                     (
                         1024,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    55325,
+                    62410,
                     (
                         1024,
                         58,
@@ -12593,14 +12593,14 @@ Project {
         "str_ace_arsenal_mission": [
             Position {
                 start: LineCol(
-                    56179,
+                    63387,
                     (
                         1040,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    56202,
+                    63410,
                     (
                         1040,
                         41,
@@ -12612,14 +12612,14 @@ Project {
         "str_ace_arsenal_returntoarsenal": [
             Position {
                 start: LineCol(
-                    56831,
+                    64080,
                     (
                         1056,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    56862,
+                    64111,
                     (
                         1056,
                         49,
@@ -12631,14 +12631,14 @@ Project {
         "str_ace_arsenal_mission_tooltip": [
             Position {
                 start: LineCol(
-                    57625,
+                    64967,
                     (
                         1072,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    57656,
+                    64998,
                     (
                         1072,
                         49,
@@ -12650,14 +12650,14 @@ Project {
         "str_ace_arsenal_mission_overview": [
             Position {
                 start: LineCol(
-                    58820,
+                    66397,
                     (
                         1087,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    58852,
+                    66429,
                     (
                         1087,
                         50,
@@ -12669,14 +12669,14 @@ Project {
         "str_ace_arsenal_buttonloadoutstooltip": [
             Position {
                 start: LineCol(
-                    60037,
+                    67891,
                     (
                         1102,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    60074,
+                    67928,
                     (
                         1102,
                         55,
@@ -12688,14 +12688,14 @@ Project {
         "str_ace_arsenal_buttonexporttooltip": [
             Position {
                 start: LineCol(
-                    60876,
+                    68828,
                     (
                         1118,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    60911,
+                    68863,
                     (
                         1118,
                         53,
@@ -12707,14 +12707,14 @@ Project {
         "str_ace_arsenal_buttonimporttooltip": [
             Position {
                 start: LineCol(
-                    61832,
+                    69917,
                     (
                         1133,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    61867,
+                    69952,
                     (
                         1133,
                         53,
@@ -12726,14 +12726,14 @@ Project {
         "str_ace_arsenal_statpotassium": [
             Position {
                 start: LineCol(
-                    62785,
+                    71000,
                     (
                         1148,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    62814,
+                    71029,
                     (
                         1148,
                         47,
@@ -12745,14 +12745,14 @@ Project {
         "str_ace_arsenal_statmagnification": [
             Position {
                 start: LineCol(
-                    63481,
+                    71747,
                     (
                         1164,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    63514,
+                    71780,
                     (
                         1164,
                         51,
@@ -12764,14 +12764,14 @@ Project {
         "str_ace_arsenal_statvisionmode": [
             Position {
                 start: LineCol(
-                    64117,
+                    72429,
                     (
                         1180,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    64147,
+                    72459,
                     (
                         1180,
                         48,
@@ -12783,14 +12783,14 @@ Project {
         "str_ace_arsenal_statvisionmode_supprim": [
             Position {
                 start: LineCol(
-                    64873,
+                    73267,
                     (
                         1196,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    64911,
+                    73305,
                     (
                         1196,
                         56,
@@ -12802,14 +12802,14 @@ Project {
         "str_ace_arsenal_statvisionmode_supsec": [
             Position {
                 start: LineCol(
-                    65579,
+                    74054,
                     (
                         1211,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    65616,
+                    74091,
                     (
                         1211,
                         55,
@@ -12821,14 +12821,14 @@ Project {
         "str_ace_arsenal_statvisionmode_intprim": [
             Position {
                 start: LineCol(
-                    66305,
+                    74865,
                     (
                         1226,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    66343,
+                    74903,
                     (
                         1226,
                         56,
@@ -12840,14 +12840,14 @@ Project {
         "str_ace_arsenal_statvisionmode_ti": [
             Position {
                 start: LineCol(
-                    67014,
+                    75653,
                     (
                         1241,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    67047,
+                    75686,
                     (
                         1241,
                         51,
@@ -12859,14 +12859,14 @@ Project {
         "str_ace_arsenal_statvisionmode_intprimti": [
             Position {
                 start: LineCol(
-                    67459,
+                    76147,
                     (
                         1251,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    67499,
+                    76187,
                     (
                         1251,
                         58,
@@ -12878,14 +12878,14 @@ Project {
         "str_ace_arsenal_statvisionmode_nosup": [
             Position {
                 start: LineCol(
-                    68005,
+                    76779,
                     (
                         1261,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    68041,
+                    76815,
                     (
                         1261,
                         54,
@@ -12897,14 +12897,14 @@ Project {
         "str_ace_arsenal_statvisionmodegeneric": [
             Position {
                 start: LineCol(
-                    68685,
+                    77510,
                     (
                         1277,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    68722,
+                    77547,
                     (
                         1277,
                         55,
@@ -12916,14 +12916,14 @@ Project {
         "str_ace_arsenal_visionnormal": [
             Position {
                 start: LineCol(
-                    69352,
+                    78232,
                     (
                         1293,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    69380,
+                    78260,
                     (
                         1293,
                         46,
@@ -12935,14 +12935,14 @@ Project {
         "str_ace_arsenal_visionnight": [
             Position {
                 start: LineCol(
-                    69945,
+                    78853,
                     (
                         1309,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    69972,
+                    78880,
                     (
                         1309,
                         45,
@@ -12954,14 +12954,14 @@ Project {
         "str_ace_arsenal_visionthermal": [
             Position {
                 start: LineCol(
-                    70533,
+                    79466,
                     (
                         1325,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    70562,
+                    79495,
                     (
                         1325,
                         47,
@@ -12973,14 +12973,14 @@ Project {
         "str_ace_arsenal_page": [
             Position {
                 start: LineCol(
-                    71131,
+                    80101,
                     (
                         1341,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    71151,
+                    80121,
                     (
                         1341,
                         38,
@@ -12992,14 +12992,14 @@ Project {
         "str_ace_arsenal_enableidentitytabssettings": [
             Position {
                 start: LineCol(
-                    71701,
+                    80697,
                     (
                         1357,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    71743,
+                    80739,
                     (
                         1357,
                         60,
@@ -13011,14 +13011,14 @@ Project {
         "str_ace_arsenal_buttonclearcontainertooltip": [
             Position {
                 start: LineCol(
-                    72715,
+                    81841,
                     (
                         1373,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    72758,
+                    81884,
                     (
                         1373,
                         61,
@@ -13030,14 +13030,14 @@ Project {
         "str_ace_arsenal_exportedclassnametext": [
             Position {
                 start: LineCol(
-                    73502,
+                    82726,
                     (
                         1388,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    73539,
+                    82763,
                     (
                         1388,
                         55,
@@ -13049,14 +13049,14 @@ Project {
         "str_ace_arsenal_mode": [
             Position {
                 start: LineCol(
-                    74437,
+                    83794,
                     (
                         1403,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    74457,
+                    83814,
                     (
                         1403,
                         38,
@@ -13068,14 +13068,14 @@ Project {
         "str_ace_arsenal_whitelist": [
             Position {
                 start: LineCol(
-                    74999,
+                    84381,
                     (
                         1419,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    75024,
+                    84406,
                     (
                         1419,
                         43,
@@ -13087,14 +13087,14 @@ Project {
         "str_ace_arsenal_blacklist": [
             Position {
                 start: LineCol(
-                    75706,
+                    85133,
                     (
                         1436,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    75731,
+                    85158,
                     (
                         1436,
                         43,
@@ -13106,14 +13106,14 @@ Project {
         "str_ace_arsenal_items": [
             Position {
                 start: LineCol(
-                    76365,
+                    85839,
                     (
                         1452,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    76386,
+                    85860,
                     (
                         1452,
                         39,
@@ -13125,14 +13125,14 @@ Project {
         "str_ace_arsenal_attributeexport_tooltip": [
             Position {
                 start: LineCol(
-                    76957,
+                    86463,
                     (
                         1468,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    76996,
+                    86502,
                     (
                         1468,
                         57,
@@ -13144,14 +13144,14 @@ Project {
         "str_ace_arsenal_attributeimport_tooltip": [
             Position {
                 start: LineCol(
-                    78230,
+                    88003,
                     (
                         1483,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    78269,
+                    88042,
                     (
                         1483,
                         57,
@@ -13163,14 +13163,14 @@ Project {
         "str_ace_arsenal_attributeaddcompatible_displayname": [
             Position {
                 start: LineCol(
-                    79720,
+                    89851,
                     (
                         1498,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    79770,
+                    89901,
                     (
                         1498,
                         68,
@@ -13182,14 +13182,14 @@ Project {
         "str_ace_arsenal_attributeaddcompatible_tooltip": [
             Position {
                 start: LineCol(
-                    80506,
+                    90730,
                     (
                         1513,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    80552,
+                    90776,
                     (
                         1513,
                         64,
@@ -13201,14 +13201,14 @@ Project {
         "str_ace_arsenal_statttl": [
             Position {
                 start: LineCol(
-                    82330,
+                    93039,
                     (
                         1528,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    82353,
+                    93062,
                     (
                         1528,
                         41,
@@ -13220,14 +13220,14 @@ Project {
         "str_ace_arsenal_statexplosiontime": [
             Position {
                 start: LineCol(
-                    82987,
+                    93749,
                     (
                         1544,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    83020,
+                    93782,
                     (
                         1544,
                         51,
@@ -13239,14 +13239,14 @@ Project {
         "str_ace_arsenal_detonatesonimpact": [
             Position {
                 start: LineCol(
-                    83576,
+                    94388,
                     (
                         1557,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    83609,
+                    94421,
                     (
                         1557,
                         51,
@@ -13258,14 +13258,14 @@ Project {
         "str_ace_arsenal_loadoutssavefacesetting": [
             Position {
                 start: LineCol(
-                    84171,
+                    95026,
                     (
                         1570,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    84210,
+                    95065,
                     (
                         1570,
                         57,
@@ -13277,14 +13277,14 @@ Project {
         "str_ace_arsenal_loadoutssavevoicesetting": [
             Position {
                 start: LineCol(
-                    84683,
+                    95567,
                     (
                         1582,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    84723,
+                    95607,
                     (
                         1582,
                         58,
@@ -13296,14 +13296,14 @@ Project {
         "str_ace_arsenal_loadoutssaveinsigniasetting": [
             Position {
                 start: LineCol(
-                    85190,
+                    96107,
                     (
                         1594,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    85233,
+                    96150,
                     (
                         1594,
                         61,
@@ -13315,14 +13315,14 @@ Project {
         "str_ace_arsenal_sortdescending": [
             Position {
                 start: LineCol(
-                    85732,
+                    96693,
                     (
                         1606,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    85762,
+                    96723,
                     (
                         1606,
                         48,
@@ -13334,14 +13334,14 @@ Project {
         "str_ace_arsenal_sortascending": [
             Position {
                 start: LineCol(
-                    86206,
+                    97191,
                     (
                         1618,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    86235,
+                    97220,
                     (
                         1618,
                         47,
@@ -13353,14 +13353,14 @@ Project {
         "str_ace_arsenal_toolstab": [
             Position {
                 start: LineCol(
-                    86672,
+                    97680,
                     (
                         1630,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    86696,
+                    97704,
                     (
                         1630,
                         42,
@@ -13372,14 +13372,14 @@ Project {
         "str_ace_arsenal_statmagcount": [
             Position {
                 start: LineCol(
-                    87279,
+                    98319,
                     (
                         1646,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    87307,
+                    98347,
                     (
                         1646,
                         46,
@@ -13391,14 +13391,14 @@ Project {
         "str_ace_arsenal_statilluminators": [
             Position {
                 start: LineCol(
-                    87803,
+                    98881,
                     (
                         1658,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    87835,
+                    98913,
                     (
                         1658,
                         50,
@@ -13410,14 +13410,14 @@ Project {
         "str_ace_arsenal_defaulttofavoritessetting": [
             Position {
                 start: LineCol(
-                    88251,
+                    99357,
                     (
                         1669,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    88292,
+                    99398,
                     (
                         1669,
                         59,
@@ -13429,14 +13429,14 @@ Project {
         "str_ace_arsenal_defaulttofavoritestooltip": [
             Position {
                 start: LineCol(
-                    88867,
+                    100030,
                     (
                         1681,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    88908,
+                    100071,
                     (
                         1681,
                         59,
@@ -13448,14 +13448,14 @@ Project {
         "str_ace_arsenal_favoritescolorsetting": [
             Position {
                 start: LineCol(
-                    90027,
+                    101419,
                     (
                         1693,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    90064,
+                    101456,
                     (
                         1693,
                         55,
@@ -13467,14 +13467,14 @@ Project {
         "str_ace_arsenal_favoritescolortooltip": [
             Position {
                 start: LineCol(
-                    90561,
+                    101992,
                     (
                         1705,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    90598,
+                    102029,
                     (
                         1705,
                         55,
@@ -13486,14 +13486,14 @@ Project {
         "str_ace_arsenal_buttonfavoritestooltip": [
             Position {
                 start: LineCol(
-                    91320,
+                    102856,
                     (
                         1717,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    91358,
+                    102894,
                     (
                         1717,
                         56,
@@ -13505,14 +13505,14 @@ Project {
         "str_ace_arsenal_buttonsearchtooltip": [
             Position {
                 start: LineCol(
-                    93012,
+                    104941,
                     (
                         1729,
                         18,
                     ),
                 ),
                 end: LineCol(
-                    93047,
+                    104976,
                     (
                         1729,
                         53,

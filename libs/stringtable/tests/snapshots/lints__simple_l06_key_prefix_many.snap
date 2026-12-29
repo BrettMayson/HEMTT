@@ -1,0 +1,18 @@
+---
+source: libs/stringtable/tests/lints.rs
+expression: lint(stringify! (l06_key_prefix_many))
+---
+[0m[1m[38;5;11mwarning[L-L06][0m[1m: Stringtable at `/l06_key_prefix_many.xml` has 6 keys that do not start with `STR_`[0m
+   [0m[36m┌─[0m l06_key_prefix_many.xml:4:18
+   [0m[36m│[0m
+[0m[36m 4[0m [0m[36m│[0m         <Key ID="[0m[33mMyMod_Key1[0m">
+   [0m[36m│[0m                  [0m[33m^^^^^^^^^^[0m [0m[33mmissing the `STR_` prefix[0m
+   [0m[36m·[0m
+[0m[36m 7[0m [0m[36m│[0m         <Key ID="[0m[33mMyMod_Key2[0m">
+   [0m[36m│[0m                  [0m[33m^^^^^^^^^^[0m [0m[33mmissing the `STR_` prefix[0m
+   [0m[36m·[0m
+[0m[36m10[0m [0m[36m│[0m         <Key ID="[0m[33mMyMod_Key3[0m">
+   [0m[36m│[0m                  [0m[33m^^^^^^^^^^[0m [0m[33mmissing the `STR_` prefix[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: Only the first 3 of 6 keys are shown
+   [0m[36m=[0m [33mhelp[0m: Add the prefix to the ID of each key, e.g., `STR_MyMod_Key1`
