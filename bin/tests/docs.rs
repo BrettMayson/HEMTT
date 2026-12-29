@@ -39,3 +39,16 @@ fn public_functions() {
     assert!(page.contains("_main_fnc_heal`"), "{page}");
     assert!(!page.contains("helper"), "{page}");
 }
+
+#[sealed_test]
+fn single_page() {
+    let _directory = cba_project();
+    functions();
+    run(&["docs", "--singlepage"]).succeeds();
+    let page = read(".hemttout/docs/index.md");
+    assert!(page.contains("# Functions of"), "{page}");
+    assert!(page.contains("# main"), "{page}");
+    assert!(page.contains("_main_fnc_heal`"), "{page}");
+    assert!(page.contains("_main_fnc_helper`"), "{page}");
+    assert!(!std::path::Path::new(".hemttout/docs/main.md").exists());
+}

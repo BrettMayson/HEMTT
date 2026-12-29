@@ -4,6 +4,15 @@ use std::fmt::Write;
 
 use super::{Function, header::Argument};
 
+/// All pages combined into one Markdown document
+pub fn singlepage(project: &str, pages: &[(String, Vec<Function>)]) -> String {
+    let mut out = format!("# Functions of {}\n\n", escape(project));
+    for (addon_name, functions) in pages {
+        out.push_str(&addon(addon_name, functions));
+    }
+    out
+}
+
 /// The page with a list of the addons
 pub fn index(project: &str, pages: &[(String, Vec<Function>)]) -> String {
     let mut out = format!("# Functions of {}\n\n", escape(project));
@@ -162,7 +171,7 @@ fn escape(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{addon, cell, escape, index, inline_code};
+    use super::{addon, cell, escape, index, inline_code, singlepage};
     use crate::commands::docs::{Function, header::Header};
 
     fn heal() -> Function {
@@ -178,6 +187,14 @@ mod tests {
     fn pages() {
         insta::assert_snapshot!(addon("main", &[heal()]));
         insta::assert_snapshot!(index("ABE", &[("main".to_string(), vec![heal()])]));
+    }
+
+    #[test]
+    fn single_page() {
+        let page = singlepage("ABE", &[("main".to_string(), vec![heal()])]);
+        assert!(page.starts_with("# Functions of ABE\n\n"));
+        assert!(page.contains("# main\n\n"));
+        assert!(page.contains("## `abe_main_fnc_heal`"));
     }
 
     #[test]
