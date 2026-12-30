@@ -68,8 +68,8 @@ fn push(code: &dyn Code, files: &WorkspaceFiles, diags: &mut FileDiagnostics) {
         return;
     };
     // a diagnostic inside a vendored include is not actionable from the
-    // project, so it is not shown
-    if diag.labels.iter().all(|l| l.file().is_include()) {
+    // project, so it is not shown, also filter CodeS04CommandCase from includes
+    if diag.labels.iter().all(|l| l.file().is_include()) || code.include() {
         return;
     }
     let mut lsp = diag.to_lsp(files);
