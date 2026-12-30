@@ -22,3 +22,5 @@ _f ctrlSetEventHandler ["ButtonClick", toString {
 }];
 
 g = toString {123} + toString {456};
+
+h = toString {};

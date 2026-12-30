@@ -124,7 +124,7 @@ where
                 .then_with_close(code_block_open, code_block_close)
                 .map(|(mut statements, close): (Statements, _)| {
                     if statements.content.is_empty() {
-                        statements.source = processed.extract(&close);
+                        // only a position for diagnostics, the source stays empty
                         statements.span = close;
                     }
                     Expression::Code(statements)
@@ -424,6 +424,22 @@ mod tests {
                 _ => panic!("{source}"),
             };
             assert_eq!(*span, source.len() - 2..source.len() - 1, "{source}");
+        }
+    }
+
+    #[test]
+    fn empty_code_has_no_source() {
+        for (source, expected) in [
+            ("x = {};", "{}"),
+            ("x = { };", "{}"),
+            ("x = {;; };", "{}"),
+            ("x = [1, {}];", "[1,{}]"),
+        ] {
+            let statements = parse(source).1.expect("parses");
+            let [Statement::AssignGlobal(_, value, _)] = statements.content() else {
+                panic!("{source}");
+            };
+            assert_eq!(value.source(false), expected, "{source}");
         }
     }
 
