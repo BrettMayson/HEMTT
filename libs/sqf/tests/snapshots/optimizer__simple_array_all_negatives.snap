@@ -31,7 +31,7 @@ Statements {
                 Code(
                     Statements {
                         content: [],
-                        source: "}",
+                        source: "",
                         span: 29..30,
                         issues: [],
                         calls: [],
