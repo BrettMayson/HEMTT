@@ -15,6 +15,7 @@ pub struct Command {
 enum Subcommands {
     Audio(utils::audio::Command),
     Bom(utils::bom::Command),
+    Cfgfunctions(utils::cfgfunctions::Command),
     Config(utils::config::Command),
     Fnl(utils::fnl::Command),
     Inspect(utils::inspect::Command),
@@ -38,6 +39,9 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
         }
         Subcommands::Bom(cmd) => {
             utils::bom::execute(cmd)?;
+        }
+        Subcommands::Cfgfunctions(cmd) => {
+            utils::cfgfunctions::execute(cmd)?;
         }
         Subcommands::Config(cmd) => {
             utils::config::execute(cmd)?;
