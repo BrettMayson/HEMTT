@@ -73,6 +73,7 @@ tabled = { workspace = true }
 terminal-link = { workspace = true }
 thiserror = { workspace = true }
 time = { version = "0.3.55", features = ["formatting"] }
+toml = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3.23", features = ["json"] }
 vfs = { workspace = true }

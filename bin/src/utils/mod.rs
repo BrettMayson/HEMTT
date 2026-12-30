@@ -1,6 +1,7 @@
 pub mod audio;
 pub mod bom;
 pub mod config;
+pub mod cfgfunctions;
 pub mod fnl;
 pub mod inspect;
 pub mod p3d;
