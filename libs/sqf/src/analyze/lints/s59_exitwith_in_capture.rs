@@ -18,26 +18,28 @@ impl Lint<LintData> for LintS59ExitWithInCapture {
         590
     }
     fn description(&self) -> &'static str {
-        "Checks for `exitWith` inside `apply`, `select`, `findIf` or `count` captures"
+        "Checks for `exitWith` inside `apply`, `select`, `findIf`, `count` or `getOrDefaultCall` captures"
     }
     fn documentation(&self) -> &'static str {
-        r"### Example
+        r#"### Example
 
 **Incorrect**
 ```sqf
 [4, -1, 9] apply { if (_x %2 < 0) exitWith { 0 }; sqrt _x };
 // just 0
+_map getOrDefaultCall ["key", { if (_value < 0) exitWith { 0 }; sqrt _value }];
 ```
 
 **Correct**
 ```sqf
 [4, -1, 9] apply { if (_x %2 < 0) then { continueWith 0 }; sqrt _x };
 // [2,0,3]
+_map getOrDefaultCall ["key", { if (_value < 0) then { 0 } else { sqrt _value } }];
 ```
-"
+"#
     }
     fn default_config(&self) -> LintConfig {
-        LintConfig::help() // possible legit use but very unlikely and lint can be disabled
+        LintConfig::warning() // possible legit use but very unlikely and lint can be disabled
     }
     fn runners(&self) -> Vec<Box<dyn AnyLintRunner<LintData>>> {
         vec![Box::new(Runner)]
@@ -64,16 +66,21 @@ impl LintRunner<LintData> for Runner {
             return Vec::new();
         };
         let body = if command.eq_ignore_ascii_case("count") {
-            lhs
+            lhs.as_ref()
         } else if command.eq_ignore_ascii_case("apply")
             || command.eq_ignore_ascii_case("select")
             || command.eq_ignore_ascii_case("findIf")
         {
-            rhs
+            rhs.as_ref()
+        } else if command.eq_ignore_ascii_case("getOrDefaultCall")
+            && let Expression::Array(arguments, _) = rhs.as_ref()
+            && let Some(code) = arguments.get(1)
+        {
+            code
         } else {
             return Vec::new();
         };
-        let Expression::Code(body) = body.as_ref() else {
+        let Expression::Code(body) = body else {
             return Vec::new();
         };
         let mut codes: Codes = Vec::new();
@@ -122,7 +129,12 @@ impl Code for CodeS59ExitWithInCapture {
         format!("avoid using `exitWith` inside `{}` captures", self.cmd)
     }
     fn label_message(&self) -> String {
-        "use `continueWith` instead".to_string()
+        if self.cmd.eq_ignore_ascii_case("getOrDefaultCall") {
+            // not a loop, so there is nothing to continue
+            "use `then` and `else` instead, or wrap the code in `call`".to_string()
+        } else {
+            "use `continueWith` instead".to_string()
+        }
     }
     fn diagnostic(&self) -> Option<Diagnostic> {
         self.diagnostic.clone()
