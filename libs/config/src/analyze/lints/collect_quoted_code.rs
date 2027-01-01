@@ -83,7 +83,8 @@ fn check_property(
             properties,
             err_missing_braces: _,
         }) => {
-            let Some(code_variables) = code_variables_in_class(name.as_str(), code_variables) else {
+            let Some(code_variables) = code_variables_in_class(name.as_str(), code_variables)
+            else {
                 return;
             };
             for p in properties {
