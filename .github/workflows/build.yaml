@@ -69,17 +69,17 @@ jobs:
             artifact: windows-x64
         mod:
           - repo: CBATeam/CBA_A3
-            commit: de3ef9f713de3f49a2a1a72ecd7efa73785ce288
+            commit: 4ed59b9c6f6537d5c8b76a565f85e46e861c63d6
           - repo: acemod/ACE3
-            commit: 2e82454ae5733b678a9da4bcd33f772eb547481f
+            commit: 5535999985347d2c952764e00932949791008176
           - repo: IDI-Systems/acre2
-            commit: e5c1bba58b63e18d03721a68d32efd39748af551
+            commit: c888e9ea0c4d51057a45451a7f33f1d8de78a6a5
           - repo: ArmaForces/Mods
-            commit: 79d21ac395d16cb7ed1ed556b0da4cbc67af98c9
+            commit: fc3f318996cfa23a94875342f5c6c853172ca24b
           - repo: Theseus-Aegis/Mods
-            commit: 943906d18817a7f0829742f0c91cdad34456c594
+            commit: 8cb2ca2d60871c63d058257965ffecd049f90923
           - repo: SynixeContractors/Mod
-            commit: b04fb1ea3a291366017026e2ec94f95a0f28eb8b
+            commit: 66c080bc1c8ee6c1754fbbf42f9e7d71a2ba4c77
     steps:
       - name: Download HEMTT
         uses: actions/download-artifact@v8
