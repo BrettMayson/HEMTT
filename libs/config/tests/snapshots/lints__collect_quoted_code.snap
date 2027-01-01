@@ -1,0 +1,5 @@
+---
+source: libs/config/tests/lints.rs
+expression: quoted_code
+---
+[("call cba_fnc_someFunc", [], None), ("abe_fnc_looksLikeProjectFuncQuoted", [], None), ("hint 'a'", [], Some("treeselchanged")), ("call cba_fnc_someFunc", [], None), ("someVar", ["_target", "_player", "_actionParams"], None), ("unitInit = 1", [], None), ("modFired = 1", [], None), ("alive this", [], None), ("this animateDoor ['door', 1]", [], None), ("[_groups,true] call someThing", ["_args", "_position", "_objects", "_groups", "_waypoints", "_markers", "_hoveredEntity"], None), ("anyName = 1", [], None), ("statCondition", [], None), ("statText", [], None), ("_this setVariable [\"var\", _value];", ["_value"], None)]

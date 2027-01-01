@@ -27,7 +27,7 @@ use hemtt_common::config::ProjectConfig;
 use hemtt_workspace::{
     addons::{
         Addon, ConfigDependencies, DefinedFunctions, Localizations, MagazineWellInfo,
-        MentionedFunctions,
+        MentionedFunctions, QuotedCode,
     },
     lint::LintManager,
     reporting::{Code, Codes, Processed, Severity, Suppression},
@@ -70,7 +70,7 @@ pub fn parse(
             let lint_data = LintData::default();
             let mut codes = manager.check_suppressions(processed);
             codes.extend(config.analyze(&lint_data, project, processed, &manager));
-            let (localized, functions_defined, magazine_well_info, dependencies) =
+            let (localized, functions_defined, magazine_well_info, quoted_code, dependencies) =
                 lint_data.unpack();
             let functions_mentioned = processed.entry().map(|(file, _)| MentionedFunctions {
                 file: file.clone(),
@@ -87,6 +87,7 @@ pub fn parse(
                 functions_defined,
                 functions_mentioned,
                 magazine_well_info,
+                quoted_code,
                 dependencies,
                 suppressions: processed.suppressions().to_vec(),
             })
@@ -103,6 +104,7 @@ pub struct ConfigReport {
     functions_defined: DefinedFunctions,
     functions_mentioned: Option<MentionedFunctions>,
     magazine_well_info: MagazineWellInfo,
+    quoted_code: Vec<QuotedCode>,
     dependencies: ConfigDependencies,
     suppressions: Vec<Suppression>,
 }
@@ -197,6 +199,11 @@ impl ConfigReport {
             lock.0.extend(magazines);
             lock.1.extend(magwell_codes);
         }
+        if !self.quoted_code.is_empty()
+            && let Ok(mut lock) = build_data.quoted_code().lock()
+        {
+            lock.extend(self.quoted_code);
+        }
         build_data.add_suppressions(self.suppressions);
         if let Ok(mut lock) = build_data.config_dependencies().lock() {
             lock.push(self.dependencies);
@@ -219,5 +226,11 @@ impl ConfigReport {
     /// Get the `MagazineWellInfo`
     pub const fn magazine_well_info(&self) -> &MagazineWellInfo {
         &self.magazine_well_info
+    }
+
+    #[must_use]
+    /// Get the quoted code
+    pub const fn quoted_code(&self) -> &Vec<QuotedCode> {
+        &self.quoted_code
     }
 }

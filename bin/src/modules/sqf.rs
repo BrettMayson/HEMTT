@@ -112,6 +112,20 @@ impl Module for SQFCompiler {
             }
         }
         let database = self.database()?;
+        let mut quoted_sqf = Vec::new();
+        for addon in ctx.addons() {
+            let addon = Arc::new(addon.clone());
+            quoted_sqf.extend(
+                addon
+                    .build_data()
+                    .quoted_code()
+                    .lock()
+                    .expect("mutex")
+                    .iter()
+                    .filter(|code| code.event().is_none_or(|event| database.is_ui_event(event)))
+                    .map(|code| (addon.clone(), code.processed().clone())),
+            );
+        }
         let manager = match create_lint_manager(Some(ctx.config())) {
             Ok(manager) => Arc::new(manager),
             Err(errors) => {
@@ -227,6 +241,32 @@ impl Module for SQFCompiler {
             .collect::<Result<Vec<_>, Error>>()?;
         let mut project_functions = ProjectFunctions::default();
         for (new_report, functions) in reports {
+            report.merge(new_report);
+            project_functions.extend(functions);
+        }
+
+        trace!("Processing {} quoted sqf", quoted_sqf.len());
+        let qc_reports = quoted_sqf
+            .par_iter()
+            .map(|(addon, processed)| {
+                let mut report = Report::new();
+                let checked = hemtt_sqf::check::check_snippet(
+                    processed,
+                    Some(ctx.config()),
+                    addon,
+                    database.clone(),
+                    Some(manager.clone()),
+                );
+                let mut functions = ProjectFunctions::default();
+                if let Some(mut sqf_report) = checked.report {
+                    functions = sqf_report.take_project_functions();
+                    sqf_report.push_to_addon(addon);
+                }
+                report.extend(checked.codes);
+                (report, functions)
+            })
+            .collect::<Vec<_>>();
+        for (new_report, functions) in qc_reports {
             report.merge(new_report);
             project_functions.extend(functions);
         }

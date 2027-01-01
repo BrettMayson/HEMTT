@@ -5,7 +5,9 @@ use hemtt_common::{
     toml_lint::{TomlLintConfigTarget, TomlLintDef},
 };
 use hemtt_workspace::{
-    addons::{Addon, ConfigDependencies, DefinedFunctions, Localizations, MagazineWellInfo},
+    addons::{
+        Addon, ConfigDependencies, DefinedFunctions, Localizations, MagazineWellInfo, QuotedCode,
+    },
     lint::LintManager,
     lint_manager,
     reporting::{Codes, Processed, TomlLintCode},
@@ -24,6 +26,7 @@ pub struct LintData {
     pub(crate) localizations: Arc<Mutex<Localizations>>,
     pub(crate) functions_defined: Arc<Mutex<DefinedFunctions>>,
     pub(crate) magazine_well_info: Arc<Mutex<MagazineWellInfo>>,
+    pub(crate) quoted_code: Arc<Mutex<Vec<QuotedCode>>>,
     pub(crate) dependencies: Arc<Mutex<ConfigDependencies>>,
 }
 impl LintData {
@@ -33,6 +36,7 @@ impl LintData {
             localizations: self.localizations.clone(),
             functions_defined: self.functions_defined.clone(),
             magazine_well_info: self.magazine_well_info.clone(),
+            quoted_code: self.quoted_code.clone(),
             dependencies: self.dependencies.clone(),
         }
     }
@@ -42,6 +46,7 @@ impl LintData {
         Localizations,
         DefinedFunctions,
         MagazineWellInfo,
+        Vec<QuotedCode>,
         ConfigDependencies,
     ) {
         debug_assert_eq!(Arc::strong_count(&self.localizations), 1);
@@ -55,6 +60,10 @@ impl LintData {
                 .into_inner()
                 .expect("not poisoned"),
             Arc::try_unwrap(self.magazine_well_info)
+                .expect("not poisoned")
+                .into_inner()
+                .expect("not poisoned"),
+            Arc::try_unwrap(self.quoted_code)
                 .expect("not poisoned")
                 .into_inner()
                 .expect("not poisoned"),
