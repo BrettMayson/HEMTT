@@ -80,13 +80,7 @@ impl LintRunner<LintData> for Runner {
         let Some(project) = project.filter(|_| !runtime.is_just()) else {
             return Vec::new();
         };
-        let ignore: Vec<glob::Pattern> = config
-            .option("ignore")
-            .and_then(toml::Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|pattern| glob::Pattern::new(&pattern.as_str()?.to_lowercase()).ok())
-            .collect();
+        let ignore = config.patterns("ignore");
         let mentions: Vec<MentionedFunctions> = target
             .iter()
             .flat_map(|addon| {
@@ -125,7 +119,7 @@ impl LintRunner<LintData> for Runner {
                 let used = own.public
                     || names.iter().any(|(name, _)| {
                         !is_project_func(name, project)
-                            || ignore.iter().any(|pattern| pattern.matches(name))
+                            || ignore.matches(name)
                             || mentions
                                 .iter()
                                 .any(|other| other.file != *file && other.names.contains(name))

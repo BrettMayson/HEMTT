@@ -11,7 +11,6 @@ use hemtt_workspace::{
     position::Position,
     reporting::{Code, Codes, Diagnostic, Label, Mapping, Severity},
 };
-use toml::Value;
 
 use crate::{BinaryCommand, Expression, Statement, analyze::LintData};
 
@@ -34,14 +33,20 @@ impl Lint<LintData> for S29FunctionUndefined {
     fn documentation(&self) -> &'static str {
         r#"### Configuration
 
-- **ignore**: Functions to ignore
+- **ignore**: Functions to ignore, `*` matches anything
 
 ```toml
 [lints.sqf.function_undefined]
 options.ignore = [
     "myproject_fnc_piano",
+    "myproject_events_fnc_*",
 ]
-```"#
+```
+
+### Explanation
+
+HEMTT can't see names that are put together while the game runs, like `missionNamespace setVariable [format ["myproject_events_fnc_%1", _name], _code]`.
+"#
     }
 
     fn default_config(&self) -> LintConfig {
@@ -233,13 +238,7 @@ impl LintRunner<LintData> for RunnerFinal {
             all_defined.extend(defined);
         }
 
-        if let Some(toml::Value::Array(ignore)) = config.option("ignore") {
-            for i in ignore {
-                if let Value::String(i) = i {
-                    all_defined.insert((i.to_lowercase(), i.clone().into()));
-                }
-            }
-        }
+        let ignore = config.patterns("ignore");
 
         let mut all_missing = BTreeMap::new();
         for addon in target {
@@ -250,7 +249,7 @@ impl LintRunner<LintData> for RunnerFinal {
                 .expect("not juliet")
                 .clone();
             for (func, position, start, end, file) in used {
-                if !all_defined.iter().any(|(s, _)| s == &func) {
+                if !all_defined.iter().any(|(s, _)| s == &func) && !ignore.matches(&func) {
                     all_missing
                         .entry(func)
                         .or_insert(Vec::new())

@@ -30,7 +30,7 @@ impl Lint<LintData> for LintS12InvalidArgs {
 
 - **header_regex**: Read the types of arguments and return values from the header comments of your functions. Can be `ace`, `cba`, or a regular expression. Default: none
 - **header_line_regex**: Matches a line of the arguments, required when `header_regex` is a regular expression
-- **check_function_calls**: Check the arguments passed to functions. Can be a list of prefixes, or `true` for every known function. Default: `false`
+- **check_function_calls**: Check the arguments passed to functions. Can be a list of prefixes, with or without a `*` at the end, or `true` for every known function. Default: `false`
 
 ```toml
 [lints.sqf.invalid_args]

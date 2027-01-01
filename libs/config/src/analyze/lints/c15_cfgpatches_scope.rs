@@ -37,7 +37,7 @@ class CfgVehicles {
 
 ### Configuration
 
-- **check_prefixes**: only consider classes that start with any of these prefixes
+- **check_prefixes**: only consider classes that start with any of these prefixes, with or without a `*` at the end
 By default it will only check classnames that start with the project's prefix. Use `*` to check all.
 
 - **check_cfgpatches**: warn if items in CfgPatches do not exist in CfgVehicles/CfgWeapons
@@ -84,7 +84,8 @@ impl LintRunner<LintData> for Runner {
         if let Some(toml::Value::Array(prefixes)) = config.option("check_prefixes") {
             for item in prefixes {
                 if let toml::Value::String(s) = item {
-                    check_prefixes.push(s.to_lowercase());
+                    // `abe_*` is the same as `abe_`, and `*` is every name
+                    check_prefixes.push(s.trim_end_matches('*').to_lowercase());
                 }
             }
         } else if let Some(project) = project {
@@ -95,9 +96,7 @@ impl LintRunner<LintData> for Runner {
         let all_vehicles = get_defined("cfgvehicles", target);
         let all_weapons = get_defined("cfgweapons", target);
 
-        let accept_all = check_prefixes.iter().any(|p| p == "*");
-        let fnc_should_check =
-            |name: &str| accept_all || check_prefixes.iter().any(|p| name.starts_with(p));
+        let fnc_should_check = |name: &str| check_prefixes.iter().any(|p| name.starts_with(p));
 
         // Check for public items not listed in CfgPatches (that start with project's prefix)
         for (unit, (expected, span, _, _)) in &all_vehicles {

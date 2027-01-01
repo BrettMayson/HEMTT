@@ -284,7 +284,8 @@ impl Database {
             config
                 .check_function_calls()
                 .iter()
-                .any(|prefix| prefix == "*" || name_lower.starts_with(&prefix.to_lowercase()))
+                // `cba_*` is the same as `cba_`, and `*` is every function
+                .any(|prefix| name_lower.starts_with(&prefix.trim_end_matches('*').to_lowercase()))
         })
     }
 
@@ -500,5 +501,8 @@ examples: []
         assert!(only_own.checked_function(own).is_none());
         assert!(only_own.may_be_checked_in_project(own));
         assert!(!only_own.may_be_checked_in_project("other_tag_fnc_thing"));
+        let wildcard = database(&["CBA_*"]);
+        assert!(wildcard.checked_function(cba).is_some());
+        assert!(!wildcard.may_be_checked_in_project(own));
     }
 }

@@ -28,6 +28,7 @@ options.check_orphan_code = true
 enabled = true
 options.ignore = [
     "AM_IGNORED",
+    "wild_*_name",
 ]
 
 [lints.sqf.this_call]
