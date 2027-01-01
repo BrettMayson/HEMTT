@@ -1,0 +1,65 @@
+---
+source: libs/sqf/tests/lints.rs
+expression: "lint(stringify! (s81_select_complicated), true).0"
+---
+[0m[1m[38;5;14mhelp[L-S81][0m[1m: using `select` on an array of commands[0m
+  [0m[36m┌─[0m s81_select_complicated.sqf:2:18
+  [0m[36m│[0m
+[0m[36m2[0m [0m[36m│[0m private _label = [0m[36m[name _unit, rank _unit] select (_unit isKindOf "Man"[0m);
+  [0m[36m│[0m                  [0m[36m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[36mreplace with if/else[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: All elements are always evaluated with a relative cost of 2
+
+
+[0m[1m[38;5;14mhelp[L-S81][0m[1m: using `select` on an array of commands[0m
+  [0m[36m┌─[0m s81_select_complicated.sqf:3:16
+  [0m[36m│[0m
+[0m[36m3[0m [0m[36m│[0m private _pos = [0m[36m[getPos _a, getPos _b] select (_x > 5[0m);
+  [0m[36m│[0m                [0m[36m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[36mreplace with if/else[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: All elements are always evaluated with a relative cost of 2
+
+
+[0m[1m[38;5;14mhelp[L-S81][0m[1m: using `select` on an array of commands[0m
+  [0m[36m┌─[0m s81_select_complicated.sqf:5:20
+  [0m[36m│[0m
+[0m[36m5[0m [0m[36m│[0m private _negated = [0m[36m[name _unit, rank _unit] select (!_flag[0m);
+  [0m[36m│[0m                    [0m[36m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[36mreplace with if/else[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: All elements are always evaluated with a relative cost of 2
+
+
+[0m[1m[38;5;14mhelp[L-S81][0m[1m: using `select` on an array of commands[0m
+  [0m[36m┌─[0m s81_select_complicated.sqf:6:18
+  [0m[36m│[0m
+[0m[36m6[0m [0m[36m│[0m private _equal = [0m[36m[name _unit, rank _unit] select (_unit isEqualTo objNull[0m);
+  [0m[36m│[0m                  [0m[36m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[36mreplace with if/else[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: All elements are always evaluated with a relative cost of 2
+
+
+[0m[1m[38;5;14mhelp[L-S81][0m[1m: using `select` on an array of commands[0m
+  [0m[36m┌─[0m s81_select_complicated.sqf:7:18
+  [0m[36m│[0m
+[0m[36m7[0m [0m[36m│[0m private _first = [0m[36m[name _unit, rank _unit] select 0[0m;
+  [0m[36m│[0m                  [0m[36m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[36mreplace with if/else[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: All elements are always evaluated with a relative cost of 2
+
+
+[0m[1m[38;5;14mhelp[L-S81][0m[1m: using `select` on an array of commands[0m
+  [0m[36m┌─[0m s81_select_complicated.sqf:8:17
+  [0m[36m│[0m
+[0m[36m8[0m [0m[36m│[0m private _last = [0m[36m[name _unit, rank _unit] select (count _list - 1[0m);
+  [0m[36m│[0m                 [0m[36m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[36mreplace with if/else[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: All elements are always evaluated with a relative cost of 2
+
+
+[0m[1m[38;5;14mhelp[L-S81][0m[1m: using `select` on an array of commands[0m
+   [0m[36m┌─[0m s81_select_complicated.sqf:21:18
+   [0m[36m│[0m
+[0m[36m21[0m [0m[36m│[0m private _three = [0m[36m[name _a, name _b, name _c] select (_x > 5[0m);
+   [0m[36m│[0m                  [0m[36m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[36mreplace with switch for 3 elements[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: All elements are always evaluated with a relative cost of 3
