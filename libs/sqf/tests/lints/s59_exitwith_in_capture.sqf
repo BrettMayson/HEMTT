@@ -16,6 +16,7 @@ if (_mode isEqualTo "") then {
         true
     ];
 };
+isNil { if (_x > 5) exitWith { nil }; _x };
 
 // Good
 _values apply { if (_x % 2 < 0) then { 0 } else { sqrt _x } };
@@ -32,3 +33,5 @@ _map getOrDefaultCall ["key", { call { if (_value < 0) exitWith { 0 }; sqrt _val
 _map getOrDefaultCall ["key", { if (_value < 0) then { 0 } else { sqrt _value } }, true];
 _map getOrDefaultCall ["key", { { if (_forEachIndex > 5) exitWith {} } forEach _values; 1 }];
 _map getOrDefaultCall ["key", _code];
+isNil { call { if (_x > 5) exitWith { nil }; _x } };
+isNil "_x";

@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{BinaryCommand, Expression, Statement, analyze::LintData};
+use crate::{BinaryCommand, Expression, Statement, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS59ExitWithInCapture);
 
@@ -18,7 +18,7 @@ impl Lint<LintData> for LintS59ExitWithInCapture {
         590
     }
     fn description(&self) -> &'static str {
-        "Checks for `exitWith` inside `apply`, `select`, `findIf`, `count` or `getOrDefaultCall` captures"
+        "Checks for `exitWith` inside `apply`, `select`, `findIf`, `count`, `getOrDefaultCall` or `isNil` captures"
     }
     fn documentation(&self) -> &'static str {
         r#"### Example
@@ -62,23 +62,30 @@ impl LintRunner<LintData> for Runner {
         let Some(processed) = processed else {
             return Vec::new();
         };
-        let Expression::BinaryCommand(BinaryCommand::Named(command), lhs, rhs, _) = target else {
-            return Vec::new();
-        };
-        let body = if command.eq_ignore_ascii_case("count") {
-            lhs.as_ref()
-        } else if command.eq_ignore_ascii_case("apply")
-            || command.eq_ignore_ascii_case("select")
-            || command.eq_ignore_ascii_case("findIf")
-        {
-            rhs.as_ref()
-        } else if command.eq_ignore_ascii_case("getOrDefaultCall")
-            && let Expression::Array(arguments, _) = rhs.as_ref()
-            && let Some(code) = arguments.get(1)
-        {
-            code
-        } else {
-            return Vec::new();
+        let (command, body) = match target {
+            Expression::UnaryCommand(UnaryCommand::Named(command), rhs, _)
+                if command.eq_ignore_ascii_case("isNil") =>
+            {
+                (command, rhs.as_ref())
+            }
+            Expression::BinaryCommand(BinaryCommand::Named(command), lhs, rhs, _) => {
+                let body = match command.to_ascii_lowercase().as_str() {
+                    "count" => lhs.as_ref(),
+                    "apply" | "select" | "findif" => rhs.as_ref(),
+                    "getordefaultcall" => {
+                        let Expression::Array(arguments, _) = rhs.as_ref() else {
+                            return Vec::new();
+                        };
+                        let Some(code) = arguments.get(1) else {
+                            return Vec::new();
+                        };
+                        code
+                    }
+                    _ => return Vec::new(),
+                };
+                (command, body)
+            }
+            _ => return Vec::new(),
         };
         let Expression::Code(body) = body else {
             return Vec::new();
@@ -129,7 +136,9 @@ impl Code for CodeS59ExitWithInCapture {
         format!("avoid using `exitWith` inside `{}` captures", self.cmd)
     }
     fn label_message(&self) -> String {
-        if self.cmd.eq_ignore_ascii_case("getOrDefaultCall") {
+        if self.cmd.eq_ignore_ascii_case("getOrDefaultCall")
+            || self.cmd.eq_ignore_ascii_case("isNil")
+        {
             // not a loop, so there is nothing to continue
             "use `then` and `else` instead, or wrap the code in `call`".to_string()
         } else {
