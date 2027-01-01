@@ -311,6 +311,40 @@ fn c24_config_in_subfolder() {
     run(&["check"]).does_not_print("L-C24");
 }
 
+// L-S29
+
+#[sealed_test]
+fn s29_function_undefined_ignore() {
+    let _directory = project();
+    main_config("2.10", "");
+    write(
+        "addons/main/uses.sqf",
+        "call test_events_fnc_Fired;\ncall test_events_fnc_hit;\ncall test_main_fnc_piano;\n",
+    );
+    let undefined = |function: &str| format!("undefined function `{function}`");
+    let ignore = |pattern: &str| {
+        write(
+            ".hemtt/lints.toml",
+            format!("[sqf.function_undefined]\noptions.ignore = [\"{pattern}\"]\n"),
+        );
+    };
+    run(&["check"])
+        .prints(&undefined("test_events_fnc_fired"))
+        .prints(&undefined("test_events_fnc_hit"))
+        .prints(&undefined("test_main_fnc_piano"));
+    ignore("test_events_fnc_*");
+    run(&["check"])
+        .does_not_print("undefined function `test_events")
+        .prints(&undefined("test_main_fnc_piano"));
+    ignore("test_events_fnc_Fired");
+    run(&["check"])
+        .does_not_print(&undefined("test_events_fnc_fired"))
+        .prints(&undefined("test_events_fnc_hit"));
+    // without a wildcard it has to be the whole name
+    ignore("test_events_fnc_fire");
+    run(&["check"]).prints(&undefined("test_events_fnc_fired"));
+}
+
 // L-S79
 
 const FUNCTION_CONFIG: &str = "class Extended_PreInit_EventHandlers {\n    class test_main {\n        init = \"call compileScript ['y\\test\\addons\\main\\XEH_preInit.sqf']\";\n    };\n};\n";

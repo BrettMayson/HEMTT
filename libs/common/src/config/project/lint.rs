@@ -142,6 +142,51 @@ impl LintConfig {
     pub fn option(&self, key: &str) -> Option<&toml::Value> {
         self.options.get(key)
     }
+
+    #[must_use]
+    /// The strings in an list option, such as `ignore`
+    pub fn patterns(&self, key: &str) -> NamePatterns {
+        self.option(key)
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(toml::Value::as_str)
+            .collect()
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// Names from an option of a lint, case-insensitive, `*` matches anything
+pub struct NamePatterns(Vec<glob::Pattern>);
+
+impl NamePatterns {
+    #[must_use]
+    /// If any of the patterns matches the whole name
+    pub fn matches(&self, name: &str) -> bool {
+        let options = glob::MatchOptions {
+            case_sensitive: false,
+            ..glob::MatchOptions::default()
+        };
+        self.0
+            .iter()
+            .any(|pattern| pattern.matches_with(name, options))
+    }
+}
+
+impl<'a> FromIterator<&'a str> for NamePatterns {
+    fn from_iter<T: IntoIterator<Item = &'a str>>(patterns: T) -> Self {
+        Self(
+            patterns
+                .into_iter()
+                .filter_map(|pattern| {
+                    glob::Pattern::new(pattern)
+                        // not a valid pattern, but it can still be a name
+                        .or_else(|_| glob::Pattern::new(&glob::Pattern::escape(pattern)))
+                        .ok()
+                })
+                .collect(),
+        )
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -350,5 +395,38 @@ enabled = true
         assert_eq!(example.enabled(), Some(LintEnabled::Enabled));
         assert_eq!(example.severity(), None);
         assert!(example.option("test").is_none());
+    }
+
+    #[test]
+    fn name_patterns() {
+        let patterns: NamePatterns = ["abe_fnc_Piano", "abe_api_*", "*_debug_*", "[abe"]
+            .into_iter()
+            .collect();
+        for name in [
+            "abe_fnc_piano",
+            "ABE_FNC_PIANO",
+            "abe_API_fnc_a",
+            "abe_api_",
+            "abe_main_debug_x",
+            // not a valid pattern
+            "[abe",
+        ] {
+            assert!(patterns.matches(name), "{name}");
+        }
+        for name in ["", "abe_fnc_pian", "abe_fnc_piano2", "x_abe_api_a", "abe"] {
+            assert!(!patterns.matches(name), "{name}");
+        }
+        assert!(!NamePatterns::default().matches(""));
+    }
+
+    #[test]
+    fn patterns_of_option() {
+        let options: HashMap<String, toml::Value> =
+            toml::from_str("ignore = [\"abe_*\", 1]\nflag = true\n").expect("valid");
+        let config = LintConfig::warning().with_options(options);
+        assert!(config.patterns("ignore").matches("abe_x"));
+        assert!(!config.patterns("ignore").matches("1"));
+        assert_eq!(config.patterns("flag"), NamePatterns::default());
+        assert_eq!(config.patterns("missing"), NamePatterns::default());
     }
 }

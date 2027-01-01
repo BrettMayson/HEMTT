@@ -14,4 +14,4 @@ enabled = true
 
 [lints.config.cfgpatches_scope]
 enabled = true
-options.check_prefixes = ["abe", "abx"]
+options.check_prefixes = ["abe", "abx_*"]

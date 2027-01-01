@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
+use hemtt_common::config::ProjectConfig;
 use hemtt_stringtable::{Project, analyze::lint_all};
 use hemtt_workspace::{
     LayerType,
@@ -47,7 +48,7 @@ fn usage_unused_and_missing() {
         }
     }
 
-    let codes = lint_all(&vec![stringtable], None, vec![addon]);
+    let codes = lint_all(&vec![stringtable.clone()], None, vec![addon.clone()]);
 
     let idents = codes.iter().map(|c| c.ident()).collect::<Vec<_>>();
     assert!(idents.contains(&"L-L02U"), "{idents:?}");
@@ -61,4 +62,20 @@ fn usage_unused_and_missing() {
     let mut missing = read_list("missing");
     missing.sort();
     assert_eq!(missing, ["str_test_missing", "str_test_missing_format_%1"]);
+
+    // `ignore` option is for both
+    fs_err::write(
+        "project.toml",
+        r#"
+name = "test"
+prefix = "test"
+[lints.stringtables.usage]
+options.ignore = ["STR_Test_*unused", "str_test_missing"]
+"#,
+    )
+    .unwrap();
+    let project = ProjectConfig::from_file(std::path::Path::new("project.toml")).unwrap();
+    let _ = lint_all(&vec![stringtable], Some(&project), vec![addon]);
+    assert_eq!(read_list("unused"), Vec::<String>::new());
+    assert_eq!(read_list("missing"), ["str_test_missing_format_%1"]);
 }

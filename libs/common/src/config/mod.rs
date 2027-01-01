@@ -22,7 +22,7 @@ pub use project::{
         publish::{AdditionalPreview, PublishOptions, Visibility},
     },
     inspector::InspectorOptions,
-    lint::{LintConfig, LintConfigOverride, LintEnabled},
+    lint::{LintConfig, LintConfigOverride, LintEnabled, NamePatterns},
     preprocessor::{MacroDefinition, PreprocessorOptions},
     rapify::AutoAdd,
 };

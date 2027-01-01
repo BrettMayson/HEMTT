@@ -52,6 +52,7 @@ options.ignore = [
     "str_myproject_debug_*",
 ]
 options.ignore_unused = true
+```
 "#
     }
 
@@ -144,21 +145,9 @@ impl LintRunner<LintData> for Runner {
         }
 
         // Get and apply lint options
-        if let Some(toml::Value::Array(ignore)) = config.option("ignore") {
-            for i in ignore {
-                let i_lower = i.as_str().map_or(String::new(), str::to_lowercase);
-                if i_lower.contains('*') {
-                    let regex_pattern = &i_lower.replace('*', ".*");
-                    if let Ok(re) = Regex::new(&format!("^{regex_pattern}$")) {
-                        unused.retain(|s| !re.is_match(s));
-                        missing.retain(|sp| !re.is_match(&sp.0));
-                    }
-                } else {
-                    unused.remove(&i_lower);
-                    missing.retain(|sp| *sp.0 != i_lower);
-                }
-            }
-        }
+        let ignore = config.patterns("ignore");
+        unused.retain(|key| !ignore.matches(key));
+        missing.retain(|(key, _)| !ignore.matches(key));
         let ignore_missing = config
             .option("ignore_missing")
             .is_some_and(|o| o.as_bool().is_some_and(|b| b));
