@@ -31,3 +31,16 @@ call {
     call _my_fnc;
     _this = _savedThis;
 };
+
+// error for overwriting, variables are not case-sensitive
+call {
+    _foreachindex = 5;
+};
+
+// no error, not case-sensitive
+call {
+    private _savedThis = _THIS;
+    _this = 123;
+    call _my_fnc;
+    _This = _SAVEDTHIS;
+};

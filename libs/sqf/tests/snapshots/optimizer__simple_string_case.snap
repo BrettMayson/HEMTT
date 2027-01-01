@@ -17,4 +17,5 @@ Statements {
     span: 0..62,
     issues: [],
     calls: [],
+    code_strings: [],
 }

@@ -95,6 +95,9 @@ pub struct BuildArgs {
     /// They will be copied directly into the PBO.
     /// This can be configured per addon in [`addon.toml`](../configuration/addon#rapify).
     no_rap: bool,
+
+    #[clap(flatten)]
+    macros: super::MacroArgs,
 }
 
 /// Execute the build command, build a new executor
@@ -138,7 +141,7 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
 
 #[must_use]
 pub fn executor(ctx: Context, args: &BuildArgs) -> Executor {
-    let mut executor = Executor::new(ctx);
+    let mut executor = Executor::new(args.macros.apply(ctx));
     global_modules(&mut executor);
 
     executor.collapse(Collapse::No);

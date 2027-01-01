@@ -96,7 +96,8 @@ impl LintRunner<LintData> for Runner {
         let all_weapons = get_defined("cfgweapons", target);
 
         let accept_all = check_prefixes.iter().any(|p| p == "*");
-        let fnc_should_check = |name: &str| accept_all || check_prefixes.iter().any(|p| name.starts_with(p));
+        let fnc_should_check =
+            |name: &str| accept_all || check_prefixes.iter().any(|p| name.starts_with(p));
 
         // Check for public items not listed in CfgPatches (that start with project's prefix)
         for (unit, (expected, span, _, _)) in &all_vehicles {
@@ -154,7 +155,9 @@ impl LintRunner<LintData> for Runner {
 type DefinedMap = IndexMap<String, (bool, Range<usize>, Option<i32>, Option<i32>)>;
 fn get_defined(base_path: &str, target: &Config) -> DefinedMap {
     fn get_number(properties: &[Property], key: &str) -> Option<i32> {
-        if let Some(property) = properties.iter().find(|p| p.name().value.eq_ignore_ascii_case(key))
+        if let Some(property) = properties
+            .iter()
+            .find(|p| p.name().value.eq_ignore_ascii_case(key))
             && let Property::Entry { value, .. } = property
             && let Value::Number(number) = value
             && let Number::Int32 { value, .. } = number
@@ -164,12 +167,17 @@ fn get_defined(base_path: &str, target: &Config) -> DefinedMap {
         None
     }
     let mut defined: DefinedMap = IndexMap::new();
-    if let Some(Property::Class(Class::Local { properties, .. })) =
-        target.0.iter().find(|p| p.name().value.eq_ignore_ascii_case(base_path))
+    if let Some(Property::Class(Class::Local { properties, .. })) = target
+        .0
+        .iter()
+        .find(|p| p.name().value.eq_ignore_ascii_case(base_path))
     {
         for class in properties {
             let Property::Class(Class::Local {
-                name, parent, properties, ..
+                name,
+                parent,
+                properties,
+                ..
             }) = class
             else {
                 continue;
@@ -190,13 +198,21 @@ fn get_defined(base_path: &str, target: &Config) -> DefinedMap {
             let expected = cmp::max(cfg_scope.unwrap_or(0), cfg_scope_curator.unwrap_or(0)) > 1
                 && cfg_scope_curator.is_none_or(|c| c > 1)
                 && cfg_scope.is_none_or(|c| c > 1);
-            defined.insert(name_lower, (expected, name.span().clone(), cfg_scope, cfg_scope_curator));
+            defined.insert(
+                name_lower,
+                (expected, name.span().clone(), cfg_scope, cfg_scope_curator),
+            );
         }
     }
     defined
 }
 
-fn get_patch_arrays(target: &Config) -> (IndexMap<String, Range<usize>>, IndexMap<String, Range<usize>>) {
+fn get_patch_arrays(
+    target: &Config,
+) -> (
+    IndexMap<String, Range<usize>>,
+    IndexMap<String, Range<usize>>,
+) {
     fn get_array_property(key: &str, properties: &[Property]) -> IndexMap<String, Range<usize>> {
         let mut patch_classes = IndexMap::new();
         for property in properties {
@@ -216,8 +232,10 @@ fn get_patch_arrays(target: &Config) -> (IndexMap<String, Range<usize>>, IndexMa
     }
     let mut patch_units = IndexMap::new();
     let mut patch_weapons = IndexMap::new();
-    if let Some(Property::Class(Class::Local { properties, .. })) =
-        target.0.iter().find(|p| p.name().value.eq_ignore_ascii_case("cfgpatches"))
+    if let Some(Property::Class(Class::Local { properties, .. })) = target
+        .0
+        .iter()
+        .find(|p| p.name().value.eq_ignore_ascii_case("cfgpatches"))
     {
         for patch in properties {
             let Property::Class(Class::Local { properties, .. }) = patch else {

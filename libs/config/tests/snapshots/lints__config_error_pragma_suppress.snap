@@ -1,0 +1,18 @@
+---
+source: libs/config/tests/lints.rs
+expression: "lint(stringify! (pragma_suppress), None).0"
+---
+[0m[1m[38;5;11mwarning[ULS][0m[1m: unknown lint `unused_externals` in #pragma suppress[0m
+  [0m[36m┌─[0m pragma_suppress.hpp:5:35
+  [0m[36m│[0m
+[0m[36m5[0m [0m[36m│[0m     #pragma hemtt suppress config.[0m[33munused_externals[0m
+  [0m[36m│[0m                                   [0m[33m^^^^^^^^^^^^^^^^[0m [0m[33munknown lint[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [33mhelp[0m: did you mean `unused_external`?
+
+
+[0m[1m[38;5;11mwarning[L-C14][0m[1m: external class Truck is never used[0m
+  [0m[36m┌─[0m pragma_suppress.hpp:4:11
+  [0m[36m│[0m
+[0m[36m4[0m [0m[36m│[0m     class [0m[33mTruck[0m;
+  [0m[36m│[0m           [0m[33m^^^^^[0m [0m[33mnever used[0m

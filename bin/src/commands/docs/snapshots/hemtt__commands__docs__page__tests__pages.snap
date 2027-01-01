@@ -1,0 +1,31 @@
+---
+source: bin/src/commands/docs/page.rs
+expression: "addon(\"main\", &[heal()])"
+---
+# main
+
+| Function | Description |
+|---|---|
+| [`abe_main_fnc_heal`](#abe_main_fnc_heal) | Heals a &lt;unit>. |
+
+## `abe_main_fnc_heal`
+
+Heals a &lt;unit>.
+All of it.
+
+**Arguments**
+
+| | Description | Type | Default |
+|---|---|---|---|
+| 0 | Unit \| group | `OBJECT or GROUP` |  |
+| 1 | How much | `NUMBER` | `1` |
+
+**Return value:** Healed `BOOL`
+
+**Example**
+
+```sqf
+[player] call abe_main_fnc_heal
+```
+
+Public · By ABE · `addons/main/functions/fnc_heal.sqf`

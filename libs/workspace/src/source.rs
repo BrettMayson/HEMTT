@@ -129,7 +129,18 @@ impl SourceDatabase {
     /// lifetime of this database.
     /// # Panics
     pub fn file_id(&self, path: &WorkspacePath) -> FileId {
+        let known = self
+            .inner
+            .read()
+            .expect("SourceDatabase lock poisoned")
+            .ids
+            .get(path)
+            .copied();
+        if let Some(id) = known {
+            return id;
+        }
         let mut inner = self.inner.write().expect("SourceDatabase lock poisoned");
+        // another thread can have added it in between
         if let Some(id) = inner.ids.get(path) {
             return *id;
         }
@@ -219,9 +230,8 @@ impl SourceDatabase {
             }
         }
         let path = self.path(id).ok_or(Error::UnknownFileId)?;
-        let content = path.read_to_string()?;
         Ok(SourceSnapshot {
-            content: Arc::from(content),
+            content: path.read_shared()?,
             version: 0,
             origin: SourceOrigin::Workspace,
         })
@@ -265,7 +275,8 @@ impl SourceDatabase {
             let inner = self.inner.read().expect("SourceDatabase lock poisoned");
             if let Some((cached, tokens)) = inner.tokens.get(&id)
                 && cached.version == snapshot.version
-                && cached.content == snapshot.content
+                && (Arc::ptr_eq(&cached.content, &snapshot.content)
+                    || cached.content == snapshot.content)
             {
                 return Ok(tokens.clone());
             }

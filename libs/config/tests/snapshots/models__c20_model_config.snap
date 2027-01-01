@@ -1,0 +1,48 @@
+---
+source: libs/config/tests/models.rs
+expression: "lint(\"addons/main/data/model.cfg\", \"L-C20\")"
+---
+[0m[1m[38;5;11mwarning[L-C20][0m[1m: parent bone `bdy` does not exist[0m
+  [0m[36m┌─[0m addons/main/data/model.cfg:8:24
+  [0m[36m│[0m
+[0m[36m8[0m [0m[36m│[0m             "wheel_2", [0m[33m"bdy"[0m,
+  [0m[36m│[0m                        [0m[33m^^^^^[0m [0m[33mnot a bone[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [33mhelp[0m: did you mean `body`?
+
+
+[0m[1m[38;5;11mwarning[L-C20][0m[1m: bone without a parent[0m
+   [0m[36m┌─[0m addons/main/data/model.cfg:13:9
+   [0m[36m│[0m
+[0m[36m13[0m [0m[36m│[0m         [0m[33mskeletonBones[0m[] = {"one", "", "two"};
+   [0m[36m│[0m         [0m[33m^^^^^^^^^^^^^[0m [0m[33mhas an odd number of values[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: bones are pairs of a name and a parent, which can be empty
+
+
+[0m[1m[38;5;11mwarning[L-C20][0m[1m: skeleton `BaseSkeletn` does not exist[0m
+   [0m[36m┌─[0m addons/main/data/model.cfg:16:27
+   [0m[36m│[0m
+[0m[36m16[0m [0m[36m│[0m         skeletonInherit = [0m[33m"BaseSkeletn"[0m;
+   [0m[36m│[0m                           [0m[33m^^^^^^^^^^^^^[0m [0m[33mnot in `CfgSkeletons`[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: did you mean `baseskeleton`?
+
+
+[0m[1m[38;5;11mwarning[L-C20][0m[1m: animated selection `wheel2` is not a bone of the skeleton[0m
+   [0m[36m┌─[0m addons/main/data/model.cfg:34:29
+   [0m[36m│[0m
+[0m[36m34[0m [0m[36m│[0m                 selection = [0m[33m"wheel2"[0m;
+   [0m[36m│[0m                             [0m[33m^^^^^^^^[0m [0m[33mnot a bone[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: the animation will not do anything in the game
+   [0m[36m=[0m [33mhelp[0m: did you mean `wheel_2`, `wheel_1`?
+
+
+[0m[1m[38;5;11mwarning[L-C20][0m[1m: skeleton `Carr` does not exist[0m
+   [0m[36m┌─[0m addons/main/data/model.cfg:43:24
+   [0m[36m│[0m
+[0m[36m43[0m [0m[36m│[0m         skeletonName = [0m[33m"Carr"[0m;
+   [0m[36m│[0m                        [0m[33m^^^^^^[0m [0m[33mnot in `CfgSkeletons`[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [33mhelp[0m: did you mean `car`?

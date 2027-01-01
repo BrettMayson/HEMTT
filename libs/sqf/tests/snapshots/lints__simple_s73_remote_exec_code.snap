@@ -1,0 +1,38 @@
+---
+source: libs/sqf/tests/lints.rs
+expression: "lint(stringify! (s73_remote_exec_code), true).0"
+---
+[0m[1m[38;5;11mwarning[L-S73][0m[1m: remotely executing any code with `BIS_fnc_spawn`[0m
+  [0m[36m┌─[0m s73_remote_exec_code.sqf:2:46
+  [0m[36m│[0m
+[0m[36m2[0m [0m[36m│[0m [[], { player setDamage 0 }] remoteExecCall [[0m[33m"BIS_fnc_spawn"[0m];
+  [0m[36m│[0m                                              [0m[33m^^^^^^^^^^^^^^^[0m [0m[33mexecutes any code[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [33mhelp[0m: use a function, and allow it in `CfgRemoteExec`
+
+
+[0m[1m[38;5;11mwarning[L-S73][0m[1m: remotely executing any code with `call`[0m
+  [0m[36m┌─[0m s73_remote_exec_code.sqf:1:42
+  [0m[36m│[0m
+[0m[36m1[0m [0m[36m│[0m [[], { player setDamage 0 }] remoteExec [[0m[33m"call"[0m, -2];
+  [0m[36m│[0m                                          [0m[33m^^^^^^[0m [0m[33mexecutes any code[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [33mhelp[0m: use a function, and allow it in `CfgRemoteExec`
+
+
+[0m[1m[38;5;11mwarning[L-S73][0m[1m: remotely executing any code with `execVM`[0m
+  [0m[36m┌─[0m s73_remote_exec_code.sqf:3:26
+  [0m[36m│[0m
+[0m[36m3[0m [0m[36m│[0m "script.sqf" remoteExec [[0m[33m"execVM"[0m];
+  [0m[36m│[0m                          [0m[33m^^^^^^^^[0m [0m[33mexecutes any code[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [33mhelp[0m: use a function, and allow it in `CfgRemoteExec`
+
+
+[0m[1m[38;5;11mwarning[L-S73][0m[1m: remotely executing any code with `spawn`[0m
+  [0m[36m┌─[0m s73_remote_exec_code.sqf:4:15
+  [0m[36m│[0m
+[0m[36m4[0m [0m[36m│[0m [] remoteExec [0m[33m"spawn"[0m;
+  [0m[36m│[0m               [0m[33m^^^^^^^[0m [0m[33mexecutes any code[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [33mhelp[0m: use a function, and allow it in `CfgRemoteExec`

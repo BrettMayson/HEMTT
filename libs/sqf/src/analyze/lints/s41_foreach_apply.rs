@@ -6,9 +6,9 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{
-    BinaryCommand, Expression, Statement, Statements, analyze::LintData,
-};
+use crate::{BinaryCommand, Expression, Statement, Statements, analyze::LintData};
+
+use super::s76_delete_each::single_command;
 
 crate::analyze::lint!(LintS41ForeachApply);
 
@@ -68,12 +68,13 @@ impl LintRunner<LintData> for Runner {
         processed: Option<&hemtt_workspace::reporting::Processed>,
         _runtime: &hemtt_common::config::RuntimeArguments,
         target: &Self::Target,
-        _data: &LintData,
+        data: &LintData,
     ) -> Codes {
         let Some(processed) = processed else {
             return Vec::new();
         };
-        let Statement::Expression(expression, _) = target else { // skip assignements
+        let Statement::Expression(expression, _) = target else {
+            // skip assignements
             return Vec::new();
         };
         let Expression::BinaryCommand(BinaryCommand::Named(command), lhs, _, _) = expression else {
@@ -85,7 +86,13 @@ impl LintRunner<LintData> for Runner {
         let Expression::Code(body) = lhs.as_ref() else {
             return Vec::new();
         };
-        if body_uses_for_each_index(body) {
+        if body_uses_for_each_index(body)
+            || processed.left_out_has(body.block_span(processed), &["_forEachIndex"])
+        {
+            return Vec::new();
+        }
+        // no loop is needed at all, which `delete_each` reports
+        if single_command(expression, data).is_some() {
             return Vec::new();
         }
         vec![Arc::new(CodeS41ForeachApply::new(
@@ -123,7 +130,7 @@ impl Code for CodeS41ForeachApply {
     }
 
     fn message(&self) -> String {
-        "Use `apply` instead of `forEach` when `_forEachIndex` is unused".to_string()
+        "use `apply` instead of `forEach` when `_forEachIndex` is unused".to_string()
     }
 
     fn label_message(&self) -> String {
@@ -149,9 +156,6 @@ impl CodeS41ForeachApply {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS41ForeachApply);

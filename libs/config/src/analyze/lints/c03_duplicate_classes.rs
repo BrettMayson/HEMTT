@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Label, Processed},
 };
 
-use crate::{analyze::LintData, Class, Config, Property};
+use crate::{Class, Config, Property, analyze::LintData};
 
 crate::analyze::lint!(LintC03DuplicateClasses);
 
@@ -20,11 +20,11 @@ impl Lint<LintData> for LintC03DuplicateClasses {
     }
 
     fn description(&self) -> &'static str {
-        "Reports on duplicated child classes."
+        "Reports on duplicated child classes"
     }
 
     fn documentation(&self) -> &'static str {
-"### Example
+        "### Example
 
 **Incorrect**
 ```hpp

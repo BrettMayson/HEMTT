@@ -6,10 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{
-    BinaryCommand, Expression, UnaryCommand,
-    analyze::LintData,
-};
+use crate::{BinaryCommand, Expression, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS43ArraySetcount);
 
@@ -110,7 +107,7 @@ impl LintRunner<LintData> for Runner {
             processed,
             config.severity(),
             lhs_source,
-            value_expr.source(false),
+            value_expr.source(true),
         ))]
     }
 }
@@ -138,7 +135,7 @@ impl Code for CodeS43ArraySetcount {
     }
 
     fn message(&self) -> String {
-        "Use `pushBack` instead of `set [count _array, value]`".to_string()
+        "use `pushBack` instead of `set [count _array, value]`".to_string()
     }
 
     fn label_message(&self) -> String {
@@ -156,7 +153,13 @@ impl Code for CodeS43ArraySetcount {
 
 impl CodeS43ArraySetcount {
     #[must_use]
-    pub fn new(span: Range<usize>, processed: &Processed, severity: Severity, array: String, value: String) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        processed: &Processed,
+        severity: Severity,
+        array: String,
+        value: String,
+    ) -> Self {
         Self {
             span,
             severity,
@@ -166,9 +169,6 @@ impl CodeS43ArraySetcount {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS43ArraySetcount);

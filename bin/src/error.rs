@@ -43,6 +43,9 @@ pub enum Error {
     #[error("Addon Error: {0}")]
     Addon(#[from] hemtt_workspace::addons::Error),
 
+    #[error("Invalid baseline `{0}`: {1}")]
+    Baseline(String, String),
+
     #[error("The command reported errors")]
     ReportFailed,
 

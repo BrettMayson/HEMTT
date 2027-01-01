@@ -12,7 +12,11 @@ use crate::Expression;
 static IGNORED_IN_ARRAYS: OnceLock<Mutex<Vec<Range<usize>>>> = OnceLock::new();
 // Detects manual use of pi values (3.14...) and suggests using the pi command
 
-pub fn check(target: &Expression, processed: &Processed, config: &LintConfig) -> Vec<Arc<dyn Code>> {
+pub fn check(
+    target: &Expression,
+    processed: &Processed,
+    config: &LintConfig,
+) -> Vec<Arc<dyn Code>> {
     fn check_number(target: &Expression) -> bool {
         if let Expression::Number(value, _) = target {
             // Allow for some floating point tolerance
@@ -93,9 +97,6 @@ impl CodeS33ReimplementingCommandPi {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS33ReimplementingCommandPi);

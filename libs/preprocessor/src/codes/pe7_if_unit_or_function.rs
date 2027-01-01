@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use hemtt_workspace::reporting::{Code, Diagnostic, Label, Token};
 
-use crate::{defines::Defines, Error};
+use crate::{
+    Error,
+    defines::{DefineSource, Defines},
+};
 
 /// Tried to use `#if` on a [`Unit`](crate::context::Definition::Unit) or [`FunctionDefinition`](crate::context::Definition::Function)
 pub struct IfUnitOrFunction {
@@ -10,8 +13,8 @@ pub struct IfUnitOrFunction {
     token: Box<Token>,
     /// Similar defines
     similar: Vec<String>,
-    /// defined
-    defined: (Token, bool),
+    /// The [`Token`] that was defined, `None` if it is from the command line, and if it is a unit
+    defined: (Option<Token>, bool),
 }
 
 impl Code for IfUnitOrFunction {
@@ -50,6 +53,10 @@ impl Code for IfUnitOrFunction {
         }
     }
 
+    fn can_replace(&self) -> bool {
+        false
+    }
+
     fn suggestion(&self) -> Option<String> {
         if self.similar.is_empty() {
             Some(format!("#ifdef {}", self.token.symbol()))
@@ -58,16 +65,23 @@ impl Code for IfUnitOrFunction {
         }
     }
 
+    fn note(&self) -> Option<String> {
+        self.defined
+            .0
+            .is_none()
+            .then(|| "defined as a unit on the command line".to_string())
+    }
+
     fn expand_diagnostic(&self, diag: Diagnostic) -> Diagnostic {
+        let Some(defined) = &self.defined.0 else {
+            return diag;
+        };
         diag.with_label(
-            Label::secondary(
-                self.defined.0.position().path().clone(),
-                self.defined.0.position().span(),
-            )
-            .with_message(format!(
-                "defined as a {} here",
-                if self.defined.1 { "unit" } else { "function" }
-            )),
+            Label::secondary(defined.position().path().clone(), defined.position().span())
+                .with_message(format!(
+                    "defined as a {} here",
+                    if self.defined.1 { "unit" } else { "function" }
+                )),
         )
     }
 }
@@ -75,7 +89,7 @@ impl Code for IfUnitOrFunction {
 impl IfUnitOrFunction {
     #[must_use]
     /// Create a new instance of `IfUnitOrFunction`
-    /// 
+    ///
     /// # Panics
     /// Panics if the token does not define anything in the defines
     pub fn new(token: Box<Token>, defines: &Defines) -> Self {
@@ -86,10 +100,13 @@ impl IfUnitOrFunction {
                 .map(std::string::ToString::to_string)
                 .collect(),
             defined: {
-                let (t, d, _) = defines
+                let (t, d, source) = defines
                     .get_readonly(token.symbol().to_string().trim())
                     .expect("define should exist on error about its type");
-                (t.as_ref().clone(), d.is_unit())
+                (
+                    (source != DefineSource::CommandLine).then(|| t.as_ref().clone()),
+                    d.is_unit(),
+                )
             },
             token,
         }

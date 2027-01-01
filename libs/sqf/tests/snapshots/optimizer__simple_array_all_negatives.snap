@@ -31,10 +31,11 @@ Statements {
                 Code(
                     Statements {
                         content: [],
-                        source: "}",
+                        source: "",
                         span: 29..30,
                         issues: [],
                         calls: [],
+                        code_strings: [],
                     },
                 ),
                 Array(
@@ -50,4 +51,5 @@ Statements {
     span: 2..42,
     issues: [],
     calls: [],
+    code_strings: [],
 }

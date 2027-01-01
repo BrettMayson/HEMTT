@@ -8,6 +8,8 @@ members = [
 
     "libs/common",
     "libs/config",
+    "libs/fsm",
+    "libs/format",
     "libs/lzo",
     "libs/p3d",
     "libs/paa",
@@ -27,7 +29,7 @@ resolver = "2"
 
 [workspace.package]
 repository = "https://github.com/BrettMayson/HEMTT"
-version = "1.24.0"
+version = "1.25.0"
 edition = "2024"
 
 [workspace.lints.clippy]
@@ -46,10 +48,10 @@ nonstandard_style = "warn"
 unused_dependencies = "allow" #false positives on lzma-rust2 and lsp-types
 
 [workspace.dependencies]
-arma3-wiki = "0.8.2"
+arma3-wiki = "0.8.3"
 automod =  "1.0.17"
 byteorder = "1.5.1"
-chumsky = "0.9.3"
+chumsky = "0.14.2"
 clap = "4.6.10"
 codespan-reporting = { version = "0.13.1", features = ["serialization"] }
 criterion = "0.8.2"

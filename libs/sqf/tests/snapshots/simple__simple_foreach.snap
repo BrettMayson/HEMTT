@@ -29,6 +29,7 @@ expression: ast
                     span: 7..24,
                     issues: [],
                     calls: [],
+                    code_strings: [],
                 },
             ),
             NularCommand(
@@ -110,6 +111,7 @@ expression: ast
                                         span: 97..112,
                                         issues: [],
                                         calls: [],
+                                        code_strings: [],
                                     },
                                 ),
                                 UnaryCommand(
@@ -131,6 +133,7 @@ expression: ast
                     span: 53..135,
                     issues: [],
                     calls: [],
+                    code_strings: [],
                 },
             ),
             NularCommand(

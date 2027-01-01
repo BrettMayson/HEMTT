@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Expression, UnaryCommand};
+use crate::{Expression, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS19ExtraNot);
 
@@ -108,10 +108,10 @@ impl Code for Code19ExtraNot {
         self.severity
     }
     fn message(&self) -> String {
-        "Unneeded Not".to_string()
+        "unneeded `!`".to_string()
     }
     fn label_message(&self) -> String {
-        "unneeded not".to_string()
+        "unneeded `!`".to_string()
     }
     fn diagnostic(&self) -> Option<Diagnostic> {
         self.diagnostic.clone()
@@ -128,8 +128,6 @@ impl Code19ExtraNot {
         }
         .generate_processed(processed)
     }
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(Code19ExtraNot);

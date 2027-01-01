@@ -297,9 +297,9 @@ impl Processor {
                     callsite.clone(),
                     function.args().len(),
                 );
-                // Store metadata keyed by the token's span for later registration
+                // Where it is in the output is only known at the end
                 self.metadata_by_token
-                    .insert(ident.position().span(), metadata);
+                    .insert(ident.position().clone(), metadata);
                 self.macro_expander.pop_expansion();
 
                 buffer.push(Output::Macro(ident.clone(), layer));
@@ -344,9 +344,9 @@ impl Processor {
                         callsite.clone(),
                         0,
                     );
-                    // Store metadata keyed by the token's span for later registration
+                    // Where it is in the output is only known at the end
                     self.metadata_by_token
-                        .insert(ident.position().span(), metadata);
+                        .insert(ident.position().clone(), metadata);
                     self.macro_expander.pop_expansion();
 
                     buffer.push(Output::Macro(ident.clone(), layer));
@@ -357,7 +357,7 @@ impl Processor {
                 #[allow(clippy::redundant_clone)] // behind hls feature flag
                 return Err(ExpectedFunctionOrValue::code(
                     ident.as_ref().clone(),
-                    source.as_ref().clone(),
+                    (define_source != DefineSource::CommandLine).then(|| source.as_ref().clone()),
                     stream
                         .peek()
                         .expect("peeked by caller")

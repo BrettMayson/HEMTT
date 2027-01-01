@@ -408,11 +408,16 @@ mod tests {
         let modes = ["BLUE", "GREEN", "WHITE", "YELLOW", "RED"];
         assert_eq!(values("_grp setCombatMode \""), modes);
         assert_eq!(values("(group player) setCombatMode \"YE"), modes);
-        assert!(values("player disableAI \"").contains(&"MOVE".to_string()));
+        assert!(
+            values("player disableAI \"")
+                .iter()
+                .any(|value| value == "MOVE")
+        );
         // in an array
         assert!(
             values("player createDiaryRecord [\"Diary\", [\"Title\", \"Text\"], taskNull, \"")
-                .contains(&"SUCCEEDED".to_string())
+                .iter()
+                .any(|value| value == "SUCCEEDED")
         );
         let none: [&str; 0] = [];
         assert_eq!(values("player createDiaryRecord [\""), none);

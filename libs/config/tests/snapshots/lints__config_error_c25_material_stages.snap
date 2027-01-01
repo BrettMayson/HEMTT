@@ -1,0 +1,29 @@
+---
+source: libs/config/tests/lints.rs
+expression: "lint(stringify! (c25_material_stages), Some(\"L-C25\")).0"
+---
+[0m[1m[38;5;11mwarning[L-C25][0m[1m: texture can't be used in `Stage1`[0m
+  [0m[36m┌─[0m c25_material_stages.hpp:4:16
+  [0m[36m│[0m
+[0m[36m4[0m [0m[36m│[0m     texture = "[0m[33ma3\test\box_SMDI.paa[0m"; // invalid, specular in normal
+  [0m[36m│[0m                [0m[33m^^^^^^^^^^^^^^^^^^^^[0m [0m[33mwrong kind of texture[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: `Stage1` of `Super` is for a normal map, like `_nohq`
+
+
+[0m[1m[38;5;11mwarning[L-C25][0m[1m: texture can't be used in `Stage3`[0m
+   [0m[36m┌─[0m c25_material_stages.hpp:10:16
+   [0m[36m│[0m
+[0m[36m10[0m [0m[36m│[0m     texture = "[0m[33ma3\test\box_as.paa[0m"; // invalid, shadow in macro
+   [0m[36m│[0m                [0m[33m^^^^^^^^^^^^^^^^^^[0m [0m[33mwrong kind of texture[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: `Stage3` of `Super` is for a color, detail or macro texture
+
+
+[0m[1m[38;5;11mwarning[L-C25][0m[1m: texture can't be used in `Stage5`[0m
+   [0m[36m┌─[0m c25_material_stages.hpp:16:16
+   [0m[36m│[0m
+[0m[36m16[0m [0m[36m│[0m     texture = "[0m[33ma3\test\box_nohq.paa[0m"; // invalid, normal in specular
+   [0m[36m│[0m                [0m[33m^^^^^^^^^^^^^^^^^^^^[0m [0m[33mwrong kind of texture[0m
+   [0m[36m│[0m
+   [0m[36m=[0m [36mnote[0m: `Stage5` of `Super` is for a specular map, like `_smdi`

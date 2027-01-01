@@ -2,14 +2,16 @@ use std::{ops::Range, sync::Arc};
 
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
-    lint::{AnyLintRunner, Lint, LintRunner}, missing::check_is_missing_file, reporting::{Code, Codes, Diagnostic, Processed, Severity}
+    lint::{AnyLintRunner, Lint, LintRunner},
+    missing::{check_is_missing_file, is_game_file},
+    reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Expression};
+use crate::{Expression, analyze::LintData};
 
-crate::analyze::lint!(LintS30ConfigOf);
+crate::analyze::lint!(LintS32MissingFile);
 
-impl Lint<LintData> for LintS30ConfigOf {
+impl Lint<LintData> for LintS32MissingFile {
     fn ident(&self) -> &'static str {
         "missing_file"
     }
@@ -22,7 +24,14 @@ impl Lint<LintData> for LintS30ConfigOf {
     fn documentation(&self) -> &'static str {
         "### Explanation
 
-Files should exists
+Files should exist.
+
+Files of the game (`\\a3\\...`) are only checked when the P drive is required, as they are not known otherwise. It does not have to be extracted, having Arma 3 installed is enough.
+
+```toml
+[hemtt.check]
+pdrive = \"require\"
+```
 "
     }
     fn default_config(&self) -> LintConfig {
@@ -81,23 +90,31 @@ impl Code for CodeS32MissingFile {
         "L-S32"
     }
     fn link(&self) -> Option<&str> {
-        Some("/lints/sqf.html#file_missing")
+        Some("/lints/sqf.html#missing_file")
     }
     fn severity(&self) -> Severity {
         self.severity
     }
     fn message(&self) -> String {
-        "File Missing".to_string()
+        "file missing".to_string()
     }
     fn label_message(&self) -> String {
         "missing".to_string()
     }
     fn note(&self) -> Option<String> {
-        Some(format!("file '{}' was not found in project", self.path))
+        Some(format!(
+            "file '{}' was not found in {}",
+            self.path,
+            if is_game_file(&self.path) {
+                "the game"
+            } else {
+                "project"
+            }
+        ))
     }
     fn help(&self) -> Option<String> {
         if self.path.contains('/') {
-            Some("Forward slashes are not valid in paths".to_string())
+            Some("forward slashes are not valid in paths".to_string())
         } else {
             None
         }
@@ -123,9 +140,6 @@ impl CodeS32MissingFile {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS32MissingFile);

@@ -45,11 +45,15 @@ lint!(c12_math_could_be_unquoted);
 lint!(c13_config_this_call);
 lint!(c14_unused_external);
 lint!(c14_macro_external);
+lint!(c14_conditional_external);
+lint!(pragma_suppress);
 lint!(c14_many_unused_external);
 lint!(c15_cfgpatches_scope);
 lint!(c17_extra_semicolon);
 lint!(c18_cfgpatches_duplicate_class, "L-C18");
 lint!(c19_standard_case);
+lint!(c25_material_stages, "L-C25");
+lint!(c27_cfgremoteexec_code);
 
 fn lint(file: &str, filter: Option<&str>) -> (String, ConfigReport) {
     let folder = std::path::PathBuf::from(ROOT);
@@ -110,7 +114,7 @@ fn regression_1310_c14_count_is_per_run() {
     let second = lint(stringify!(c14_many_unused_external), None).0;
     assert_eq!(first, second);
     assert!(
-        first.contains("There are 7 unused external classes"),
+        first.contains("there are 7 unused external classes"),
         "expected a summary of all 7 unused externals, got:\n{first}"
     );
 }

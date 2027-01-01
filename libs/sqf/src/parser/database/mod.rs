@@ -207,6 +207,12 @@ impl Database {
     }
 
     #[must_use]
+    /// If a name is a command, including the ones the parser handles itself, like `max` and `and`
+    pub fn is_command_name(&self, name: &str) -> bool {
+        is_in(BINARY_COMMANDS_SPECIAL, name) || self.has_command(name)
+    }
+
+    #[must_use]
     pub fn has_command(&self, command: &str) -> bool {
         let command = command.to_ascii_lowercase();
         self.nular_commands.contains(&command)
@@ -343,9 +349,12 @@ fn load_wiki(force_pull: bool) -> Wiki {
     Wiki::load_git(force_pull).unwrap_or_else(|e| {
         trace!(?e, "failed to load arma 3 wiki from git: {}", e);
         if force_pull {
-            error!("Failed to update Arma 3 wiki from remote");
+            error!("Failed to update Arma 3 wiki from remote\n   WIKI: {}", e);
         } else {
-            warn!("Failed to load Arma 3 wiki from git, falling back to bundled version");
+            warn!(
+                "Failed to load Arma 3 wiki from git, falling back to bundled version\n   WIKI: {}",
+                e
+            );
         }
         Wiki::load_dist()
     })

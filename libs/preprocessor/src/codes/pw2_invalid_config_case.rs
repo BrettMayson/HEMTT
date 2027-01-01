@@ -1,6 +1,6 @@
 use hemtt_workspace::{
-    reporting::{Code, Severity},
     WorkspacePath,
+    reporting::{Code, Severity},
 };
 
 #[allow(unused)]
@@ -27,7 +27,7 @@ impl Code for InvalidConfigCase {
     }
 
     fn help(&self) -> Option<String> {
-        Some(format!("Rename to `{}`", self.path.as_str().to_lowercase()))
+        Some(format!("rename to `{}`", self.path.as_str().to_lowercase()))
     }
 }
 

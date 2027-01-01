@@ -99,6 +99,7 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
                 optional: Vec::new(),
                 all_optionals: true,
                 no_rap: false,
+                macros: super::MacroArgs::default(),
             },
             binarize: cmd.binarize.clone(),
             just: JustArgs { just: Vec::new() },

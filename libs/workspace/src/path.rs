@@ -7,7 +7,10 @@ use std::{
 use hemtt_common::strip::StripInsensitive;
 use vfs::{SeekAndWrite, VfsPath};
 
-use super::{Error, LayerType, Workspace};
+use super::{
+    Error, LayerType, Workspace,
+    held::{Held, HeldWorkspace},
+};
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct WorkspacePathData {
@@ -108,7 +111,9 @@ impl WorkspacePath {
     /// # Errors
     /// [`Error::Vfs`] if the file could not be created
     pub fn create_file(&self) -> Result<Box<dyn SeekAndWrite + Send>, Error> {
-        self.data.path.create_file().map_err(Into::into)
+        let file = self.data.path.create_file()?;
+        self.data.workspace.held.created(&self.data.path);
+        Ok(file)
     }
 
     /// Create a directory in the workspace
@@ -117,6 +122,7 @@ impl WorkspacePath {
     /// [`Error::Vfs`] if the directory could not be created
     pub fn create_dir(&self) -> Result<(), Error> {
         self.data.path.create_dir()?;
+        self.data.workspace.held.created(&self.data.path);
         Ok(())
     }
 
@@ -154,6 +160,30 @@ impl WorkspacePath {
             .read_to_string()
             .map(|s| s.replace('\r', ""))
             .map_err(Into::into)
+    }
+
+    /// Read the path to a string that can be shared
+    ///
+    /// Only reads it once while the workspace is held
+    ///
+    /// # Errors
+    /// [`Error::Vfs`] if the path could not be read
+    pub fn read_shared(&self) -> Result<Arc<str>, Error> {
+        self.data
+            .workspace
+            .held
+            .file(&self.data.path, || self.read_to_string())
+    }
+
+    /// Remember what is on disk until the returned value is dropped
+    pub fn hold(&self) -> HeldWorkspace {
+        HeldWorkspace::new(self.data.workspace.clone(), false)
+    }
+
+    /// Like [`hold`](Self::hold), but nothing that was read before this is used, even when the
+    /// workspace is already held
+    pub fn hold_afresh(&self) -> HeldWorkspace {
+        HeldWorkspace::new(self.data.workspace.clone(), true)
     }
 
     /// Open the file for reading
@@ -310,9 +340,9 @@ impl WorkspacePath {
     fn locate_internal(&self, path: &str) -> Result<Option<LocateResult>, Error> {
         let path = path.replace('\\', "/");
         let path_lower = path.to_lowercase();
-        let vfs = &self.data.workspace.vfs;
+        let Workspace { vfs, held, .. } = &*self.data.workspace;
         let found = if path.starts_with('/') {
-            if let Some(found) = resolve(&vfs.root(), &path)? {
+            if let Some(found) = resolve(held, &vfs.root(), &path)? {
                 Some(found)
             } else if let Some((base, root)) = self
                 .data
@@ -321,12 +351,16 @@ impl WorkspacePath {
                 .iter()
                 .find(|(p, _)| path_lower.starts_with(&format!("{}/", p.to_lowercase())))
             {
-                resolve(root, path.strip_prefix_insensitive(base).unwrap_or(&path))?
+                resolve(
+                    held,
+                    root,
+                    path.strip_prefix_insensitive(base).unwrap_or(&path),
+                )?
             } else {
-                resolve(&vfs.join("include")?, &path)?
+                resolve(held, &vfs.join("include")?, &path)?
             }
         } else {
-            resolve(&self.data.path.parent(), &path)?
+            resolve(held, &self.data.path.parent(), &path)?
         };
         Ok(found.map(|(found, case_mismatch)| LocateResult {
             case_mismatch: case_mismatch.then(|| found.as_str().to_string()),
@@ -458,45 +492,35 @@ fn is_wrong_case(on_disk: &VfsPath, requested: &str) -> bool {
 /// the request. The directories are read to find the real names, so the result
 /// is the same on case-sensitive and case-insensitive filesystems, Arma itself
 /// does not care about case.
-fn resolve(base: &VfsPath, relative: &str) -> Result<Option<(VfsPath, bool)>, Error> {
+fn resolve(held: &Held, base: &VfsPath, relative: &str) -> Result<Option<(VfsPath, bool)>, Error> {
     let mut current = base.clone();
     let mut mismatch = false;
     let mut any = false;
+    // `None` after `..`
+    let mut found = None;
     for part in relative.split(['/', '\\']) {
         match part {
             "" | "." => continue,
             ".." => {
                 current = current.parent();
+                found = None;
                 continue;
             }
             _ => {}
         }
         any = true;
-        let Ok(entries) = current.read_dir() else {
+        let Some((entry, wrong_case)) = held.folder(&current).and_then(|folder| {
+            let (entry, wrong_case) = folder.find(part)?;
+            Some((entry.clone(), wrong_case))
+        }) else {
             return Ok(None);
         };
-        let mut insensitive = None;
-        let mut exact = None;
-        for entry in entries {
-            let name = entry.filename();
-            if name == part {
-                exact = Some(entry);
-                break;
-            }
-            if insensitive.is_none() && name.eq_ignore_ascii_case(part) {
-                insensitive = Some(entry);
-            }
-        }
-        current = match (exact, insensitive) {
-            (Some(entry), _) => entry,
-            (None, Some(entry)) => {
-                mismatch = true;
-                entry
-            }
-            (None, None) => return Ok(None),
-        };
+        mismatch |= wrong_case;
+        current = entry.path.clone();
+        found = Some(entry);
     }
-    if !any || !current.exists()? {
+    let exists = || found.map_or_else(|| current.exists(), |entry| entry.exists());
+    if !any || !exists()? {
         return Ok(None);
     }
     Ok(Some((current, mismatch)))

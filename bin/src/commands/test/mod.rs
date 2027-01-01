@@ -1,8 +1,11 @@
 use std::sync::Arc;
 
+use hemtt_common::config::LaunchOptions;
+
 use crate::{
     context::Context,
     controller::{Controller, Outcome},
+    coverage::Coverage,
     error::Error,
     report::Report,
 };
@@ -99,7 +102,42 @@ use self::{
 /// workshop = [
 ///     "450814997", # CBA_A3's Workshop ID
 /// ]
+/// optionals = [
+///     "caramel", # optionals/caramel
+/// ]
 /// ```
+///
+/// This can also be configured in `.hemtt/project.toml`, under `[hemtt.launch.test]`.
+///
+/// ### optionals
+///
+/// Addons in the `optionals` folder are not built or tested, unless they are listed in the launch profile
+/// or included with `--optional` or `--all-optionals`.
+///
+/// ```bash
+/// hemtt test -o caramel -o chocolate
+/// ```
+///
+/// ## Coverage
+///
+/// `--coverage` finds out which lines of your addons the game runs, from starting the game until the last test.
+/// It prints the share of each addon, and writes every line to `.hemttout/coverage/lcov.info`,
+/// which editors and websites like Codecov can read.
+///
+/// ```text
+/// Addon          Covered  Lines
+/// addons/main      81.2%  402/495
+/// addons/medical   45.0%  90/200
+/// Total            70.7%  492/695
+/// ```
+///
+/// A line counts when a statement starts on it. Test files are not counted.
+///
+/// The game is only measured while it runs the SQF compiled by HEMTT, which is what `compileScript`, `CfgFunctions`,
+/// and the `PREP` of CBA use. Scripts that are compiled from their source, like with `preprocessFileLineNumbers`, are shown as not covered.
+/// So are functions with CBA's cache turned off. File patching is turned off for these tests.
+///
+/// The code is slower with coverage, tests with a tight timeout may need a longer one.
 pub struct Command {
     #[arg(verbatim_doc_comment)]
     /// Only run tests whose name contains one of these filters
@@ -125,6 +163,10 @@ pub struct Command {
     /// Seconds a test may run for, unless it sets its own timeout
     timeout: u32,
 
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    /// Find out which lines of the project the tests run
+    coverage: bool,
+
     #[arg(raw = true, verbatim_doc_comment)]
     /// Passthrough additional arguments to Arma 3
     ///
@@ -132,6 +174,9 @@ pub struct Command {
     /// hemtt test -- -world=empty
     /// ```
     passthrough: Vec<String>,
+
+    #[clap(flatten)]
+    dev: dev::DevArgs,
 
     #[clap(flatten)]
     binarize: dev::BinarizeArgs,
@@ -161,22 +206,7 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
     };
     launch.set_mission(None);
 
-    let (dev_report, ctx) = dev::execute(
-        &dev::Command {
-            global: cmd.global.clone(),
-            dev: dev::DevArgs {
-                optional: Vec::new(),
-                all_optionals: true,
-                no_rap: false,
-            },
-            binarize: cmd.binarize.clone(),
-            just: JustArgs {
-                just: cmd.just.just.clone(),
-            },
-        },
-        launch.optionals(),
-        launch.binarize(),
-    )?;
+    let (dev_report, ctx) = build(cmd, &launch)?;
     report.merge(dev_report);
     if report.failed() {
         return Ok(report);
@@ -189,28 +219,56 @@ pub fn execute(cmd: &Command) -> Result<Report, Error> {
     }
     debug!("Found {} test files", files.len());
 
+    let state = ctx.state();
+    let coverage = state.try_get::<Coverage>();
     let runner = Arc::new(TestRunner::new(
         files,
         cmd.filters.clone(),
         cmd.skip.clone(),
         cmd.timeout,
+        coverage.map(Coverage::markers),
     ));
     let mut controller = Controller::new();
     controller.add_action(Box::new(runner.clone()));
-    let (launch_report, outcome) = controller.run(
-        &ctx,
-        &LaunchArgs::for_controller(cmd.passthrough.clone()),
-        &launch,
-    )?;
+    let mut launch_args = LaunchArgs::for_controller(cmd.passthrough.clone());
+    if cmd.coverage {
+        // the files on disk have no compiled SQF next to them
+        launch_args = launch_args.without_file_patching();
+    }
+    let (launch_report, outcome) = controller.run(&ctx, &launch_args, &launch)?;
     report.merge(launch_report);
     if outcome == Outcome::NotLaunched {
         return Ok(report);
     }
     report.extend(runner.complete(outcome));
+    if let Some(coverage) = coverage {
+        if let Some(reached) = runner.reached() {
+            coverage.report(&reached)?;
+        } else {
+            warn!("There is no coverage, the game did not report it");
+        }
+    }
     Ok(report)
 }
 
-/// Find the test files in every addon
+/// Build the addons, with only the optionals that were asked for
+fn build(cmd: &Command, launch: &LaunchOptions) -> Result<(Report, Context), Error> {
+    let mut executor = dev::context(
+        &cmd.dev,
+        &cmd.binarize,
+        &cmd.just,
+        launch.optionals(),
+        launch.binarize(),
+        true,
+    )?;
+    if cmd.coverage {
+        let ctx = executor.ctx();
+        ctx.state().set(Coverage::new(ctx.addons()));
+    }
+    executor.run().map(|report| (report, executor.into_ctx()))
+}
+
+/// Find the test files in every built addon
 fn discover(ctx: &Context) -> Result<Vec<TestFile>, Error> {
     let mut files = Vec::new();
     for addon in ctx.addons() {
@@ -263,9 +321,10 @@ pub(super) mod tests {
     use crate::{
         context::Context,
         controller::{Action, Outcome},
+        coverage::Coverage,
     };
 
-    use super::{discover, runner::TestRunner};
+    use super::{build, discover, read_profile, runner::TestRunner};
 
     const MATH: &str = "\\z\\tag\\addons\\main\\tests\\math.sqf";
     const SLOW: &str = "\\z\\tag\\addons\\main\\tests\\nested\\slow.sqf";
@@ -331,6 +390,7 @@ pub(super) mod tests {
             Vec::new(),
             vec![String::from("skipped")],
             30,
+            None,
         ));
         let out = runner.incoming(&ctx, test(fromarma::Test::Ready));
         assert!(matches!(
@@ -475,6 +535,7 @@ pub(super) mod tests {
             vec![String::from("math")],
             Vec::new(),
             30,
+            None,
         ));
         runner.incoming(&ctx, test(fromarma::Test::Ready));
         runner.incoming(
@@ -511,6 +572,7 @@ pub(super) mod tests {
             vec![String::from("nothing")],
             Vec::new(),
             30,
+            None,
         ));
         runner.incoming(&ctx, test(fromarma::Test::Ready));
         for file in [MATH, SLOW] {
@@ -527,6 +589,148 @@ pub(super) mod tests {
         assert_eq!(
             codes.iter().map(|c| c.ident()).collect::<Vec<_>>(),
             vec!["BCTE7"]
+        );
+    }
+
+    #[sealed_test]
+    fn reports_coverage() {
+        let directory = hemtt_test::directory::TemporaryDirectory::copy(&std::path::PathBuf::from(
+            format!("{}/tests/workspace_test/", env!("CARGO_MANIFEST_DIR")),
+        ));
+        fs_err::create_dir_all("addons/main/functions").unwrap();
+        fs_err::write(
+            "addons/main/functions/fnc_heal.sqf",
+            "params [\"_unit\"];\n\nif (alive _unit) then {\n    _unit setDamage 0;\n};\ntrue\n",
+        )
+        .unwrap();
+        fs_err::write("addons/main/script.sqf", "hint \"a\"; hint \"b\";\n").unwrap();
+
+        let cli = crate::Cli::parse_from(["hemtt", "dev"]);
+        let Some(crate::Commands::Dev(cmd)) = &cli.command else {
+            unreachable!()
+        };
+        let mut executor =
+            crate::commands::dev::context(&cmd.dev, &cmd.binarize, &cmd.just, &[], false, true)
+                .unwrap();
+        let ctx = executor.ctx();
+        ctx.state().set(Coverage::new(ctx.addons()));
+        assert!(!executor.run().unwrap().failed());
+        let ctx = executor.into_ctx();
+        let state = ctx.state();
+        let coverage = state.get::<Coverage>();
+        // 4 in the function, 1 in the script, and none in the tests
+        assert_eq!(coverage.markers(), 5);
+
+        let runner = Arc::new(TestRunner::new(
+            discover(&ctx).unwrap(),
+            vec![String::from("adds")],
+            Vec::new(),
+            30,
+            Some(coverage.markers()),
+        ));
+        runner.incoming(&ctx, test(fromarma::Test::Ready));
+        for (file, name) in [(MATH, "adds"), (SLOW, "waits")] {
+            runner.incoming(
+                &ctx,
+                test(fromarma::Test::Loaded {
+                    file: file.to_string(),
+                    tests: vec![name.to_string()],
+                }),
+            );
+        }
+        let out = runner.incoming(&ctx, finished(MATH, "adds", false));
+        assert!(matches!(
+            out.as_slice(),
+            [toarma::Message::Test(toarma::Test::Load(f))] if f == "hemtt_coverage:5"
+        ));
+        assert!(!runner.finished());
+        runner.incoming(
+            &ctx,
+            test(fromarma::Test::Loaded {
+                file: String::from("hemtt_coverage"),
+                tests: vec![String::from("0,1,2,3"), String::from("4")],
+            }),
+        );
+        assert!(runner.finished());
+        let mut reached = runner.reached().unwrap();
+        assert_eq!(reached.len(), 5);
+
+        // everything but the line in the `if`
+        let heal = "addons/main/functions/fnc_heal.sqf";
+        reached.remove(&coverage.marker(heal, 4).unwrap());
+        coverage.report(&reached).unwrap();
+        insta::assert_snapshot!(
+            "lcov",
+            fs_err::read_to_string(crate::coverage::LCOV).unwrap()
+        );
+        assert!(runner.complete(Outcome::Finished).is_empty());
+        drop(directory);
+    }
+
+    /// The test files found by `hemtt test` with these arguments
+    fn files_with(args: &[&str]) -> Vec<String> {
+        let cli = crate::Cli::parse_from(["hemtt", "test"].iter().chain(args));
+        let Some(crate::Commands::Test(cmd)) = &cli.command else {
+            unreachable!()
+        };
+        let launch = read_profile(
+            &Context::read_global().unwrap(),
+            &Context::read_project().unwrap(),
+            &[String::from("test")],
+            &mut crate::report::Report::new(),
+        )
+        .unwrap();
+        let (report, ctx) = build(cmd, &launch).unwrap();
+        assert!(!report.failed());
+        discover(&ctx)
+            .unwrap()
+            .into_iter()
+            .map(|f| f.display)
+            .collect()
+    }
+
+    #[sealed_test]
+    fn only_builds_requested_optionals() {
+        let _directory =
+            hemtt_test::directory::TemporaryDirectory::copy(&std::path::PathBuf::from(format!(
+                "{}/tests/workspace_test/",
+                env!("CARGO_MANIFEST_DIR")
+            )));
+        for name in ["configured", "requested", "other"] {
+            let folder = format!("optionals/{name}");
+            fs_err::create_dir_all(format!("{folder}/tests")).unwrap();
+            fs_err::write(
+                format!("{folder}/$PBOPREFIX$"),
+                format!("z\\tag\\addons\\{name}"),
+            )
+            .unwrap();
+            fs_err::write(
+                format!("{folder}/config.cpp"),
+                format!(
+                    "class CfgPatches {{ class tag_{name} {{ name = \"{name}\"; units[] = {{}}; weapons[] = {{}}; requiredVersion = 2.18; requiredAddons[] = {{\"tag_main\"}}; }}; }};\n"
+                ),
+            )
+            .unwrap();
+            fs_err::write(
+                format!("{folder}/tests/optional.sqf"),
+                "[\"runs\", {}] call hemtt_fnc_test;\n",
+            )
+            .unwrap();
+        }
+        let mut project = fs_err::read_to_string(".hemtt/project.toml").unwrap();
+        project.push_str("\n[hemtt.launch.test]\noptionals = [\"configured\"]\n");
+        fs_err::write(".hemtt/project.toml", project).unwrap();
+
+        let (main, slow) = ("main::math", "main::nested::slow");
+        let (configured, requested) = ("configured::optional", "requested::optional");
+        assert_eq!(files_with(&[]), [configured, main, slow]);
+        assert_eq!(
+            files_with(&["-o", "requested"]),
+            [configured, main, slow, requested]
+        );
+        assert_eq!(
+            files_with(&["--all-optionals"]),
+            [configured, main, slow, "other::optional", requested]
         );
     }
 }
@@ -587,6 +791,7 @@ mod hardening_tests {
             Vec::new(),
             Vec::new(),
             30,
+            None,
         ))
     }
 

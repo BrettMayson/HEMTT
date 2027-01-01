@@ -1,6 +1,6 @@
 use crate::{
-    analyze::{inspector::Issue, LintData},
     Statements,
+    analyze::{LintData, inspector::Issue},
 };
 use hemtt_common::config::{LintConfig, LintEnabled};
 use hemtt_workspace::{
@@ -19,7 +19,7 @@ impl Lint<LintData> for LintS15Shadowed {
         150
     }
     fn description(&self) -> &'static str {
-        "Shadowed Var"
+        "Checks for `private` variables that are already defined"
     }
     fn documentation(&self) -> &'static str {
         r"### Example
@@ -90,10 +90,10 @@ impl Code for CodeS15Shadowed {
         "L-S15"
     }
     fn link(&self) -> Option<&str> {
-        Some("/analysis/sqf.html#shadowed")
+        Some("/lints/sqf.html#shadowed")
     }
     fn message(&self) -> String {
-        format!("Shadowing variable `{}`", self.variable)
+        format!("shadowing variable `{}`", self.variable)
     }
     fn label_message(&self) -> String {
         String::from("shadowed variable")
@@ -127,8 +127,6 @@ impl CodeS15Shadowed {
         }
         .generate_processed(processed)
     }
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS15Shadowed);

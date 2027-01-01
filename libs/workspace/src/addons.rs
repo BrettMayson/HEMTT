@@ -14,6 +14,8 @@ use tracing::{trace, warn};
 use crate::WorkspacePath;
 use crate::position::Position;
 use crate::reporting::{Code, Mapping, Processed};
+use crate::remote_exec::RemoteExec;
+use crate::reporting::{Code, Mapping, Suppression};
 
 #[derive(thiserror::Error, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -254,14 +256,60 @@ pub type UsedFunctions = Vec<(String, Position, Mapping, Mapping, WorkspacePath)
 pub type DefinedFunctions = HashSet<(String, Arc<str>)>;
 pub type MagazineWellInfo = (Vec<String>, Vec<(String, Arc<dyn Code>)>);
 
+/// A place in a file
+pub type SourceSpan = (WorkspacePath, Range<usize>);
+
+#[derive(Debug, Clone, Default)]
+/// The addons a config defines and requires, and the classes it uses
+///
+/// Names are in lowercase
+pub struct ConfigDependencies {
+    /// The folder `CfgPatches` is in
+    pub folder: Option<WorkspacePath>,
+    /// The classes in `CfgPatches`, with what they require
+    pub patches: Vec<(String, Vec<(String, SourceSpan)>)>,
+    /// Classes with a body, and the class at the root of the config they are in
+    pub defined: HashSet<(String, String)>,
+    /// External classes, and the class at the root of the config they are in
+    pub external: Vec<((String, String), SourceSpan)>,
+}
+
+#[derive(Debug, Clone)]
+/// The functions that a file mentions, in code or in strings
+///
+/// Where a function is defined is not a mention. Names are in lowercase.
+pub struct MentionedFunctions {
+    pub file: WorkspacePath,
+    /// If the header of the file says that it is public
+    pub public: bool,
+    pub names: HashSet<String>,
+}
+
+impl MentionedFunctions {
+    /// The names of functions in any text
+    pub fn find(text: &str) -> impl Iterator<Item = String> + '_ {
+        text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .filter(|word| {
+                word.as_bytes()
+                    .windows(5)
+                    .any(|part| part.eq_ignore_ascii_case(b"_fnc_"))
+            })
+            .map(str::to_ascii_lowercase)
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct BuildData {
     required_version: Arc<RwLock<Option<RequiredVersion>>>,
     localizations: Arc<Mutex<Localizations>>,
+    remote_exec: Arc<Mutex<RemoteExec>>,
     functions_defined: Arc<Mutex<DefinedFunctions>>,
     functions_used: Arc<Mutex<UsedFunctions>>,
+    functions_mentioned: Arc<Mutex<Vec<MentionedFunctions>>>,
     magazine_well_info: Arc<Mutex<MagazineWellInfo>>,
     quoted_code: Arc<Mutex<Vec<Arc<Processed>>>>,
+    config_dependencies: Arc<Mutex<Vec<ConfigDependencies>>>,
+    suppressions: Arc<Mutex<Vec<Suppression>>>,
 }
 
 impl BuildData {
@@ -270,10 +318,14 @@ impl BuildData {
         Self {
             required_version: Arc::new(RwLock::new(None)),
             localizations: Arc::new(Mutex::new(Vec::new())),
+            remote_exec: Arc::default(),
             functions_defined: Arc::new(Mutex::new(HashSet::new())),
             functions_used: Arc::new(Mutex::new(Vec::new())),
+            functions_mentioned: Arc::new(Mutex::new(Vec::new())),
             magazine_well_info: Arc::new(Mutex::new((Vec::new(), Vec::new()))),
             quoted_code: Arc::new(Mutex::new(Vec::new())),
+            config_dependencies: Arc::new(Mutex::new(Vec::new())),
+            suppressions: Arc::default(),
         }
     }
 
@@ -297,10 +349,18 @@ impl BuildData {
     /// # Panics
     /// Panics if the lock is poisoned
     pub fn set_required_version(&self, version: Version, file: WorkspacePath, line: Range<usize>) {
-        *self
+        let mut required = self
             .required_version
             .write()
-            .expect("the required version lock is poisoned") = Some((version, file, line));
+            .expect("the required version lock is poisoned");
+        // An addon can contain several config.cpp files and they are rapified in parallel,
+        // keep the highest instead of whichever finishes last
+        if required
+            .as_ref()
+            .is_none_or(|(current, _, _)| version > *current)
+        {
+            *required = Some((version, file, line));
+        }
     }
 
     #[must_use]
@@ -309,9 +369,19 @@ impl BuildData {
         self.localizations.clone()
     }
     #[must_use]
+    /// Fetches the rules and uses of `remoteExec`
+    pub fn remote_exec(&self) -> Arc<Mutex<RemoteExec>> {
+        self.remote_exec.clone()
+    }
+    #[must_use]
     /// Fetches the used functions
     pub fn functions_used(&self) -> Arc<Mutex<UsedFunctions>> {
         self.functions_used.clone()
+    }
+    #[must_use]
+    /// Fetches the functions that each file mentions
+    pub fn functions_mentioned(&self) -> Arc<Mutex<Vec<MentionedFunctions>>> {
+        self.functions_mentioned.clone()
     }
     #[must_use]
     /// Fetches the defined functions
@@ -327,6 +397,32 @@ impl BuildData {
     /// Fetches the quoted code
     pub fn quoted_code(&self) -> Arc<Mutex<Vec<Arc<Processed>>>> {
         self.quoted_code.clone()
+    /// Fetches the dependencies of each config in the addon
+    pub fn config_dependencies(&self) -> Arc<Mutex<Vec<ConfigDependencies>>> {
+        self.config_dependencies.clone()
+    }
+
+    /// Adds where lints are suppressed in a file of the addon
+    ///
+    /// # Panics
+    /// Panics if the lock is poisoned
+    pub fn add_suppressions(&self, suppressions: Vec<Suppression>) {
+        self.suppressions
+            .lock()
+            .expect("the suppressions lock is poisoned")
+            .extend(suppressions);
+    }
+
+    #[must_use]
+    /// Fetches where lints are suppressed in the files of the addon
+    ///
+    /// # Panics
+    /// Panics if the lock is poisoned
+    pub fn suppressions(&self) -> Vec<Suppression> {
+        self.suppressions
+            .lock()
+            .expect("the suppressions lock is poisoned")
+            .clone()
     }
 }
 

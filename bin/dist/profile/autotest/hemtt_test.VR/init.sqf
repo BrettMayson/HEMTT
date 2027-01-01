@@ -141,6 +141,27 @@ hemtt_test_fnc_load = {
     "hemtt_comm" callExtension ["test:loaded", [_file, _names]];
 };
 
+// Report which markers of `hemtt test --coverage` were reached, their variables are set by
+// the compiled SQF. Sent as if it was a file, with the ids as the names of its tests.
+hemtt_test_fnc_coverage = {
+    params ["_count"];
+    private _parts = [];
+    private _reached = [];
+    for "_id" from 0 to (_count - 1) do {
+        // `str` would round large numbers
+        private _name = _id toFixed 0;
+        if (!isNil { uiNamespace getVariable ("hemtt_cov_" + _name) }) then {
+            _reached pushBack _name;
+        };
+        if (count _reached >= 1000) then {
+            _parts pushBack (_reached joinString ",");
+            _reached = [];
+        };
+    };
+    _parts pushBack (_reached joinString ",");
+    "hemtt_comm" callExtension ["test:loaded", ["hemtt_coverage", _parts]];
+};
+
 hemtt_test_fnc_run = {
     params ["_file", "_name", "_defaultTimeout"];
     private _test = (hemtt_test_files getOrDefault [_file, createHashMap]) get _name;
@@ -175,7 +196,14 @@ addMissionEventHandler ["ExtensionCallback", {
     params ["_name", "_function", "_data"];
     if (_name isNotEqualTo "hemtt_test") exitWith {};
     switch (_function) do {
-        case "load": { [_data] spawn hemtt_test_fnc_load; };
+        case "load": {
+            (_data splitString ":") params ["_file", "_markers"];
+            if (_file isEqualTo "hemtt_coverage") then {
+                [parseNumber _markers] spawn hemtt_test_fnc_coverage;
+            } else {
+                [_data] spawn hemtt_test_fnc_load;
+            };
+        };
         case "run": { (parseSimpleArray _data) spawn hemtt_test_fnc_run; };
         default {
             ["error", format ["unknown test function: %1", _function]] call hemtt_test_fnc_log;

@@ -2,7 +2,7 @@
 source: libs/sqf/tests/lints.rs
 expression: "lint(stringify! (s52_duplicate_case), true).0"
 ---
-[0m[1m[38;5;14mhelp[L-S52][0m[1m: Duplicate case `"a"` in switch statement[0m
+[0m[1m[38;5;14mhelp[L-S52][0m[1m: duplicate case `"a"` in switch statement[0m
    [0m[36m┌─[0m s52_duplicate_case.sqf:14:10
    [0m[36m│[0m
 [0m[36m12[0m [0m[36m│[0m     case "a": { 1 };
@@ -12,7 +12,7 @@ expression: "lint(stringify! (s52_duplicate_case), true).0"
    [0m[36m│[0m          [0m[36m^^^[0m [0m[36mduplicate case[0m
 
 
-[0m[1m[38;5;14mhelp[L-S52][0m[1m: Duplicate case `"b"` in switch statement[0m
+[0m[1m[38;5;14mhelp[L-S52][0m[1m: duplicate case `"b"` in switch statement[0m
    [0m[36m┌─[0m s52_duplicate_case.sqf:15:10
    [0m[36m│[0m
 [0m[36m13[0m [0m[36m│[0m     case "b": { 2 };
@@ -22,7 +22,7 @@ expression: "lint(stringify! (s52_duplicate_case), true).0"
    [0m[36m│[0m          [0m[36m^^^[0m [0m[36mduplicate case[0m
 
 
-[0m[1m[38;5;14mhelp[L-S52][0m[1m: Duplicate case `1` in switch statement[0m
+[0m[1m[38;5;14mhelp[L-S52][0m[1m: duplicate case `1` in switch statement[0m
   [0m[36m┌─[0m s52_duplicate_case.sqf:7:10
   [0m[36m│[0m
 [0m[36m5[0m [0m[36m│[0m     case 1: { "one" };
@@ -32,7 +32,7 @@ expression: "lint(stringify! (s52_duplicate_case), true).0"
   [0m[36m│[0m          [0m[36m^[0m [0m[36mduplicate case[0m
 
 
-[0m[1m[38;5;14mhelp[L-S52][0m[1m: Duplicate case `1` in switch statement[0m
+[0m[1m[38;5;14mhelp[L-S52][0m[1m: duplicate case `1` in switch statement[0m
    [0m[36m┌─[0m s52_duplicate_case.sqf:41:10
    [0m[36m│[0m
 [0m[36m39[0m [0m[36m│[0m     case 1;
@@ -42,7 +42,7 @@ expression: "lint(stringify! (s52_duplicate_case), true).0"
    [0m[36m│[0m          [0m[36m^[0m [0m[36mduplicate case[0m
 
 
-[0m[1m[38;5;14mhelp[L-S52][0m[1m: Duplicate case `_distBottom` in switch statement[0m
+[0m[1m[38;5;14mhelp[L-S52][0m[1m: duplicate case `_distBottom` in switch statement[0m
    [0m[36m┌─[0m s52_duplicate_case.sqf:22:10
    [0m[36m│[0m
 [0m[36m20[0m [0m[36m│[0m     case _distBottom: { [_x, 0] };

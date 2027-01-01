@@ -29,3 +29,12 @@ player createDiaryRecord ["Diary", ["Title", "Text"], taskNull, ""];
 params [["_behaviour", "", [""]]];
 player setBehaviour _behaviour;
 player setBehaviour (["SAFE", "AWARE"] select (random 1 > 0.5));
+
+// what was assigned to a variable
+params ["_value"];
+private _mode = if (_value) then { "BLEU" } else { "RED" };
+leader group player setCombatMode _mode;
+private _brush = "Solid";
+if (_value) then { _brush = "Sold" };
+"marker" setMarkerBrush _brush;
+player setBehaviour (if (_value) then { "SAFE" } else { "CARLESS" });

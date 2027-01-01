@@ -1,0 +1,58 @@
+---
+source: libs/sqf/tests/optimizer.rs
+expression: out
+---
+r = ((a && {b}) && {c})
+  => r = (a && {(b && {c})})
+r = ((a || {b}) || {c})
+  => r = (a || {(b || {c})})
+r = ((((a && {b}) && {c}) && {d}) && {e})
+  => r = (a && {(b && {(c && {(d && {e})})})})
+r = ((a && {b}) && {c})
+  => r = (a && {(b && {c})})
+r = ((a && {(b && {c})}) && {d})
+  => r = (a && {(b && {(c && {d})})})
+r = ((a && {b}) && {private _t = c; _t})
+  => r = (a && {(b && {private _t = c; _t})})
+r = ((a && {b}) && {((if c) exitWith {false}); d})
+  => r = (a && {(b && {((if c) exitWith {false}); d})})
+r = ((a && {([c] call {(params ["_x"]); _x})}) && {d})
+  => r = (a && {(([c] call {(params ["_x"]); _x}) && {d})})
+((if ((a && {b}) && {c})) then {r = ((d || {e}) || {f})})
+  => ((if (a && {(b && {c})})) then {r = (d || {(e || {f})})})
+r = ((((a && {b}) && {c}) || {d}) || {e})
+  => r = ((a && {(b && {c})}) || {(d || {e})})
+r = (((a || {b}) && {c}) && {d})
+  => r = ((a || {b}) && {(c && {d})})
+r = (a && {b})
+  unchanged
+r = (a && {(b && {c})})
+  unchanged
+r = ((a && b) && {c})
+  unchanged
+r = ((a && {b}) && c)
+  unchanged
+r = ((a && {b}) || {c})
+  unchanged
+r = ((a && {b}) && _code)
+  unchanged
+r = ((a && {private _t = b; _t}) && {_t})
+  unchanged
+r = ((a && {_t = b; _t}) && {_t})
+  unchanged
+r = ((a && {(params ["_t"])}) && {_t})
+  unchanged
+r = ((a && {(_this params ["_t"])}) && {_t})
+  unchanged
+r = ((a && {(private "_t")}) && {_t})
+  unchanged
+r = ((a && {((if b) exitWith {true})}) && {c})
+  unchanged
+r = ((a && {(b || ((call c) breakOut "main"))}) && {d})
+  unchanged
+r = ((a && {}) && {b})
+  unchanged
+r = (((a && {(params ["_t"])}) && {b}) && {c})
+  => r = ((a && {(params ["_t"])}) && {(b && {c})})
+r = (((a && {b}) && {(params ["_t"])}) && {c})
+  => r = (a && {((b && {(params ["_t"])}) && {c})})

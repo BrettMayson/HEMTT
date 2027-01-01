@@ -1,6 +1,7 @@
 //! Inspects code, checking code args and variable usage
 //!
 use std::{
+    collections::HashMap,
     hash::Hash,
     ops::Range,
     sync::{Arc, OnceLock},
@@ -13,7 +14,7 @@ use crate::{
         FlagType::{self},
         NilSource,
     },
-    parser::database::Database,
+    parser::{code_strings::CodeString, database::Database},
 };
 
 use arma3_wiki::model::{EventHandlerNamespace, Function};
@@ -100,6 +101,9 @@ pub struct Inspector<'a> {
     scopes: Vec<ScriptScope>,
     function_info: Option<Arc<Function>>,
     in_primary: bool,
+    /// The code of strings that are run as code, by the span of the string
+    code_strings: HashMap<Range<usize>, Expression>,
+    processed: &'a Processed,
     database: &'a Database,
 }
 
@@ -108,6 +112,8 @@ impl<'a> Inspector<'a> {
     pub fn new(
         ignored_vars: &IndexSet<String>,
         function_info: Option<Arc<Function>>,
+        code_strings: &[CodeString],
+        processed: &'a Processed,
         database: &'a Database,
     ) -> Self {
         let expected_returns = function_info.as_ref().and_then(|fi| {
@@ -128,9 +134,19 @@ impl<'a> Inspector<'a> {
             code_seen: IndexSet::new(),
             code_used: IndexSet::new(),
             code_active: IndexSet::new(),
+            code_strings: code_strings
+                .iter()
+                .filter_map(|string| {
+                    Some((
+                        string.span().clone(),
+                        Expression::Code(string.code()?.clone()),
+                    ))
+                })
+                .collect(),
             scopes: Vec::new(),
             function_info,
             in_primary: true,
+            processed,
             database,
         };
         inspector.scope_push(false, expected_returns);
@@ -344,6 +360,7 @@ impl<'a> Inspector<'a> {
             return;
         }
 
+        let processed = self.processed;
         let mut is_root = local;
         let mut upper_root_found = is_root;
         let mut error_opt: Option<Issue> = None;
@@ -357,11 +374,14 @@ impl<'a> Inspector<'a> {
                     if !source.skip_errors() && !holder.source.skip_errors() {
                         if holder.usage == 0 && !matches!(&holder.source, VarSource::PrivateCmd(_))
                         {
-                            error_opt = Some(Issue::Unused(
-                                var.to_owned(),
-                                holder.source.clone(),
-                                true, // overwritten before use
-                            ));
+                            if !Self::only_sometimes_overwritten(processed, &holder.source, &source)
+                            {
+                                error_opt = Some(Issue::Unused(
+                                    var.to_owned(),
+                                    holder.source.clone(),
+                                    true, // overwritten before use
+                                ));
+                            }
                         } else if local {
                             // shadowed (only at same level and not also unused)
                             error_opt = Some(Issue::Shadowed(
@@ -404,6 +424,13 @@ impl<'a> Inspector<'a> {
                 },
             );
         }
+    }
+
+    /// If a variable is only overwritten because of an `#ifdef` that where it was set is not in
+    fn only_sometimes_overwritten(processed: &Processed, set: &VarSource, by: &VarSource) -> bool {
+        set.get_range()
+            .zip(by.get_range())
+            .is_some_and(|(set, by)| !processed.is_there_with(by.start, set.start))
     }
 
     #[must_use]
@@ -590,6 +617,7 @@ impl<'a> Inspector<'a> {
                     );
                     rhs_set = self.eval_check_bad_args(&debug_type, source, rhs, rhs_set);
                 }
+                self.eval_code_arguments(expression);
                 let return_set = match cmd {
                     UnaryCommand::Named(named) => match named.to_ascii_lowercase().as_str() {
                         "params" => {
@@ -616,6 +644,7 @@ impl<'a> Inspector<'a> {
                             None
                         }
                         "for" => Some(self.cmd_for(&rhs_set)),
+                        "compile" | "compilefinal" => self.code_of_value(&rhs_set),
                         "tostring" => Some(self.cmd_u_to_string(&rhs_set)),
                         "addmissioneventhandler"
                         | "addmusiceventhandler"
@@ -714,6 +743,7 @@ impl<'a> Inspector<'a> {
                     lhs_set = self.eval_check_bad_args(&debug_type, source, lhs, lhs_set);
                     rhs_set = self.eval_check_bad_args(&debug_type, source, rhs, rhs_set);
                 }
+                self.eval_code_arguments(expression);
                 let return_set = match cmd {
                     BinaryCommand::Associate => {
                         // the : from case ToDo: these run outside of the do scope
@@ -834,6 +864,11 @@ impl<'a> Inspector<'a> {
                             None
                         }
                         "try" => {
+                            let _ = self.cmd_generic_call(&rhs_set, None, false);
+                            None
+                        }
+                        "collect3denhistory" => {
+                            // code runs immediately, in the current scope
                             let _ = self.cmd_generic_call(&rhs_set, None, false);
                             None
                         }
@@ -998,10 +1033,12 @@ pub fn run_processed(
         }
     }
 
-    let re1 = RE_IGNORE_VARIABLES.get_or_init(|| {
-        Regex::new(r"(?:\#pragma hemtt ignore_variables|\/\/ ?IGNORE_PRIVATE_WARNING) ?\[(.*)\]")
-            .expect("regex ok")
-    });
+    for var in processed.ignored_variables() {
+        ignored_vars.insert(var.to_ascii_lowercase());
+    }
+    // the older way is in a comment, which only the source has
+    let re1 = RE_IGNORE_VARIABLES
+        .get_or_init(|| Regex::new(r"\/\/ ?IGNORE_PRIVATE_WARNING ?\[(.*)\]").expect("regex ok"));
     let re2 =
         RE_IGNORE_VARIABLE_ENTRIES.get_or_init(|| Regex::new(r#""(.*?)""#).expect("regex ok"));
     for (_path, raw_source) in processed.sources() {
@@ -1012,7 +1049,13 @@ pub fn run_processed(
         }
     }
 
-    let mut inspector = Inspector::new(&ignored_vars, function_info, database);
+    let mut inspector = Inspector::new(
+        &ignored_vars,
+        function_info,
+        statements.code_strings(),
+        processed,
+        database,
+    );
     inspector.eval_statements(statements, true);
     let results = inspector.finish();
     // for ig in ignored_vars.clone() {

@@ -65,7 +65,7 @@ impl ConfigAnalyzer {
     }
 
     #[allow(clippy::unused_self)]
-    pub async fn on_save(&self, url: Url) {
-        lints::process(url).await;
+    pub async fn on_save(&self, workspace: EditorWorkspace, changed: &[Url]) {
+        lints::process(workspace, changed).await;
     }
 }

@@ -21,8 +21,7 @@ impl Lint<LintData> for LintS36GlobalVarInLocal {
         "Checks for use of global variables in `private` and `param` variable declarations"
     }
     fn documentation(&self) -> &'static str {
-        r#"
-        ### Example
+        r#"### Example
 
 **Incorrect**
 ```sqf
@@ -67,13 +66,20 @@ impl LintRunner<LintData> for Runner {
                     for e in outer_arr {
                         match e {
                             // check any element for global (`params ["var"]` or `private ["var"]`)
-                            Expression::String(var, span, _) if !(var.is_empty() || var.starts_with('_')) => {
+                            Expression::String(var, span, _)
+                                if !(var.is_empty() || var.starts_with('_')) =>
+                            {
                                 return Some(span);
                             }
                             Expression::Array(innest_arr, _) => {
                                 // check any first element in inner array (`params [["var"]]`)
-                                let Some(Expression::String(var, span, _)) = innest_arr.first() else { continue; };
-                                if !(var.is_empty() || var.starts_with('_')) { return Some(span); }
+                                let Some(Expression::String(var, span, _)) = innest_arr.first()
+                                else {
+                                    continue;
+                                };
+                                if !(var.is_empty() || var.starts_with('_')) {
+                                    return Some(span);
+                                }
                             }
                             _ => {}
                         }
@@ -87,9 +93,14 @@ impl LintRunner<LintData> for Runner {
             return Vec::new();
         };
         match target {
-            Statement::Expression(Expression::BinaryCommand(BinaryCommand::Named(cname), _, rhs, _)
-            | Expression::UnaryCommand(UnaryCommand::Named(cname), rhs, _), _) => {
-                if (cname.eq_ignore_ascii_case("private") || cname.eq_ignore_ascii_case("params")) && let Some(span) = has_global_var(rhs) {
+            Statement::Expression(
+                Expression::BinaryCommand(BinaryCommand::Named(cname), _, rhs, _)
+                | Expression::UnaryCommand(UnaryCommand::Named(cname), rhs, _),
+                _,
+            ) => {
+                if (cname.eq_ignore_ascii_case("private") || cname.eq_ignore_ascii_case("params"))
+                    && let Some(span) = has_global_var(rhs)
+                {
                     return vec![Arc::new(Code36GlobalVarInLocal::new(
                         cname.clone(),
                         processed.extract(span).to_string(),
@@ -100,16 +111,15 @@ impl LintRunner<LintData> for Runner {
                 }
             }
             Statement::AssignLocal(var, _, span) if !(var.is_empty() || var.starts_with('_')) => {
-                    let haystack = processed.extract(span);
-                    let start = span.start + haystack.find(var).unwrap_or(0);
-                    return vec![Arc::new(Code36GlobalVarInLocal::new(
-                        "assignment".to_string(),
-                        var.clone(),
-                        start..start + var.len(),
-                        processed,
-                        config.severity(),
-                    ))];
-                
+                let haystack = processed.extract(span);
+                let start = span.start + haystack.find(var).unwrap_or(0);
+                return vec![Arc::new(Code36GlobalVarInLocal::new(
+                    "assignment".to_string(),
+                    var.clone(),
+                    start..start + var.len(),
+                    processed,
+                    config.severity(),
+                ))];
             }
             _ => {}
         }
@@ -137,7 +147,7 @@ impl Code for Code36GlobalVarInLocal {
         self.severity
     }
     fn message(&self) -> String {
-        format!("Global variables cannot be used with {}", self.cmd)
+        format!("global variables cannot be used with {}", self.cmd)
     }
     fn label_message(&self) -> String {
         "global variable".to_string()
@@ -155,7 +165,13 @@ impl Code for Code36GlobalVarInLocal {
 
 impl Code36GlobalVarInLocal {
     #[must_use]
-    pub fn new(cmd: String, variable: String, span: Range<usize>, processed: &Processed, severity: Severity) -> Self {
+    pub fn new(
+        cmd: String,
+        variable: String,
+        span: Range<usize>,
+        processed: &Processed,
+        severity: Severity,
+    ) -> Self {
         Self {
             cmd,
             variable,
@@ -165,8 +181,6 @@ impl Code36GlobalVarInLocal {
         }
         .generate_processed(processed)
     }
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(Code36GlobalVarInLocal);

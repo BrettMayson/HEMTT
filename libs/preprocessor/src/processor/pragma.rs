@@ -10,11 +10,16 @@ use crate::{
     },
 };
 
+/// What has lints that can be suppressed, as in `lints.toml`
+pub const LINT_GROUPS: [&str; 2] = ["config", "sqf"];
+
 #[derive(Debug, Clone)]
 pub struct Pragma {
     pub(crate) root: bool,
     suppress: HashMap<Suppress, Scope>,
     flags: HashMap<Flag, Scope>,
+    /// Index of the suppression of a lint
+    lints: Vec<(usize, Scope)>,
 }
 
 impl Pragma {
@@ -23,6 +28,7 @@ impl Pragma {
             root: true,
             suppress: HashMap::new(),
             flags: HashMap::new(),
+            lints: Vec::new(),
         }
     }
 
@@ -47,11 +53,34 @@ impl Pragma {
                 }
                 map
             },
+            lints: self
+                .lints
+                .iter()
+                .filter(|(_, scope)| *scope == Scope::Config)
+                .copied()
+                .collect(),
         }
     }
 
-    pub fn clear_line(&mut self) {
+    /// Returns the suppressions of lints that end with the line
+    pub fn clear_line(&mut self) -> Vec<usize> {
         self.suppress.retain(|_, v| *v as u8 > Scope::Line as u8);
+        self.lints
+            .extract_if(.., |(_, scope)| *scope == Scope::Line)
+            .map(|(lint, _)| lint)
+            .collect()
+    }
+
+    pub fn suppress_lint(&mut self, lint: usize, scope: Scope) {
+        self.lints.push((lint, scope));
+    }
+
+    /// The suppressions of lints that are also for included files
+    pub fn config_lints(&self) -> impl Iterator<Item = usize> + '_ {
+        self.lints
+            .iter()
+            .filter(|(_, scope)| *scope == Scope::Config)
+            .map(|(lint, _)| *lint)
     }
 
     pub fn is_suppressed(&self, code: &Suppress) -> bool {

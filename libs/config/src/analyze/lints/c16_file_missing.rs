@@ -2,10 +2,12 @@ use std::{ops::Range, sync::Arc};
 
 use hemtt_common::config::{LintConfig, ProjectConfig};
 use hemtt_workspace::{
-    lint::{AnyLintRunner, Lint, LintRunner}, missing::check_is_missing_file, reporting::{Code, Diagnostic, Processed, Severity}
+    lint::{AnyLintRunner, Lint, LintRunner},
+    missing::{check_is_missing_file, is_game_file},
+    reporting::{Code, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Item, Value};
+use crate::{Item, Value, analyze::LintData};
 
 crate::analyze::lint!(LintC16FileMissing);
 
@@ -22,7 +24,14 @@ impl Lint<LintData> for LintC16FileMissing {
     fn documentation(&self) -> &'static str {
         "### Explanation
 
-Files should exists
+Files should exist.
+
+Files of the game (`\\a3\\...`) are only checked when the P drive is required, as they are not known otherwise. It does not have to be extracted, having Arma 3 installed is enough.
+
+```toml
+[hemtt.check]
+pdrive = \"require\"
+```
 "
     }
     fn default_config(&self) -> LintConfig {
@@ -124,17 +133,25 @@ impl Code for Code16FileMissing {
         self.severity
     }
     fn message(&self) -> String {
-        "File Missing".to_string()
+        "file missing".to_string()
     }
     fn label_message(&self) -> String {
         "missing".to_string()
     }
     fn note(&self) -> Option<String> {
-        Some(format!("file '{}' was not found in project", self.path))
+        Some(format!(
+            "file '{}' was not found in {}",
+            self.path,
+            if is_game_file(&self.path) {
+                "the game"
+            } else {
+                "project"
+            }
+        ))
     }
     fn help(&self) -> Option<String> {
         if self.path.contains('/') {
-            Some("Forward slashes are not valid in paths".to_string())
+            Some("forward slashes are not valid in paths".to_string())
         } else {
             None
         }
@@ -160,9 +177,6 @@ impl Code16FileMissing {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(Code16FileMissing);

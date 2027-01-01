@@ -157,6 +157,34 @@ impl P3D {
         Ok((missing_textures, missing_materials))
     }
 
+    /// Find proxies that use a model from one of the prefixes, when the model does not exist
+    ///
+    /// Proxies of other models are ignored. The proxies of crew, for example, are often a path to
+    /// a file that never existed, as the game only uses their name.
+    ///
+    /// # Errors
+    /// [`Error::Vfs`] if the path could not be checked
+    pub fn missing_proxies(
+        &self,
+        workspace: &WorkspacePath,
+        prefixes: &[String],
+    ) -> Result<Vec<String>, Error> {
+        let mut missing = Vec::new();
+        for proxy in self.proxies() {
+            let path = proxy.trim_start_matches('\\').to_ascii_lowercase();
+            if !prefixes
+                .iter()
+                .any(|prefix| path.starts_with(prefix.trim_start_matches('\\')))
+            {
+                continue;
+            }
+            if path.contains('/') || workspace.locate(&format!("\\{path}"))?.is_none() {
+                missing.push(proxy);
+            }
+        }
+        Ok(missing)
+    }
+
     /// Find material and texture paths starting with backslash in the P3D
     ///
     /// These paths should not start with backslash.

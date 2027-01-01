@@ -9,7 +9,7 @@ use crate::Error;
 /// was calculated when converting images to PAA format.
 pub struct Command {}
 
-/// Execute the final newline command
+/// Execute the cxam-fix command
 ///
 /// # Errors
 /// [`Error`] depending on the modules

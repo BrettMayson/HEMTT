@@ -1,4 +1,4 @@
-use std::str::FromStr;
+use std::{collections::HashMap, str::FromStr};
 
 use config::ConfigAnalyzer;
 use files::FileCache;
@@ -6,7 +6,7 @@ use preprocessor::PreprocessorAnalyzer;
 use serde_json::Value;
 use sqf::SqfAnalyzer;
 use tokio::net::TcpStream;
-use tower_lsp::jsonrpc::Result;
+use tower_lsp::jsonrpc::{Error, ErrorCode, Result};
 use tower_lsp::{Client, LanguageServer, LspService, Server};
 
 #[allow(clippy::wildcard_imports)]
@@ -17,10 +17,12 @@ use tracing::{Level, debug, info, warn};
 use crate::diag_manager::DiagManager;
 use crate::lexer::Language;
 use crate::sources::SourceSync;
-use crate::workspace::EditorWorkspaces;
+use crate::workspace::{EditorWorkspace, EditorWorkspaces};
 
 mod audio;
+mod call_hierarchy;
 mod code_actions;
+mod code_lens;
 mod color;
 mod completion;
 mod config;
@@ -28,6 +30,7 @@ mod debounce;
 mod diag_manager;
 mod files;
 mod folding;
+mod formatting;
 mod functions;
 mod globals;
 mod lexer;
@@ -46,6 +49,10 @@ mod stringtables;
 mod symbols;
 mod text;
 mod workspace;
+
+/// Tokens and expressions are many small allocations, on every thread
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 /// How long typing must pause before what was typed is checked.
 const CHECK_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
@@ -118,6 +125,10 @@ impl LanguageServer for Backend {
                     trigger_characters: Some(strings(&["(", ",", "\\", "_", "\""])),
                     ..CompletionOptions::default()
                 }),
+                call_hierarchy_provider: Some(CallHierarchyServerCapability::Simple(true)),
+                code_lens_provider: Some(CodeLensOptions {
+                    resolve_provider: Some(true),
+                }),
                 definition_provider: Some(OneOf::Left(true)),
                 references_provider: Some(OneOf::Left(true)),
                 document_highlight_provider: Some(OneOf::Left(true)),
@@ -131,7 +142,9 @@ impl LanguageServer for Backend {
                     resolve_provider: Some(false),
                     work_done_progress_options: WorkDoneProgressOptions::default(),
                 }),
+                inlay_hint_provider: Some(OneOf::Left(true)),
                 folding_range_provider: Some(FoldingRangeProviderCapability::Simple(true)),
+                document_formatting_provider: Some(OneOf::Left(true)),
                 selection_range_provider: Some(SelectionRangeProviderCapability::Simple(true)),
                 code_action_provider: Some(CodeActionProviderCapability::Options(
                     CodeActionOptions {
@@ -185,38 +198,48 @@ impl LanguageServer for Backend {
     }
 
     async fn did_create_files(&self, params: CreateFilesParams) {
-        for file in params.files {
-            self.resave(&file.uri).await;
-        }
+        self.check(params.files.iter().filter_map(|file| parse(&file.uri)))
+            .await;
     }
 
     async fn did_delete_files(&self, params: DeleteFilesParams) {
-        for file in params.files {
-            self.forget(&file.uri).await;
-            self.resave(&file.uri).await;
+        let deleted: Vec<Url> = params
+            .files
+            .iter()
+            .filter_map(|file| parse(&file.uri))
+            .collect();
+        for url in &deleted {
+            self.forget(url).await;
         }
+        self.check(deleted).await;
     }
 
     async fn did_rename_files(&self, params: RenameFilesParams) {
+        let mut changed = Vec::new();
         for file in params.files {
-            self.forget(&file.old_uri).await;
-            self.resave(&file.old_uri).await;
-            self.resave(&file.new_uri).await;
+            if let Some(old) = parse(&file.old_uri) {
+                self.forget(&old).await;
+                changed.push(old);
+            }
+            changed.extend(parse(&file.new_uri));
         }
+        self.check(changed).await;
     }
 
     /// Files changed outside the editor, such as by a `git checkout`. Open
     /// files are left alone, the editor reports their content itself.
     async fn did_change_watched_files(&self, params: DidChangeWatchedFilesParams) {
+        let mut changed = Vec::new();
         for change in params.changes {
             if FileCache::get().is_open(&change.uri) {
                 continue;
             }
             if change.typ == FileChangeType::DELETED {
-                self.forget(change.uri.as_str()).await;
+                self.forget(&change.uri).await;
             }
-            self.check(change.uri).await;
+            changed.push(change.uri);
         }
+        self.check(changed).await;
     }
 
     async fn did_open(&self, params: DidOpenTextDocumentParams) {
@@ -232,7 +255,9 @@ impl LanguageServer for Backend {
         // checked straight away, so its preprocessed output is ready for
         // hover and goto definition
         if Language::from_url(&document.uri) == Some(Language::Sqf) {
-            SqfAnalyzer::get().on_save(document.uri).await;
+            for (workspace, opened) in by_workspace([document.uri]).await {
+                SqfAnalyzer::get().on_save(workspace, &opened).await;
+            }
         }
     }
 
@@ -251,7 +276,11 @@ impl LanguageServer for Backend {
         debounce::after(url.clone(), CHECK_DELAY, move || async move {
             match Language::from_url(&url) {
                 Some(Language::Sqf) => SqfAnalyzer::get().on_edit(url).await,
-                Some(Language::Config) => ConfigAnalyzer::get().on_save(url).await,
+                Some(Language::Config) => {
+                    for (workspace, edited) in by_workspace([url]).await {
+                        ConfigAnalyzer::get().on_save(workspace, &edited).await;
+                    }
+                }
                 None => {}
             }
         });
@@ -265,7 +294,7 @@ impl LanguageServer for Backend {
                 version: None,
             });
         }
-        self.check(params.text_document.uri).await;
+        self.check([params.text_document.uri]).await;
     }
 
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
@@ -323,6 +352,36 @@ impl LanguageServer for Backend {
         Ok(globals::references_at(url, position, include_declaration).await)
     }
 
+    async fn prepare_call_hierarchy(
+        &self,
+        params: CallHierarchyPrepareParams,
+    ) -> Result<Option<Vec<CallHierarchyItem>>> {
+        let params = params.text_document_position_params;
+        Ok(call_hierarchy::prepare(&params.text_document.uri, params.position).await)
+    }
+
+    async fn incoming_calls(
+        &self,
+        params: CallHierarchyIncomingCallsParams,
+    ) -> Result<Option<Vec<CallHierarchyIncomingCall>>> {
+        Ok(call_hierarchy::incoming(&params.item))
+    }
+
+    async fn outgoing_calls(
+        &self,
+        params: CallHierarchyOutgoingCallsParams,
+    ) -> Result<Option<Vec<CallHierarchyOutgoingCall>>> {
+        Ok(call_hierarchy::outgoing(&params.item))
+    }
+
+    async fn code_lens(&self, params: CodeLensParams) -> Result<Option<Vec<CodeLens>>> {
+        Ok(code_lens::code_lenses(&params.text_document.uri).await)
+    }
+
+    async fn code_lens_resolve(&self, lens: CodeLens) -> Result<CodeLens> {
+        Ok(code_lens::resolve(lens))
+    }
+
     async fn document_highlight(
         &self,
         params: DocumentHighlightParams,
@@ -375,8 +434,22 @@ impl LanguageServer for Backend {
         Ok(links::document_links(&params.text_document.uri).await)
     }
 
+    async fn inlay_hint(&self, params: InlayHintParams) -> Result<Option<Vec<InlayHint>>> {
+        Ok(SqfAnalyzer::get()
+            .inlay_hints(&params.text_document.uri, params.range)
+            .await)
+    }
+
     async fn folding_range(&self, params: FoldingRangeParams) -> Result<Option<Vec<FoldingRange>>> {
         Ok(folding::folding_ranges(&params.text_document.uri))
+    }
+
+    async fn formatting(&self, params: DocumentFormattingParams) -> Result<Option<Vec<TextEdit>>> {
+        formatting::formatting(&params).map_err(|message| Error {
+            code: ErrorCode::ServerError(1),
+            message: message.into(),
+            data: None,
+        })
     }
 
     async fn selection_range(
@@ -410,35 +483,26 @@ impl LanguageServer for Backend {
 }
 
 impl Backend {
-    /// Recheck everything that depends on a file that was saved, created,
-    /// deleted, or changed on disk.
+    /// Recheck everything that depends on files that were saved, created,
+    /// deleted, or changed on disk. Files that depend on several of them, as
+    /// after a `git checkout`, are only checked once.
     #[allow(clippy::unused_self)]
-    async fn check(&self, url: Url) {
-        if lint::is_project_file(&url)
-            && let Some(workspace) = EditorWorkspaces::get().guess_workspace(&url)
-        {
-            workspace.reload_config();
+    async fn check(&self, changed: impl IntoIterator<Item = Url> + Send) {
+        for (workspace, changed) in by_workspace(changed).await {
+            if changed.iter().any(lint::is_project_file) {
+                workspace.reload_config();
+            }
+            ConfigAnalyzer::get()
+                .on_save(workspace.clone(), &changed)
+                .await;
+            SqfAnalyzer::get().on_save(workspace, &changed).await;
         }
-        ConfigAnalyzer::get().on_save(url.clone()).await;
-        SqfAnalyzer::get().on_save(url).await;
-    }
-
-    /// [`Self::check`] for a file the client reported by URI string.
-    async fn resave(&self, uri: &str) {
-        let Ok(url) = Url::from_str(uri) else {
-            warn!("failed to parse url `{uri}`");
-            return;
-        };
-        self.check(url).await;
     }
 
     /// Drop what is known about a file that no longer exists.
     #[allow(clippy::unused_self)]
-    async fn forget(&self, uri: &str) {
-        let Ok(url) = Url::from_str(uri) else {
-            return;
-        };
-        SqfAnalyzer::get().forget(&url).await;
+    async fn forget(&self, url: &Url) {
+        SqfAnalyzer::get().forget(url).await;
         DiagManager::sync_later();
     }
 
@@ -454,6 +518,31 @@ impl Backend {
             }
         }
     }
+}
+
+/// A file the client reported by URI string.
+fn parse(uri: &str) -> Option<Url> {
+    Url::from_str(uri)
+        .inspect_err(|e| warn!("failed to parse url `{uri}`: {e}"))
+        .ok()
+}
+
+/// Group files by the workspace they are in, without those in none.
+#[allow(
+    clippy::mutable_key_type,
+    reason = "a workspace is only hashed and compared by its url"
+)]
+async fn by_workspace(
+    urls: impl IntoIterator<Item = Url> + Send,
+) -> HashMap<EditorWorkspace, Vec<Url>> {
+    let urls: Vec<Url> = urls.into_iter().collect();
+    let mut workspaces: HashMap<EditorWorkspace, Vec<Url>> = HashMap::new();
+    for url in urls {
+        if let Some(workspace) = EditorWorkspaces::get().guess_workspace_retry(&url).await {
+            workspaces.entry(workspace).or_default().push(url);
+        }
+    }
+    workspaces
 }
 
 #[derive(Debug, serde::Deserialize)]

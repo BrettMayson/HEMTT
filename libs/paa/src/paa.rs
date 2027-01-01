@@ -104,6 +104,38 @@ impl Paa {
         Ok(paa)
     }
 
+    /// Read only the width and height of the Paa from the given input
+    ///
+    /// # Errors
+    /// [`std::io::Error`] if the input is not readable, or the Paa is invalid
+    pub fn read_size<I: Seek + Read>(mut input: I) -> Result<(u16, u16), Error> {
+        if PaXType::from_stream(&mut input).is_none() {
+            return Err(Error::new(
+                std::io::ErrorKind::InvalidData,
+                "invalid paa format",
+            ));
+        }
+        let mut signature = [0; 4];
+        input.read_exact(&mut signature)?;
+        while &signature == b"GGAT" {
+            input.seek(SeekFrom::Current(4))?;
+            let length = input.read_u32::<LittleEndian>()?;
+            input.seek(SeekFrom::Current(i64::from(length)))?;
+            input.read_exact(&mut signature)?;
+        }
+        // The first two bytes are the size of the palette, which is not used by any format
+        let [0, 0, low, high] = signature else {
+            return Err(Error::new(
+                std::io::ErrorKind::InvalidData,
+                "unexpected palette",
+            ));
+        };
+        // The highest bit is set when the data is compressed
+        let width = u16::from_le_bytes([low, high]) & 0x7FFF;
+        let height = input.read_u16::<LittleEndian>()?;
+        Ok((width, height))
+    }
+
     /// Write the Paa to the given output
     ///
     /// # Errors

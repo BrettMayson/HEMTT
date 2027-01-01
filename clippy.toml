@@ -28,3 +28,6 @@ disallowed-methods = [
     { path = "std::path::Path::read_link", reason = "Use fs_err::path::PathExt methods" },
     { path = "std::path::Path::read_dir", reason = "Use fs_err::path::PathExt methods" },
 ]
+
+# A path is hashed and compared by its text, what the workspace remembers is not a part of it
+ignore-interior-mutability = ["bytes::Bytes", "hemtt_workspace::path::WorkspacePath"]

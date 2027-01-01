@@ -11,6 +11,7 @@ use crate::{
         InvalidArgs, Issue, OTHER_THIS, VarSource,
         game_value::{FlagType, NilSource},
     },
+    parser::code_strings::{Runs, code_arguments},
 };
 
 use super::{Inspector, game_value::GameValue};
@@ -304,6 +305,10 @@ impl Inspector<'_> {
                 self.error_insert(Issue::CallingUserCode {
                     span: source.span(),
                     var: var.clone(),
+                    saved: matches!(
+                        possible,
+                        GameValue::Flag(FlagType::FromProfilenamespace(..))
+                    ),
                 });
             }
             let GameValue::Code(Some(expression)) = possible else {
@@ -553,17 +558,92 @@ impl Inspector<'_> {
         let _ = self.cmd_generic_call(&possible_code, Some((&OTHER_THIS, &(0..0))), false);
         IndexSet::from([GameValue::Anything])
     }
+    /// The code in a string, if it was passed to a command that runs it
+    pub(super) fn code_of_string(&mut self, value: &GameValue) -> Option<Expression> {
+        let GameValue::String(Some(Expression::String(_, span, _))) = value else {
+            return None;
+        };
+        let code = self.code_strings.get(span).cloned()?;
+        self.code_seen(&code);
+        Some(code)
+    }
+
+    /// What `compile` returns, if the string is known
+    pub(super) fn code_of_value(
+        &mut self,
+        values: &IndexSet<GameValue>,
+    ) -> Option<IndexSet<GameValue>> {
+        let codes = values
+            .iter()
+            .map(|value| self.code_of_string(value))
+            .collect::<Option<Vec<_>>>()?;
+        Some(
+            codes
+                .into_iter()
+                .map(|code| GameValue::Code(Some(code)))
+                .collect(),
+        )
+    }
+
+    /// Evaluate the strings that a command runs as code
+    pub(super) fn eval_code_arguments(&mut self, expression: &Expression) {
+        for (argument, runs) in code_arguments(expression) {
+            let code = match argument {
+                Expression::String(..) => {
+                    self.code_of_string(&GameValue::String(Some(argument.clone())))
+                }
+                Expression::UnaryCommand(UnaryCommand::Named(name), code, _)
+                    if name.eq_ignore_ascii_case("toString")
+                        && matches!(**code, Expression::Code(_)) =>
+                {
+                    Some((**code).clone())
+                }
+                _ => None,
+            };
+            let Some(code) = code else {
+                continue;
+            };
+            let code = GameValue::Code(Some(code));
+            match runs {
+                Runs::Now => {
+                    let magic = [("_x", GameValue::Config)];
+                    let _ = self.cmd_generic_call(
+                        &IndexSet::from([code]),
+                        Some((&magic, &argument.span())),
+                        true,
+                    );
+                }
+                Runs::Once => {
+                    let _ = self.cmd_generic_call(&IndexSet::from([code]), None, false);
+                }
+                Runs::Later(variables) => {
+                    let variables = variables
+                        .iter()
+                        .chain(&["_this"])
+                        .map(|variable| (*variable, GameValue::Anything))
+                        .collect();
+                    self.external_new_scope(&vec![(code, argument.span())], &variables);
+                }
+                Runs::Elsewhere => {}
+            }
+        }
+    }
     #[must_use]
     pub fn cmd_u_to_string(&mut self, rhs: &IndexSet<GameValue>) -> IndexSet<GameValue> {
         for possible in rhs {
             let GameValue::Code(Some(expression)) = possible else {
                 continue;
             };
-            let Expression::Code(_) = expression else {
+            let Expression::Code(statements) = expression else {
                 continue;
             };
-            // just skip because it will often use a _x
+            // Not evaluated because it will often use a _x, but what it mentions is used
             self.code_used(expression);
+            for mentioned in statements.walk_expressions() {
+                if let Expression::Variable(var, span) = mentioned {
+                    let _ = self.var_retrieve(var, span, true);
+                }
+            }
         }
         IndexSet::from([GameValue::String(None)])
     }

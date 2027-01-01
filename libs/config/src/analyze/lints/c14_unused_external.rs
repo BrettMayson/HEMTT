@@ -3,7 +3,7 @@ use std::{
     io::Write,
     path::Path,
     rc::Rc,
-    sync::{atomic::AtomicU16, Arc, Once},
+    sync::{Arc, Once, atomic::AtomicU16},
 };
 
 use hemtt_common::config::{LintConfig, ProjectConfig, RuntimeArguments};
@@ -13,7 +13,7 @@ use hemtt_workspace::{
 };
 use indexmap::IndexMap;
 
-use crate::{analyze::LintData, Class, Config, Property};
+use crate::{Class, Config, Property, analyze::LintData};
 
 const PATH: &str = ".hemttout/unused_external_classes.txt";
 
@@ -40,6 +40,10 @@ class x;
 **Correct**
 ```hpp
 ```
+
+### Explanation
+
+Classes that are mentioned in code that is left out by an `#if`, `#ifdef` or `#ifndef` are not reported.
 "
     }
     fn default_config(&self) -> LintConfig {
@@ -80,17 +84,19 @@ impl LintRunner<LintData> for Runner {
         }));
         check(&target.0, &root);
         let mut file = if Path::new(PATH).exists() {
-            Some(match fs_err::OpenOptions::new()
-                .append(true)
-                .create(true)
-                .open(PATH)
-            {
-                Ok(file) => file,
-                Err(e) => {
-                    eprintln!("Failed to open {PATH}: {e}");
-                    return vec![];
-                }
-            })
+            Some(
+                match fs_err::OpenOptions::new()
+                    .append(true)
+                    .create(true)
+                    .open(PATH)
+                {
+                    Ok(file) => file,
+                    Err(e) => {
+                        eprintln!("Failed to open {PATH}: {e}");
+                        return vec![];
+                    }
+                },
+            )
         } else {
             None
         };
@@ -134,7 +140,9 @@ impl ClassNode {
             } else {
                 node.class.name().cloned()
             }
-        };
+        }
+        // with other macros it could be used
+        .filter(|name| !processed.left_out_has(0..usize::MAX, &[name.as_str()]));
         if let Some(name) = unused_name {
             reported.push(cfg.borrow().class.clone());
             codes.push(Arc::new(CodeC14UnusedExternal::new(
@@ -153,8 +161,8 @@ impl ClassNode {
                         "{} - {}:{}:{}",
                         name.as_str(),
                         pos.path().as_str().trim_start_matches('/'),
-                        pos.start().1 .0,
-                        pos.start().1 .1 + 1,
+                        pos.start().1.0,
+                        pos.start().1.1 + 1,
                     )
                 {
                     eprintln!("Failed to write to {PATH}: {e}");
@@ -298,7 +306,7 @@ impl Code for CodeC14UnusedExternal {
         } else if self.first {
             Some(
                 Diagnostic::from_code(self)
-                    .set_message(format!("There are {count} unused external classes")),
+                    .set_message(format!("there are {count} unused external classes")),
             )
         } else {
             None
@@ -311,7 +319,7 @@ impl Code for CodeC14UnusedExternal {
         let count = self.count.load(std::sync::atomic::Ordering::Relaxed);
         if count > 5 && self.first {
             Some(format!(
-                "A list has been generated in {PATH}, use `hemtt check -Lc14` to output warnings",
+                "a list has been generated in {PATH}, use `hemtt check -Lc14` to output warnings",
             ))
         } else {
             None
@@ -350,7 +358,8 @@ impl CodeC14UnusedExternal {
         let Some(name) = self.class.name().cloned() else {
             return self;
         };
-        self.diagnostic = Diagnostic::from_code_processed(&self, name.span, processed);
+        self.diagnostic = Diagnostic::from_code_processed(&self, name.span, processed)
+            .map(Diagnostic::set_unnecessary);
         self
     }
 }

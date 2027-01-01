@@ -319,7 +319,10 @@ pub(super) fn match_arguments(
 ) -> (bool, IndexSet<GameValue>) {
     let mut expected = IndexSet::new();
     for syntax in function.syntax() {
-        let right = syntax.right().cloned().map(widen_namespaces);
+        let mut right = syntax.right().cloned().map(widen_namespaces);
+        if takes_mission_namespace(function.name()) {
+            right = right.map(with_namespace);
+        }
         let (is_match, expected_array) = GameValue::match_set_to_param(arguments, right.as_ref());
         if is_match {
             return (true, IndexSet::new());
@@ -352,29 +355,65 @@ pub(super) fn match_arguments(
     (false, expected)
 }
 
+/// If the function takes `missionNamespace` where the wiki only has an object.
+///
+/// The virtual cargo of `missionNamespace` is what every arsenal has, the arsenal of the game gets it
+/// with `missionNamespace call BIS_fnc_getVirtualItemCargo`.
+fn takes_mission_namespace(function: &str) -> bool {
+    let function = function.to_ascii_lowercase();
+    ["get", "add", "remove"].iter().any(|action| {
+        function
+            .strip_prefix("bis_fnc_")
+            .and_then(|name| name.strip_prefix(action))
+            .is_some_and(|name| name.starts_with("virtual") && name.ends_with("cargo"))
+    })
+}
+
+/// Lets the first argument be a namespace, if it is an object
+fn with_namespace(param: Param) -> Param {
+    match param {
+        Param::Item(mut item) if item.typ == Value::Object => {
+            item.typ = one_of(&[Value::Object, Value::Namespace]);
+            Param::Item(item)
+        }
+        Param::Array(mut params) => {
+            if !params.is_empty() {
+                let first = with_namespace(params.remove(0));
+                params.insert(0, first);
+            }
+            Param::Array(params)
+        }
+        param => param,
+    }
+}
+
+fn one_of(types: &[Value]) -> Value {
+    Value::OneOf(
+        types
+            .iter()
+            .map(|typ| OneOfValue {
+                typ: typ.clone(),
+                desc: None,
+                since: None,
+            })
+            .collect(),
+    )
+}
+
 /// Functions documented to take a namespace take anything that has variables
 fn widen_namespaces(param: Param) -> Param {
     match param {
         Param::Item(mut item) if item.typ == Value::Namespace => {
-            item.typ = Value::OneOf(
-                [
-                    Value::Namespace,
-                    Value::Object,
-                    Value::Group,
-                    Value::Location,
-                    Value::Control,
-                    Value::Display,
-                    Value::TeamMember,
-                    Value::Task,
-                ]
-                .into_iter()
-                .map(|typ| OneOfValue {
-                    typ,
-                    desc: None,
-                    since: None,
-                })
-                .collect(),
-            );
+            item.typ = one_of(&[
+                Value::Namespace,
+                Value::Object,
+                Value::Group,
+                Value::Location,
+                Value::Control,
+                Value::Display,
+                Value::TeamMember,
+                Value::Task,
+            ]);
             Param::Item(item)
         }
         Param::Item(item) => Param::Item(item),

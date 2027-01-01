@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression, UnaryCommand};
+use crate::{BinaryCommand, Expression, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS11IfNotElse);
 
@@ -20,7 +20,7 @@ impl Lint<LintData> for LintS11IfNotElse {
     }
 
     fn description(&self) -> &'static str {
-        "Checks for unneeded not"
+        "Checks for an unneeded `!` in an `if` that has an `else`"
     }
 
     fn documentation(&self) -> &'static str {
@@ -108,7 +108,7 @@ impl Code for CodeS11IfNot {
     }
 
     fn message(&self) -> String {
-        "Unneeded not in if".to_string()
+        "unneeded `!` in `if`".to_string()
     }
 
     fn label_message(&self) -> String {
@@ -130,9 +130,6 @@ impl CodeS11IfNot {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS11IfNot);

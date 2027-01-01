@@ -11,6 +11,7 @@
 - [hemtt launch](/commands/launch.md) - Launch Arma 3 with your mod and dependencies
 - [hemtt test](/commands/test.md) - Run the project's tests in Arma 3
 - [hemtt build](/commands/build.md) - Build the project for local testing
+- [hemtt docs](/commands/docs.md) - Write documentation for your functions
 - [hemtt clean](/commands/clean.md) - Remove `.hemttout` and temporary build files
 
 ## Release

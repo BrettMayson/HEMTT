@@ -15,8 +15,11 @@ pub fn check_is_missing_file(target: &str, project: &ProjectConfig, processed: &
     if target.chars().any(|c| ILLEGAL_CHARACTERS.contains(&c)) {
         return false;
     }
-    let expected_paths = project.expected_paths();
     let target_lower = target.to_ascii_lowercase();
+    if is_game_file(&target_lower) {
+        return is_missing_game_file(target, processed);
+    }
+    let expected_paths = project.expected_paths();
     if !(expected_paths.iter().any(|p| target_lower.starts_with(p))) {
         return false;
     }
@@ -37,4 +40,37 @@ pub fn check_is_missing_file(target: &str, project: &ProjectConfig, processed: &
         return false;
     }
     true
+}
+
+#[must_use]
+/// Is this the path of a file from the game?
+pub fn is_game_file(target: &str) -> bool {
+    target
+        .trim_start_matches('\\')
+        .get(..3)
+        .is_some_and(|start| start.eq_ignore_ascii_case("a3\\"))
+}
+
+/// Only known when there is a P drive, which is only used with `pdrive = "require"`
+fn is_missing_game_file(target: &str, processed: &Processed) -> bool {
+    /// These are binarized, or are left out of the game
+    const IGNORE: &[&str] = &["cpp", "hpp", "bin", "h", "inc"];
+    let extension = target
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_ascii_lowercase());
+    if extension.is_none_or(|extension| IGNORE.contains(&extension.as_str())) {
+        return false;
+    }
+    let Some((source, _)) = processed.sources().first() else {
+        return false;
+    };
+    let Some(pdrive) = source.workspace().pdrive() else {
+        return false;
+    };
+    if pdrive.contains(target) != Some(false) {
+        return false;
+    }
+    // Files of the game can be in the `include` folder
+    let absolute = format!("\\{}", target.trim_start_matches('\\'));
+    !matches!(source.locate(&absolute), Ok(Some(_)))
 }

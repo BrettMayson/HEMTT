@@ -80,8 +80,12 @@ impl LintRunner<LintData> for Runner {
 
         let mut codes: Codes = Vec::new();
         // Only consider top-level statements, not nested expressions which may be conditional or independent code blocks
-        for statement in body.content() { 
-            let Statement::Expression(Expression::UnaryCommand(UnaryCommand::Named(name), _, span), _) = statement else {
+        for statement in body.content() {
+            let Statement::Expression(
+                Expression::UnaryCommand(UnaryCommand::Named(name), _, span),
+                _,
+            ) = statement
+            else {
                 continue;
             };
             if name.eq_ignore_ascii_case("params") {
@@ -114,7 +118,7 @@ impl Code for CodeS57ParamsInLoop {
         self.severity
     }
     fn message(&self) -> String {
-        "Use binary `params` on `_x` inside `forEach` or `apply` loops".to_string()
+        "use binary `params` on `_x` inside `forEach` or `apply` loops".to_string()
     }
     fn label_message(&self) -> String {
         "unary `params` reads `_this`, not the current loop element".to_string()
@@ -134,9 +138,6 @@ impl CodeS57ParamsInLoop {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS57ParamsInLoop);

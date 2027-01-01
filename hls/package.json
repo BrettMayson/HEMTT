@@ -3,7 +3,7 @@
   "displayName": "HEMTT - Arma 3 SQF & Config",
   "description": "Arma 3 modding in VS Code: SQF and config errors while you type, completion, go to definition, and viewers for PAA, P3D and WSS files. The official extension of HEMTT.",
   "license": "MIT",
-  "version": "1.24.0",
+  "version": "1.25.0",
   "publisher": "brettmayson",
   "icon": "icon.png",
   "categories": [

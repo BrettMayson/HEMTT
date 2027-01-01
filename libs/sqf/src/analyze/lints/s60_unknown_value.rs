@@ -3,7 +3,7 @@ use std::sync::Arc;
 use hemtt_common::{closest_value, config::LintConfig};
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
-    reporting::{Code, Codes, Diagnostic, Processed, Severity},
+    reporting::{Code, Codes, Diagnostic, Label, Processed, Severity, get_span_info},
 };
 
 use crate::{
@@ -57,7 +57,7 @@ _unit setBehaviour "COMBAT";
 
 Some commands only accept certain strings or numbers. The game usually does nothing when it gets another one, without an error.
 
-Only values written directly in the arguments are checked. The case of strings is ignored, as it is by the game, and so are empty strings.
+Values written in the arguments are checked, and so are those assigned to a variable that is then used as an argument. The case of strings is ignored, as it is by the game, and so are empty strings.
 
 The arguments of functions are checked when [`check_function_calls`](#invalid_args) is enabled for them.
 "#
@@ -201,7 +201,27 @@ impl CodeS60UnknownValue {
             diagnostic: None,
         };
         code.diagnostic =
-            Diagnostic::from_code_processed(&code, code.value.value.full_span(), processed);
+            Diagnostic::from_code_processed(&code, code.value.value.full_span(), processed)
+                .map(|diagnostic| with_use(diagnostic, &code.value, processed));
         code
     }
+}
+
+/// Where a value that was assigned to a variable is used.
+#[must_use]
+pub fn with_use(
+    diagnostic: Diagnostic,
+    value: &UnexpectedValue,
+    processed: &Processed,
+) -> Diagnostic {
+    let Some((file, span)) = value
+        .used
+        .as_ref()
+        .and_then(|used| get_span_info(used, processed))
+    else {
+        return diagnostic;
+    };
+    diagnostic.with_label(
+        Label::secondary(file, span).with_message(format!("used by `{}`", value.command)),
+    )
 }

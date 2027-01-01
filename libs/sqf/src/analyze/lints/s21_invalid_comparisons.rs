@@ -7,7 +7,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Label, Processed, Severity},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression, Statement, UnaryCommand};
+use crate::{BinaryCommand, Expression, Statement, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS21InvalidComparisons);
 
@@ -255,8 +255,7 @@ fn flatten_comparisons(comparisons: Comparison) -> Comparison {
                         flat.append(&mut inner);
                     }
                     Comparison::NonCompareGroup(_) => {
-                        let Comparison::NonCompareGroup(inner) =
-                            flatten_comparisons(comparison)
+                        let Comparison::NonCompareGroup(inner) = flatten_comparisons(comparison)
                         else {
                             panic!("Expected NonCompareGroup");
                         };
@@ -385,8 +384,8 @@ impl Code for CodeS21InvalidComparisons {
 
     fn message(&self) -> String {
         match self.issue.issue {
-            ComparisonIssueType::Impossible => "Impossible comparison".to_string(),
-            ComparisonIssueType::Overlapping => "Overlapping comparison".to_string(),
+            ComparisonIssueType::Impossible => "impossible comparison".to_string(),
+            ComparisonIssueType::Overlapping => "overlapping comparison".to_string(),
         }
     }
 

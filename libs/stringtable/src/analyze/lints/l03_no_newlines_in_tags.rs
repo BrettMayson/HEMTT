@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Codes, Diagnostic, Severity},
 };
 
-use crate::{analyze::LintData, Key, Package, Project};
+use crate::{Key, Package, Project, analyze::LintData};
 
 crate::analyze::lint!(LintL03NoNewlinesInTags);
 
@@ -60,7 +60,7 @@ fn check_package(package: &Package, project: &Project, severity: Severity, codes
     for key in package.keys() {
         check_key(key, project, severity, codes);
     }
-    
+
     for container in package.containers() {
         check_package(container, project, severity, codes);
     }
@@ -69,14 +69,15 @@ fn check_package(package: &Package, project: &Project, severity: Severity, codes
 fn check_key(key: &Key, project: &Project, severity: Severity, codes: &mut Codes) {
     for (lang_name, value) in key.as_list() {
         if let Some(text) = value
-            && text != text.trim() {
-                codes.push(Arc::new(CodeStringtableNewlineInTag::new(
-                    project.path().to_string(),
-                    key.id().to_string(),
-                    lang_name.to_string(),
-                    severity,
-                )));
-            }
+            && text != text.trim()
+        {
+            codes.push(Arc::new(CodeStringtableNewlineInTag::new(
+                project.path().to_string(),
+                key.id().to_string(),
+                lang_name.to_string(),
+                severity,
+            )));
+        }
     }
 }
 
@@ -93,6 +94,9 @@ impl Code for CodeStringtableNewlineInTag {
     fn ident(&self) -> &'static str {
         "L-L03"
     }
+    fn link(&self) -> Option<&str> {
+        Some("/lints/stringtables.html#no_newlines_in_tags")
+    }
 
     fn severity(&self) -> Severity {
         self.severity
@@ -100,20 +104,20 @@ impl Code for CodeStringtableNewlineInTag {
 
     fn message(&self) -> String {
         format!(
-            "Stringtable at `{}` has leading or trailing whitespace",
+            "stringtable at `{}` has leading or trailing whitespace",
             self.path
         )
     }
 
     fn note(&self) -> Option<String> {
         Some(format!(
-            "Key `{}` - Language `{}`",
+            "key `{}`, language `{}`",
             self.key_id, self.language
         ))
     }
 
     fn help(&self) -> Option<String> {
-        Some("Remove newlines and extra whitespace from inside localization tags.\nThe text should be on the same line as the tag\ne.g., `<English>Text</English>` instead of `<English>\\n    Text\\n</English>`.".to_string())
+        Some("remove newlines and extra whitespace from inside localization tags.\nThe text should be on the same line as the tag\ne.g., `<English>Text</English>` instead of `<English>\\n    Text\\n</English>`.".to_string())
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {
@@ -123,12 +127,7 @@ impl Code for CodeStringtableNewlineInTag {
 
 impl CodeStringtableNewlineInTag {
     #[must_use]
-    pub fn new(
-        path: String,
-        key_id: String,
-        language: String,
-        severity: Severity,
-    ) -> Self {
+    pub fn new(path: String, key_id: String, language: String, severity: Severity) -> Self {
         Self {
             path,
             key_id,

@@ -13,7 +13,7 @@ impl Code for InvalidToken {
     }
 
     fn message(&self) -> String {
-        "Use of an invalid token".to_string()
+        "use of an invalid token".to_string()
     }
 
     fn label_message(&self) -> String {

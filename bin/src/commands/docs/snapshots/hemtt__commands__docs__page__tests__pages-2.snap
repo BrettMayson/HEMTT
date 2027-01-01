@@ -1,0 +1,9 @@
+---
+source: bin/src/commands/docs/page.rs
+expression: "index(\"ABE\", &[(\"main\".to_string(), vec![heal()])])"
+---
+# Functions of ABE
+
+| Addon | Functions |
+|---|---|
+| [main](main.md) | 1 |

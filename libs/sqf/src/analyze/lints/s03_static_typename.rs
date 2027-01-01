@@ -2,9 +2,12 @@ use std::{ops::Range, sync::Arc};
 
 use float_ord::FloatOrd;
 use hemtt_common::config::LintConfig;
-use hemtt_workspace::{lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Diagnostic, Processed, Severity}};
+use hemtt_workspace::{
+    lint::{AnyLintRunner, Lint, LintRunner},
+    reporting::{Code, Diagnostic, Processed, Severity},
+};
 
-use crate::{analyze::LintData, Expression, NularCommand, UnaryCommand};
+use crate::{Expression, NularCommand, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS03StaticTypename);
 
@@ -22,7 +25,7 @@ impl Lint<LintData> for LintS03StaticTypename {
     }
 
     fn documentation(&self) -> &'static str {
-r#"### Example
+        r#"### Example
 
 **Incorrect**
 ```sqf
@@ -54,7 +57,7 @@ if (typeName _myVar == "STRING") then {
 struct Runner;
 impl LintRunner<LintData> for Runner {
     type Target = Expression;
-    
+
     fn run(
         &self,
         _project: Option<&hemtt_common::config::ProjectConfig>,
@@ -101,9 +104,8 @@ impl LintRunner<LintData> for Runner {
                     "locationnull" => ("LOCATION", span),
                     "sideunknown" => ("SIDE", span),
                     "configfile" | "confignull" => ("CONFIG", span),
-                    "missionnamespace" | "profilenamespace" | "uinamespace" | "parsingnamespace" => {
-                        ("NAMESPACE", span)
-                    }
+                    "missionnamespace" | "profilenamespace" | "uinamespace"
+                    | "parsingnamespace" => ("NAMESPACE", span),
                     "diaryrecordnull" => ("DIARY_RECORD", span),
                     "createhashmap" => ("HASHMAP", span),
                     _ => return Vec::new(),
@@ -180,9 +182,6 @@ impl CodeS03StaticTypename {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS03StaticTypename);

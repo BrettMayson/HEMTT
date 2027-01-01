@@ -41,6 +41,10 @@ impl Code for DefineMissingComma {
         Some("define arguments must be separated by a comma".to_string())
     }
 
+    fn can_replace(&self) -> bool {
+        false
+    }
+
     fn suggestion(&self) -> Option<String> {
         Some(format!(
             "{}, {}",

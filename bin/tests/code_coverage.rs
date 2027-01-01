@@ -122,3 +122,51 @@ fn exceptions_are_still_needed() {
         );
     }
 }
+
+/// Editors, `hemtt check` and reports link to the page of a lint, so it has to exist
+#[test]
+fn lints_link_to_their_page() {
+    let pages = hemtt::commands::explain::all()
+        .iter()
+        .map(hemtt::commands::explain::Explanation::url)
+        .collect::<Vec<_>>();
+    let mut problems = Vec::new();
+    for lib in ["config", "sqf", "stringtable"] {
+        let dir = root().join("libs").join(lib).join("src/analyze/lints");
+        for entry in fs_err::read_dir(dir).expect("read lint folder") {
+            let path = entry.expect("read lint folder").path();
+            if path.extension().is_none_or(|ext| ext != "rs") {
+                continue;
+            }
+            let source = fs_err::read_to_string(&path).expect("read lint");
+            let links = source
+                .split('"')
+                .filter(|text| text.starts_with('/') && text.contains(".html#"))
+                .collect::<Vec<_>>();
+            if links.is_empty() && source.contains("\"L-") {
+                problems.push(format!("{} has no link", path.display()));
+            }
+            for link in links {
+                if !pages.contains(&format!("https://hemtt.dev{link}")) {
+                    problems.push(format!("{} links to {link}", path.display()));
+                }
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// `hemtt explain` links to this page for preprocessor codes
+#[test]
+fn every_preprocessor_code_is_in_the_book() {
+    let page = fs_err::read_to_string(root().join("book/lints/preprocessor.md"))
+        .expect("read preprocessor page");
+    let missing = codes_in(&root().join("libs/preprocessor/src/codes"), &["pe", "pw"])
+        .into_iter()
+        .map(|code| code.to_uppercase())
+        .filter(|code| {
+            !page.contains(&format!("| {code} |")) && !page.contains(&format!("[{code}]"))
+        })
+        .collect::<Vec<_>>();
+    assert!(missing.is_empty(), "not in the book: {missing:?}");
+}

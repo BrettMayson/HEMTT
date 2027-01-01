@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use hemtt_workspace::reporting::{diagnostic::Yellow, Code, Diagnostic, Label, Token};
+use hemtt_workspace::reporting::{Code, Diagnostic, Label, Token, diagnostic::Yellow};
 
 use crate::Error;
 #[allow(unused)]
@@ -16,7 +16,13 @@ impl Code for IfInvalidOperator {
     }
 
     fn message(&self) -> String {
-        format!("invalid #if operator `{}`", self.tokens.iter().map(std::string::ToString::to_string).collect::<String>())
+        format!(
+            "invalid #if operator `{}`",
+            self.tokens
+                .iter()
+                .map(std::string::ToString::to_string)
+                .collect::<String>()
+        )
     }
 
     fn label_message(&self) -> String {

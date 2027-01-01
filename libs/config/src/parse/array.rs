@@ -2,32 +2,35 @@ use chumsky::prelude::*;
 
 use crate::{Array, Item, parse::value::eval};
 
-use super::value::math;
+use super::{Extra, Source, value::math};
 
-pub fn array(expand: bool) -> impl Parser<char, Array, Error = Simple<char>> {
+pub fn array<'src, I: Source<'src>>(
+    expand: bool,
+) -> impl Parser<'src, I, Array, Extra<'src>> + Clone {
     recursive(|value| {
         value
             .map(Item::Array)
-            .or(array_value().recover_with(skip_parser(
+            .or(array_value().recover_with(via_parser(
                 none_of("},")
                     .padded()
                     .repeated()
                     .at_least(1)
-                    .map_with_span(move |_, span| Item::Invalid(span)),
+                    .map_with(|(), extra| Item::Invalid(extra.span())),
             )))
             .padded()
             .separated_by(just(',').padded())
             .allow_trailing()
+            .collect::<Vec<_>>()
             .delimited_by(just('{').padded(), just('}').padded())
     })
-    .map_with_span(move |items, span| Array {
+    .map_with(move |items, extra| Array {
         expand,
         items,
-        span,
+        span: extra.span(),
     })
 }
 
-fn array_value() -> impl Parser<char, Item, Error = Simple<char>> {
+fn array_value<'src, I: Source<'src>>() -> impl Parser<'src, I, Item, Extra<'src>> + Clone {
     choice((
         super::str::string('"').map(Item::Str),
         math().map(Item::Number),
@@ -38,14 +41,17 @@ fn array_value() -> impl Parser<char, Item, Error = Simple<char>> {
 
 #[cfg(test)]
 mod tests {
-    use crate::Number;
+    use crate::{
+        Number,
+        parse::testing::{parse, parse_recovery},
+    };
 
     use super::*;
 
     #[test]
     fn empty() {
         assert_eq!(
-            array(false).parse("{}"),
+            parse(array(false), "{}"),
             Ok(Array {
                 expand: false,
                 items: vec![],
@@ -57,7 +63,7 @@ mod tests {
     #[test]
     fn single() {
         assert_eq!(
-            array(false).parse("{1,2,3}"),
+            parse(array(false), "{1,2,3}"),
             Ok(Array {
                 expand: false,
                 items: vec![
@@ -82,7 +88,7 @@ mod tests {
     #[test]
     fn nested() {
         assert_eq!(
-            array(false).parse("{{1,2},{3,4},5}"),
+            parse(array(false), "{{1,2},{3,4},5}"),
             Ok(Array {
                 expand: false,
                 items: vec![
@@ -119,7 +125,7 @@ mod tests {
     #[test]
     fn trailing() {
         assert_eq!(
-            array(false).parse_recovery("{1,2,3,}").0,
+            parse_recovery(array(false), "{1,2,3,}").0,
             Some(Array {
                 expand: false,
                 items: vec![
@@ -144,7 +150,7 @@ mod tests {
     #[test]
     fn invalid_item() {
         assert_eq!(
-            array(false).parse_recovery("{1,2,three,4}").0,
+            parse_recovery(array(false), "{1,2,three,4}").0,
             Some(Array {
                 expand: false,
                 items: vec![

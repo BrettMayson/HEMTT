@@ -1,7 +1,7 @@
 //! Drives the test mission: load every file, then run each matching test one at a time
 
 use std::{
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
@@ -45,6 +45,11 @@ const MAX_STALLS: usize = 2;
 /// The most distinct failures or errors kept for one test or file, a test that errors
 /// every frame would otherwise report thousands
 const MAX_PROBLEMS: usize = 10;
+
+/// How long Arma has to look through the markers of the coverage
+const COVERAGE_TIMEOUT: Duration = Duration::from_mins(2);
+/// Loading this file makes the mission report the coverage instead, see [`TestRunner::advance`]
+const COVERAGE: &str = "hemtt_coverage";
 
 const MISSION: &str = "hemtt_test.VR";
 
@@ -156,6 +161,10 @@ enum Phase {
         problems: Vec<LoadProblem>,
     },
     Running(Running),
+    /// Every test has run, waiting for the coverage
+    Coverage {
+        since: Instant,
+    },
     Done,
 }
 
@@ -174,6 +183,8 @@ struct State {
     first_run: Option<Instant>,
     results: Vec<TestResult>,
     codes: Vec<Arc<dyn Code>>,
+    /// The markers of the coverage that the game reached, none until it reported them
+    reached: Option<HashSet<usize>>,
 }
 
 pub struct TestRunner {
@@ -181,6 +192,8 @@ pub struct TestRunner {
     filters: Vec<String>,
     skip: Vec<String>,
     timeout: u32,
+    /// The number of markers, if the coverage is measured
+    markers: Option<usize>,
     state: Mutex<State>,
 }
 
@@ -191,12 +204,14 @@ impl TestRunner {
         filters: Vec<String>,
         skip: Vec<String>,
         timeout: u32,
+        markers: Option<usize>,
     ) -> Self {
         Self {
             files,
             filters,
             skip,
             timeout,
+            markers,
             state: Mutex::new(State {
                 phase: Phase::WaitingForArma { since: None },
                 alive: None,
@@ -208,6 +223,7 @@ impl TestRunner {
                 first_run: None,
                 results: Vec::new(),
                 codes: Vec::new(),
+                reached: None,
             }),
         }
     }
@@ -252,6 +268,18 @@ impl TestRunner {
             state.first_run = Some(Instant::now());
         }
         let Some((file, name)) = state.queue.pop_front() else {
+            if let Some(markers) = self.markers
+                && state.matched > 0
+            {
+                state.phase = Phase::Coverage {
+                    since: Instant::now(),
+                };
+                // sent like any other file, so the extension in the game doesn't need to
+                // know about coverage
+                return vec![toarma::Message::Test(toarma::Test::Load(format!(
+                    "{COVERAGE}:{markers}"
+                )))];
+            }
             state.phase = Phase::Done;
             return Vec::new();
         };
@@ -458,6 +486,12 @@ impl TestRunner {
         self.state().results.clone()
     }
 
+    /// The markers of the coverage the game reached, if it reported them
+    #[must_use]
+    pub fn reached(&self) -> Option<HashSet<usize>> {
+        self.state().reached.clone()
+    }
+
     /// Pretend time has passed, for the watchdog
     #[cfg(test)]
     pub fn age(&self, by: Duration) {
@@ -466,7 +500,7 @@ impl TestRunner {
         state.alive = state.alive.map(past);
         match &mut state.phase {
             Phase::WaitingForArma { since } => *since = since.map(past),
-            Phase::Loading { since, .. } => *since = past(*since),
+            Phase::Loading { since, .. } | Phase::Coverage { since } => *since = past(*since),
             Phase::Running(running) => {
                 running.sent = past(running.sent);
                 running.started = running.started.map(|(t, timeout)| (past(t), timeout));
@@ -518,6 +552,18 @@ impl TestRunner {
             fromarma::Test::Ready => {
                 if matches!(state.phase, Phase::WaitingForArma { .. }) {
                     return self.advance(state);
+                }
+            }
+            fromarma::Test::Loaded { file, tests } if file == COVERAGE => {
+                if matches!(state.phase, Phase::Coverage { .. }) {
+                    state.reached = Some(
+                        tests
+                            .iter()
+                            .flat_map(|ids| ids.split(','))
+                            .filter_map(|id| id.parse().ok())
+                            .collect(),
+                    );
+                    state.phase = Phase::Done;
                 }
             }
             fromarma::Test::Loaded { file, tests } => {
@@ -697,6 +743,10 @@ impl TestRunner {
                     }
                     return self.advance(state);
                 }
+                Vec::new()
+            }
+            Phase::Coverage { since } if since.elapsed() > COVERAGE_TIMEOUT => {
+                state.phase = Phase::Done;
                 Vec::new()
             }
             _ => Vec::new(),

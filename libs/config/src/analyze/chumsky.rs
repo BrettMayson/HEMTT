@@ -1,11 +1,12 @@
-use chumsky::error::Simple;
 use hemtt_workspace::reporting::{Code, Diagnostic, Processed};
+
+use crate::parse::Error;
 
 #[allow(clippy::module_name_repetitions)]
 #[derive(Debug, Clone)]
 /// A chumsky error
 pub struct ChumskyCode {
-    err: Simple<char>,
+    message: String,
     diagnostic: Option<Diagnostic>,
 }
 
@@ -15,7 +16,7 @@ impl Code for ChumskyCode {
     }
 
     fn message(&self) -> String {
-        self.err.to_string()
+        self.message.clone()
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {
@@ -25,40 +26,18 @@ impl Code for ChumskyCode {
 
 impl ChumskyCode {
     #[must_use]
-    pub fn new(err: Simple<char>, processed: &Processed) -> Self {
-        Self {
-            err,
+    pub fn new(err: &Error, processed: &Processed) -> Self {
+        let mut code = Self {
+            message: err.reason().to_string(),
             diagnostic: None,
-        }
-        .generate_processed(processed)
-    }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.err.span(), processed);
-        if let Some(diag) = &mut self.diagnostic {
-            diag.notes.push(format!(
-                "The processed output of the line with the error was:\n{} ",
-                {
-                    let mut start =
-                        std::cmp::min(self.err.span().start, processed.as_str().len() - 1);
-                    while start > 0 && processed.as_str().as_bytes()[start] != b'\n' {
-                        start -= 1;
-                    }
-                    while start < self.err.span().start
-                        && processed.as_str().as_bytes()[start].is_ascii_whitespace()
-                    {
-                        start += 1;
-                    }
-                    let mut end = self.err.span().end;
-                    while end < processed.as_str().len()
-                        && processed.as_str().as_bytes()[end] != b'\n'
-                    {
-                        end += 1;
-                    }
-                    processed.extract(&(start..end)).to_string()
-                }
-            ));
-        }
-        self
+        };
+        code.diagnostic = Diagnostic::from_code_processed(&code, err.span().clone(), processed)
+            .map(|diagnostic| {
+                diagnostic.with_note(format!(
+                    "The processed output of the line with the error was:\n{} ",
+                    processed.lines_of(err.span()).trim_start()
+                ))
+            });
+        code
     }
 }

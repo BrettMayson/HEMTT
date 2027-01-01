@@ -2,16 +2,21 @@ use std::{collections::HashMap, ops::Range, sync::Arc};
 
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
-    lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Label, Processed, Severity, get_span_info},
+    lint::{AnyLintRunner, Lint, LintRunner},
+    reporting::{Code, Codes, Diagnostic, Label, Processed, Severity, get_span_info},
 };
 
-use crate::{analyze::LintData, BinaryCommand, Expression, Statement, UnaryCommand};
+use crate::{BinaryCommand, Expression, Statement, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS23ReassignReservedVariable);
 
 impl Lint<LintData> for LintS23ReassignReservedVariable {
     fn ident(&self) -> &'static str {
-        "reasign_reserved_variable"
+        "reassign_reserved_variable"
+    }
+
+    fn aliases(&self) -> &'static [&'static str] {
+        &["reasign_reserved_variable"]
     }
 
     fn sort(&self) -> u32 {
@@ -54,8 +59,22 @@ Reassigning reserved variables can lead to unintentional behavior.
 }
 
 static RESERVED: [&str; 8] = [
-    "this","_this","_forEachIndex","_exception","_thisScript","_thisFSM","thisList","thisTrigger",
+    "this",
+    "_this",
+    "_forEachIndex",
+    "_exception",
+    "_thisScript",
+    "_thisFSM",
+    "thisList",
+    "thisTrigger",
 ];
+
+/// Variables are not case-sensitive
+fn is_reserved(name: &str) -> bool {
+    RESERVED
+        .iter()
+        .any(|reserved| reserved.eq_ignore_ascii_case(name))
+}
 
 struct StatementsRunner {}
 impl LintRunner<LintData> for StatementsRunner {
@@ -74,43 +93,80 @@ impl LintRunner<LintData> for StatementsRunner {
         let Some(processed) = processed else {
             return Vec::new();
         };
-        
+
         let mut just_saved: Option<(String, String, Range<usize>)> = None;
         let mut codes: Codes = Vec::new();
-        let mut need_to_restore: HashMap<String, (String, Range<usize>, Range<usize>)> = HashMap::new();
+        // By the lowercase name of the holder: its name, what it saved, where that is changed, and where it was saved
+        let mut need_to_restore: HashMap<String, (String, String, Range<usize>, Range<usize>)> =
+            HashMap::new();
 
         for statement in target.content() {
-            let (Statement::AssignGlobal(var, exp, span) | Statement::AssignLocal(var, exp, span)) = statement else {
+            let (Statement::AssignGlobal(var, exp, span) | Statement::AssignLocal(var, exp, span)) =
+                statement
+            else {
                 just_saved.take();
-                continue
+                continue;
             };
-    
-            if let Some((saved, original, saved_span)) = just_saved.as_ref()
-                && saved == var {
-                    need_to_restore.insert(original.clone(), (saved.clone(), span.clone(), saved_span.clone()));
-                    just_saved.take();
-                    continue
-                }
 
-            if let Some((saved, original_save, saved_span)) = need_to_restore.get(var) {
-                codes.push(Arc::new(CodeS23ReassignReservedVariable::new(Variant::SavedWhileSaved(var.clone(), span.clone(), original_save.clone(), saved.clone(), saved_span.clone()), processed, config.severity())));
+            if let Some((saved, original, saved_span)) = just_saved.as_ref()
+                && saved.eq_ignore_ascii_case(var)
+            {
+                need_to_restore.insert(
+                    original.to_ascii_lowercase(),
+                    (
+                        original.clone(),
+                        saved.clone(),
+                        span.clone(),
+                        saved_span.clone(),
+                    ),
+                );
+                just_saved.take();
+                continue;
+            }
+
+            if let Some((_, saved, original_save, saved_span)) =
+                need_to_restore.get(&var.to_ascii_lowercase())
+            {
+                codes.push(Arc::new(CodeS23ReassignReservedVariable::new(
+                    Variant::SavedWhileSaved(
+                        var.clone(),
+                        span.clone(),
+                        original_save.clone(),
+                        saved.clone(),
+                        saved_span.clone(),
+                    ),
+                    processed,
+                    config.severity(),
+                )));
             }
 
             if let Expression::Variable(restoring, _) = exp
-                && need_to_restore.remove(restoring).is_some() {
-                    continue
-                }
-    
-            if RESERVED.contains(&var.as_str()) {
-                codes.push(Arc::new(CodeS23ReassignReservedVariable::new(Variant::Overwrite(var.clone(), span.clone()), processed, config.severity())));
+                && need_to_restore
+                    .remove(&restoring.to_ascii_lowercase())
+                    .is_some()
+            {
+                continue;
+            }
+
+            if is_reserved(var) {
+                codes.push(Arc::new(CodeS23ReassignReservedVariable::new(
+                    Variant::Overwrite(var.clone(), span.clone()),
+                    processed,
+                    config.severity(),
+                )));
             } else if let Expression::Variable(saved, new_saved_span) = exp
-                && RESERVED.contains(&saved.as_str()) {
-                    just_saved.replace((saved.clone(), var.clone(), new_saved_span.clone()));
-                }
+                && is_reserved(saved)
+            {
+                just_saved.replace((saved.clone(), var.clone(), new_saved_span.clone()));
+            }
         }
 
-        for (saved, (original, span, saved_span)) in need_to_restore {
-            codes.push(Arc::new(CodeS23ReassignReservedVariable::new(Variant::NeverRestored((saved, span), (original, saved_span)), processed, config.severity())));
+        for (saved, original, span, saved_span) in need_to_restore.into_values() {
+            codes.push(Arc::new(CodeS23ReassignReservedVariable::new(
+                Variant::NeverRestored((saved, span), (original, saved_span)),
+                processed,
+                config.severity(),
+            )));
         }
 
         codes
@@ -134,10 +190,14 @@ impl LintRunner<LintData> for ExpressionRunner {
         let Some(processed) = processed else {
             return Vec::new();
         };
-        
+
         let exp = match target {
-            Expression::UnaryCommand(UnaryCommand::Named(cmd), exp, _) |
-            Expression::BinaryCommand(BinaryCommand::Named(cmd), _, exp, _) if cmd.eq_ignore_ascii_case("params") => exp,
+            Expression::UnaryCommand(UnaryCommand::Named(cmd), exp, _)
+            | Expression::BinaryCommand(BinaryCommand::Named(cmd), _, exp, _)
+                if cmd.eq_ignore_ascii_case("params") =>
+            {
+                exp
+            }
             _ => return Vec::new(),
         };
 
@@ -149,13 +209,17 @@ impl LintRunner<LintData> for ExpressionRunner {
                         if let Some(Expression::String(name, span, _)) = values.first() {
                             (name, span)
                         } else {
-                            continue
+                            continue;
                         }
                     }
                     _ => continue,
                 };
-                if RESERVED.contains(&&**name) {
-                    return vec![Arc::new(CodeS23ReassignReservedVariable::new(Variant::Overwrite(name.to_string(), span.clone()), processed, config.severity()))];
+                if is_reserved(name) {
+                    return vec![Arc::new(CodeS23ReassignReservedVariable::new(
+                        Variant::Overwrite(name.to_string(), span.clone()),
+                        processed,
+                        config.severity(),
+                    ))];
                 }
             }
         }
@@ -166,7 +230,7 @@ impl LintRunner<LintData> for ExpressionRunner {
 
 pub enum Variant {
     Overwrite(String, Range<usize>),
-    NeverRestored((String, Range<usize>),(String, Range<usize>)),
+    NeverRestored((String, Range<usize>), (String, Range<usize>)),
     SavedWhileSaved(String, Range<usize>, Range<usize>, String, Range<usize>),
 }
 
@@ -174,9 +238,9 @@ impl Variant {
     #[must_use]
     pub fn span(&self) -> Range<usize> {
         match self {
-            Self::Overwrite(_, span) |
-            Self::NeverRestored((_, span), _) |
-            Self::SavedWhileSaved(_, span, _, _, _) => span.clone(),
+            Self::Overwrite(_, span)
+            | Self::NeverRestored((_, span), _)
+            | Self::SavedWhileSaved(_, span, _, _, _) => span.clone(),
         }
     }
 }
@@ -194,7 +258,7 @@ impl Code for CodeS23ReassignReservedVariable {
     }
 
     fn link(&self) -> Option<&str> {
-        Some("/lints/sqf.html#reasign_reserved_variable")
+        Some("/lints/sqf.html#reassign_reserved_variable")
     }
 
     fn severity(&self) -> Severity {
@@ -203,9 +267,13 @@ impl Code for CodeS23ReassignReservedVariable {
 
     fn message(&self) -> String {
         match &self.variant {
-            Variant::Overwrite(var, _) => format!("Reassigning reserved variable `{var}`"),
-            Variant::NeverRestored((saved, _), (original, _)) => format!("Reserved variable `{original}` was never restored after being saved to `{saved}`"),
-            Variant::SavedWhileSaved(saved, _, _, original, _) => format!("Holder variable `{saved}` is overwritten before restoring `{original}`"),
+            Variant::Overwrite(var, _) => format!("reassigning reserved variable `{var}`"),
+            Variant::NeverRestored((saved, _), (original, _)) => format!(
+                "reserved variable `{original}` was never restored after being saved to `{saved}`"
+            ),
+            Variant::SavedWhileSaved(saved, _, _, original, _) => {
+                format!("holder variable `{saved}` is overwritten before restoring `{original}`")
+            }
         }
     }
 
@@ -226,8 +294,9 @@ impl CodeS23ReassignReservedVariable {
     }
 
     fn generate_processed(mut self, processed: &Processed) -> Self {
-        let Some(mut diag) = Diagnostic::from_code_processed(&self, self.variant.span(), processed) else {
-            return self
+        let Some(mut diag) = Diagnostic::from_code_processed(&self, self.variant.span(), processed)
+        else {
+            return self;
         };
         diag = diag.clear_labels();
         match &self.variant {
@@ -235,10 +304,9 @@ impl CodeS23ReassignReservedVariable {
                 let Some(info) = get_span_info(span, processed) else {
                     return self;
                 };
-                diag = diag.with_label(Label::primary(
-                    info.0,
-                    info.1,
-                ).with_message(format!("`{var}` is reserved")));
+                diag = diag.with_label(
+                    Label::primary(info.0, info.1).with_message(format!("`{var}` is reserved")),
+                );
             }
             Variant::NeverRestored((saved, saved_span), (original, original_span)) => {
                 let Some(saved_info) = get_span_info(saved_span, processed) else {
@@ -247,13 +315,15 @@ impl CodeS23ReassignReservedVariable {
                 let Some(original_info) = get_span_info(original_span, processed) else {
                     return self;
                 };
-                diag = diag.with_label(Label::secondary(
-                    saved_info.0,
-                    saved_info.1,
-                ).with_message(format!("`{original}` is modified here"))).with_label(Label::primary(
-                    original_info.0,
-                    original_info.1,
-                ).with_message(format!("`{saved}` is never restored to `{original}`")));
+                diag = diag
+                    .with_label(
+                        Label::secondary(saved_info.0, saved_info.1)
+                            .with_message(format!("`{original}` is modified here")),
+                    )
+                    .with_label(
+                        Label::primary(original_info.0, original_info.1)
+                            .with_message(format!("`{saved}` is never restored to `{original}`")),
+                    );
             }
             Variant::SavedWhileSaved(saved, saved_span, changed_span, original, original_span) => {
                 let Some(saved_info) = get_span_info(saved_span, processed) else {
@@ -265,16 +335,18 @@ impl CodeS23ReassignReservedVariable {
                 let Some(original_info) = get_span_info(original_span, processed) else {
                     return self;
                 };
-                diag = diag.with_label(Label::primary(
-                    saved_info.0,
-                    saved_info.1,
-                ).with_message(format!("`{saved}` is overwritten before restoring `{original}`"))).with_label(Label::secondary(
-                    changed_span.0,
-                    changed_span.1,
-                ).with_message(format!("`{original}` is changed"))).with_label(Label::secondary(
-                    original_info.0,
-                    original_info.1,
-                ).with_message(format!("`{saved}` saves the state of {original}")));
+                diag =
+                    diag.with_label(Label::primary(saved_info.0, saved_info.1).with_message(
+                        format!("`{saved}` is overwritten before restoring `{original}`"),
+                    ))
+                    .with_label(
+                        Label::secondary(changed_span.0, changed_span.1)
+                            .with_message(format!("`{original}` is changed")),
+                    )
+                    .with_label(
+                        Label::secondary(original_info.0, original_info.1)
+                            .with_message(format!("`{saved}` saves the state of {original}")),
+                    );
             }
         }
         self.diagnostic = Some(diag);

@@ -302,6 +302,7 @@ Statements {
                                 span: 247..255,
                                 issues: [],
                                 calls: [],
+                                code_strings: [],
                             },
                         ),
                         Code(
@@ -330,6 +331,7 @@ Statements {
                                 span: 265..271,
                                 issues: [],
                                 calls: [],
+                                code_strings: [],
                             },
                         ),
                     ],
@@ -386,4 +388,5 @@ Statements {
     span: 0..307,
     issues: [],
     calls: [],
+    code_strings: [],
 }

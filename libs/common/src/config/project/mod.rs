@@ -11,6 +11,7 @@ use crate::{error::Error, toml_lint::TomlLint};
 use super::deprecated;
 
 pub mod files;
+pub mod format;
 pub mod hemtt;
 pub mod inspector;
 pub mod lint;
@@ -46,6 +47,9 @@ pub struct ProjectConfig {
 
     /// HEMTT command configuration
     hemtt: hemtt::HemttConfig,
+
+    /// Options for `hemtt format`
+    format: format::FormatOptions,
 
     // Preprocessor options
     preprocessor: preprocessor::PreprocessorOptions,
@@ -125,6 +129,12 @@ impl ProjectConfig {
     }
 
     #[must_use]
+    /// Options for `hemtt format`
+    pub const fn format(&self) -> &format::FormatOptions {
+        &self.format
+    }
+
+    #[must_use]
     /// Preprocessor specific configuration
     pub const fn preprocessor(&self) -> &preprocessor::PreprocessorOptions {
         &self.preprocessor
@@ -184,6 +194,14 @@ impl ProjectConfig {
     }
 
     #[must_use]
+    pub fn with_preprocessor(self, preprocessor: preprocessor::PreprocessorOptions) -> Self {
+        Self {
+            preprocessor,
+            ..self
+        }
+    }
+
+    #[must_use]
     fn gen_expected_paths(prefix: &String, mainprefix: Option<&String>) -> Vec<String> {
         let path = mainprefix
             .map_or_else(
@@ -232,6 +250,9 @@ pub struct ProjectFile {
 
     #[serde(default)]
     hemtt: hemtt::HemttSectionFile,
+
+    #[serde(default)]
+    format: format::FormatSectionFile,
 
     #[serde(default)]
     preprocessor: preprocessor::PreprocessorOptionsFile,
@@ -296,6 +317,7 @@ impl TryFrom<ProjectFile> for ProjectConfig {
             properties: file.properties,
             files: file.files.into(),
             lints: file.lints.into(),
+            format: file.format.into(),
             preprocessor: file.preprocessor.into(),
             inspector: inspector::InspectorOptions::default(),
             rapify: file.rapify.into(),
@@ -334,7 +356,7 @@ impl TryFrom<ProjectFile> for ProjectConfig {
 mod test_helper {
     use std::collections::HashMap;
 
-    use super::{files, hemtt, lint, preprocessor, rapify, signing, version};
+    use super::{files, format, hemtt, lint, preprocessor, rapify, signing, version};
 
     impl super::ProjectConfig {
         #[must_use]
@@ -353,6 +375,7 @@ mod test_helper {
                 files: files::FilesSectionFile::default(),
                 lints: lint::LintSectionFile::default(),
                 hemtt: hemtt::HemttSectionFile::default(),
+                format: format::FormatSectionFile::default(),
                 rapify: rapify::RapifySectionFile::default(),
                 preprocessor: preprocessor::PreprocessorOptionsFile::default(),
                 signing: signing::SigningSectionFile::default(),

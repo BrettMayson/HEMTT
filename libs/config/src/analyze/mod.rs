@@ -5,7 +5,7 @@ use hemtt_common::{
     toml_lint::{TomlLintConfigTarget, TomlLintDef},
 };
 use hemtt_workspace::{
-    addons::{Addon, DefinedFunctions, Localizations, MagazineWellInfo},
+    addons::{Addon, ConfigDependencies, DefinedFunctions, Localizations, MagazineWellInfo},
     lint::LintManager,
     lint_manager,
     reporting::{Codes, Processed, TomlLintCode},
@@ -25,6 +25,7 @@ pub struct LintData {
     pub(crate) functions_defined: Arc<Mutex<DefinedFunctions>>,
     pub(crate) magazine_well_info: Arc<Mutex<MagazineWellInfo>>,
     pub(crate) quoted_code: Arc<Mutex<Vec<Arc<Processed>>>>,
+    pub(crate) dependencies: Arc<Mutex<ConfigDependencies>>,
 }
 impl LintData {
     fn clone_with_path(&self, path: String) -> Self {
@@ -34,6 +35,7 @@ impl LintData {
             functions_defined: self.functions_defined.clone(),
             magazine_well_info: self.magazine_well_info.clone(),
             quoted_code: self.quoted_code.clone(),
+            dependencies: self.dependencies.clone(),
         }
     }
     pub(crate) fn unpack(
@@ -43,6 +45,7 @@ impl LintData {
         DefinedFunctions,
         MagazineWellInfo,
         Vec<Arc<Processed>>,
+        ConfigDependencies,
     ) {
         debug_assert_eq!(Arc::strong_count(&self.localizations), 1);
         (
@@ -59,6 +62,7 @@ impl LintData {
                 .into_inner()
                 .expect("not poisoned"),
             Arc::try_unwrap(self.quoted_code)
+            Arc::try_unwrap(self.dependencies)
                 .expect("not poisoned")
                 .into_inner()
                 .expect("not poisoned"),
@@ -237,7 +241,8 @@ pub fn lint_all(project: Option<&ProjectConfig>, addons: &Vec<Addon>) -> Codes {
     let mut manager = LintManager::new(
         project.map_or_else(Default::default, |project| project.lints().config().clone()),
         project.map_or_else(RuntimeArguments::default, |p| p.runtime().clone()),
-    );
+    )
+    .with_group("config");
     let _e = manager.extend(
         crate::analyze::CONFIG_LINTS
             .iter()

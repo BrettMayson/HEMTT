@@ -46,6 +46,52 @@ impl Config {
         patches
     }
 
+    #[must_use]
+    /// The functions in `CfgFunctions` that the game runs by itself, like with `preInit = 1`
+    ///
+    /// The names are in lowercase
+    pub fn functions_run_by_game(&self) -> Vec<String> {
+        fn classes(properties: &[Property]) -> impl Iterator<Item = (&str, &[Property])> {
+            properties.iter().filter_map(|property| match property {
+                Property::Class(Class::Local {
+                    name, properties, ..
+                }) => Some((name.as_str(), properties.as_slice())),
+                _ => None,
+            })
+        }
+        let mut found = Vec::new();
+        for (_, tags) in
+            classes(&self.0).filter(|(name, _)| name.eq_ignore_ascii_case("CfgFunctions"))
+        {
+            for (tag_class, categories) in classes(tags) {
+                let tag = categories
+                    .iter()
+                    .find_map(|property| match property {
+                        Property::Entry {
+                            name,
+                            value: Value::Str(tag),
+                            ..
+                        } if name.as_str().eq_ignore_ascii_case("tag") => Some(tag.value()),
+                        _ => None,
+                    })
+                    .unwrap_or(tag_class);
+                for (function, properties) in
+                    classes(categories).flat_map(|(_, functions)| classes(functions))
+                {
+                    let runs = properties.iter().any(|property| {
+                        matches!(property, Property::Entry { name, .. }
+                            if ["preinit", "postinit", "prestart"]
+                                .contains(&name.as_str().to_ascii_lowercase().as_str()))
+                    });
+                    if runs {
+                        found.push(format!("{tag}_fnc_{function}").to_lowercase());
+                    }
+                }
+            }
+        }
+        found
+    }
+
     pub fn auto_units(&mut self, prefixes: &[&str]) -> usize {
         self.auto_add("CfgVehicles", "units", prefixes)
     }

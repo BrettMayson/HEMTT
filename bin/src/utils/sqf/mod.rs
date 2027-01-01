@@ -28,9 +28,9 @@ enum Subcommands {
     ///
     /// ## False Positives
     ///
-    /// This command does not full parse your SQF files.
+    /// This command does not fully parse your SQF files.
     ///
-    /// It will not change words in strings in comments, but it may change words that will break your program
+    /// It will not change words in strings or comments, but it may change words in a way that breaks your program
     ///
     /// ```sqf
     /// // script_macros.hpp
@@ -51,7 +51,7 @@ enum Subcommands {
     Case(case::SqfCaseArgs),
 }
 
-/// Execute the paa command
+/// Execute the sqf command
 ///
 /// # Errors
 /// [`Error`] depending on the modules

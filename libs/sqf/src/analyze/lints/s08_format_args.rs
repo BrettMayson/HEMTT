@@ -1,9 +1,12 @@
 use std::{cmp::Ordering, ops::Range, sync::Arc};
 
 use hemtt_common::config::LintConfig;
-use hemtt_workspace::{lint::{AnyLintRunner, Lint, LintRunner}, reporting::{Code, Codes, Diagnostic, Processed, Severity}};
+use hemtt_workspace::{
+    lint::{AnyLintRunner, Lint, LintRunner},
+    reporting::{Code, Codes, Diagnostic, Processed, Severity},
+};
 
-use crate::{analyze::LintData, Expression, UnaryCommand};
+use crate::{Expression, UnaryCommand, analyze::LintData};
 
 crate::analyze::lint!(LintS08FormatArgs);
 
@@ -21,7 +24,7 @@ impl Lint<LintData> for LintS08FormatArgs {
     }
 
     fn documentation(&self) -> &'static str {
-r#"### Example
+        r#"### Example
 
 **Incorrect**
 ```sqf
@@ -61,7 +64,7 @@ The `format` and `formatText` commands requires the correct number of arguments 
 struct Runner;
 impl LintRunner<LintData> for Runner {
     type Target = crate::Expression;
-    
+
     fn run(
         &self,
         _project: Option<&hemtt_common::config::ProjectConfig>,
@@ -87,6 +90,7 @@ impl LintRunner<LintData> for Runner {
             return vec![Arc::new(CodeS08FormatArgs::new(
                 expression.full_span(),
                 "format string: empty array".to_string(),
+                "needs a format string",
                 processed,
                 config.severity(),
             ))];
@@ -94,12 +98,13 @@ impl LintRunner<LintData> for Runner {
         let Expression::String(format, _, _) = &args[0] else {
             return Vec::new();
         };
-    
+
         #[allow(clippy::option_if_let_else)]
-        if let Some(problem) = get_format_problem(format, args.len() - 1) {
+        if let Some((problem, label)) = get_format_problem(format, args.len() - 1) {
             vec![Arc::new(CodeS08FormatArgs::new(
                 target.full_span(),
                 problem,
+                label,
                 processed,
                 config.severity(),
             ))]
@@ -110,7 +115,7 @@ impl LintRunner<LintData> for Runner {
 }
 
 #[must_use]
-fn get_format_problem(input: &str, extra_args: usize) -> Option<String> {
+fn get_format_problem(input: &str, extra_args: usize) -> Option<(String, &'static str)> {
     let format = format!("{input} "); // add extra terminator
 
     let mut tokens: Vec<usize> = Vec::new();
@@ -130,8 +135,9 @@ fn get_format_problem(input: &str, extra_args: usize) -> Option<String> {
                     .unwrap_or_default();
                 tokens.push(token_value);
             } else if c != '%' {
-                return Some(format!(
-                    "format string: non-escaped \"%\" [at index {token_start}]"
+                return Some((
+                    format!("format string: non-escaped \"%\" [at index {token_start}]"),
+                    "use `%%` for a percent sign",
                 ));
             }
         }
@@ -143,17 +149,23 @@ fn get_format_problem(input: &str, extra_args: usize) -> Option<String> {
     let max_index = *tokens.iter().max().unwrap_or(&0);
 
     match extra_args.cmp(tokens.iter().max().unwrap_or(&0)) {
-        Ordering::Less => Some(format!(
-            "format string: undefined tokens [used \"%{max_index}\", passed {extra_args}]"
+        Ordering::Less => Some((
+            format!("format string: undefined tokens [used \"%{max_index}\", passed {extra_args}]"),
+            "not enough arguments",
         )),
-        Ordering::Greater => Some(format!(
-            "format string: unused args [used \"%{max_index}\", passed {extra_args}]"
+        Ordering::Greater => Some((
+            format!("format string: unused args [used \"%{max_index}\", passed {extra_args}]"),
+            "too many arguments",
         )),
         Ordering::Equal => {
             if max_index > tokens.len() {
-                Some(format!(
-                    "format string: skipped tokens [used \"%{max_index}\", but only {} tokens]",
-                    tokens.len()
+                Some((
+                    format!(
+                        "format string: skipped tokens [used \"%{max_index}\", but only {} token{}]",
+                        tokens.len(),
+                        if tokens.len() == 1 { "" } else { "s" }
+                    ),
+                    "not every argument is used",
                 ))
             } else {
                 None
@@ -166,6 +178,7 @@ fn get_format_problem(input: &str, extra_args: usize) -> Option<String> {
 pub struct CodeS08FormatArgs {
     span: Range<usize>,
     problem: String,
+    label: &'static str,
 
     severity: Severity,
     diagnostic: Option<Diagnostic>,
@@ -189,8 +202,7 @@ impl Code for CodeS08FormatArgs {
     }
 
     fn label_message(&self) -> String {
-        // TODO: provide a label message
-        String::new()
+        self.label.to_string()
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {
@@ -200,19 +212,23 @@ impl Code for CodeS08FormatArgs {
 
 impl CodeS08FormatArgs {
     #[must_use]
-    pub fn new(span: Range<usize>, problem: String, processed: &Processed, severity: Severity) -> Self {
+    pub fn new(
+        span: Range<usize>,
+        problem: String,
+        label: &'static str,
+        processed: &Processed,
+        severity: Severity,
+    ) -> Self {
         Self {
             span,
             problem,
+            label,
 
             severity,
             diagnostic: None,
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS08FormatArgs);

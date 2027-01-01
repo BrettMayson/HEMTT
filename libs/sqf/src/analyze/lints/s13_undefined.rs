@@ -1,6 +1,6 @@
 use crate::{
-    analyze::{inspector::Issue, LintData},
     Statements,
+    analyze::{LintData, inspector::Issue},
 };
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
@@ -19,7 +19,7 @@ impl Lint<LintData> for LintS13Undefined {
         130
     }
     fn description(&self) -> &'static str {
-        "Undefined Variable"
+        "Checks for local variables that are not defined"
     }
     fn documentation(&self) -> &'static str {
         r#"### Configuration
@@ -126,10 +126,10 @@ impl Code for CodeS13Undefined {
         "L-S13"
     }
     fn link(&self) -> Option<&str> {
-        Some("/analysis/sqf.html#undefined")
+        Some("/lints/sqf.html#undefined")
     }
     fn message(&self) -> String {
-        format!("Undefined variable `{}`", self.variable)
+        format!("undefined variable `{}`", self.variable)
     }
     fn label_message(&self) -> String {
         String::from("undefined variable")
@@ -163,8 +163,6 @@ impl CodeS13Undefined {
         }
         .generate_processed(processed)
     }
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS13Undefined);

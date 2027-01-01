@@ -15,6 +15,7 @@ use crate::{
 pub mod error;
 
 pub mod launcher;
+mod placeholders;
 mod platforms;
 pub mod preset;
 
@@ -149,6 +150,31 @@ pub mod preset;
 /// A list of [Startup Parameters](https://community.bistudio.com/wiki/Arma_3:_Startup_Parameters) to pass to the Arma 3 executable.
 ///
 /// `-skipIntro`, `-noSplash` and `-showScriptErrors` are always passed.
+///
+/// `{{HEMTT_PROJECT_ROOT}}` is replaced with the absolute path of the project root, the folder that contains `.hemtt`.
+/// Use it to pass the path of a file in your project, wherever the project is on each machine:
+///
+/// ```toml,fp=.hemtt/launch.toml
+/// [server]
+/// parameters = [
+///     "-config={{HEMTT_PROJECT_ROOT}}/.hemtt/server.cfg",
+/// ]
+/// ```
+///
+/// On Linux and macOS the path is written as Proton sees it, `/home/me/my_mod` becomes `Z:\home\me\my_mod`.
+///
+/// The placeholder also works in the parameters of [global profiles](#global-profiles), and in the arguments after `--`.
+/// Other placeholders that start with `{{HEMTT_` are an error, any other text is passed to the game as is.
+///
+/// Avoid relative paths in parameters. HEMTT passes them to the game unchanged, and the game decides what they are relative to:
+///
+/// - On Windows, HEMTT starts the game with the project root as its working directory,
+///   but the game may look in another folder.
+/// - On Linux and macOS, the game is started by Steam, which sets the working directory. HEMTT has no control over it.
+///
+/// With the Flatpak version of Steam, HEMTT only gives the game access to `.hemttout/dev`.
+/// Allow it to read the other files you pass to it, for example with
+/// `flatpak override --user --filesystem=/home/me/my_mod/.hemtt:ro com.valvesoftware.Steam`.
 ///
 /// ### executable
 ///
@@ -311,7 +337,7 @@ pub struct LaunchArgs {
     ///
     /// If unspecified, it will default to 1.
     instances: Option<u8>,
-    #[arg(long = "quick", short = 'Q')]
+    #[arg(long = "quick", short = 'Q', conflicts_with_all = ["define_macro", "undefine_macro"])]
     /// Skips the build step, launching the last built version
     ///
     /// Will throw an error if no build has been made, or no symlink exists.
@@ -334,6 +360,13 @@ impl LaunchArgs {
             instances: Some(1),
             ..Default::default()
         }
+    }
+
+    #[must_use]
+    /// Use the files in the PBOs, also if the profile turns on file patching
+    pub const fn without_file_patching(mut self) -> Self {
+        self.no_filepatching = true;
+        self
     }
 }
 

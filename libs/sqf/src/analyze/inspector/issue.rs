@@ -23,6 +23,8 @@ pub enum Issue {
     CallingUserCode {
         span: Range<usize>,
         var: String,
+        /// Saved in the profile of the player, instead of only kept while the game runs
+        saved: bool,
     },
     MismatchedTypes {
         command: String,
@@ -97,23 +99,23 @@ impl InvalidArgs {
     pub fn message(&self, command: &str) -> String {
         match self {
             Self::TypeNotExpected { .. } | Self::FuncTypeNotExpected { .. } => {
-                format!("Invalid argument type for `{command}`")
+                format!("invalid argument type for `{command}`")
             }
-            Self::NilResultUsed { .. } => format!("Invalid argument (nil) for `{command}`"),
+            Self::NilResultUsed { .. } => format!("invalid argument (nil) for `{command}`"),
             Self::DefaultDifferentType { default, .. } => {
                 if default.is_none() {
                     String::from(
-                        "Default value is not an expected type for the parameter (from header)",
+                        "default value is not an expected type for the parameter (from header)",
                     )
                 } else {
-                    String::from("Default value is not an expected type for the parameter")
+                    String::from("default value is not an expected type for the parameter")
                 }
             }
             Self::ExpectedDifferentTypeHeader { .. } => {
-                String::from("Expected value does not match (from Header)")
+                String::from("expected value does not match (from header)")
             }
             Self::InvalidReturnType { .. } => {
-                String::from("Invalid function return type (from Header)")
+                String::from("invalid function return type (from header)")
             }
         }
     }

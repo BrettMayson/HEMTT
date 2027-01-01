@@ -1,8 +1,8 @@
 use crate::{
-    analyze::{inspector::Issue, LintData},
     Statements,
+    analyze::{LintData, inspector::Issue},
 };
-use hemtt_common::config::{LintConfig, LintEnabled};
+use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
     lint::{AnyLintRunner, Lint, LintRunner},
     reporting::{Code, Codes, Diagnostic, Processed, Severity},
@@ -19,7 +19,7 @@ impl Lint<LintData> for LintS16NotPrivate {
         160
     }
     fn description(&self) -> &'static str {
-        "Not Private Var"
+        "Checks for local variables that are not `private`"
     }
     fn documentation(&self) -> &'static str {
         r#"### Example
@@ -31,7 +31,7 @@ _z = 6;
 
 ### Explanation
 
-Checks local variables that are not private.
+Checks local variables that are not private. Without `private`, a variable with the same name in the code that called this function is changed instead.
 
 ### Ignoring False Positives
 
@@ -44,7 +44,7 @@ _fromUpper = 5;
 "#
     }
     fn default_config(&self) -> LintConfig {
-        LintConfig::help().with_enabled(LintEnabled::Pedantic)
+        LintConfig::help()
     }
     fn runners(&self) -> Vec<Box<dyn AnyLintRunner<LintData>>> {
         vec![Box::new(Runner)]
@@ -102,10 +102,10 @@ impl Code for CodeS16NotPrivate {
         "L-S16"
     }
     fn link(&self) -> Option<&str> {
-        Some("/analysis/sqf.html#not_private")
+        Some("/lints/sqf.html#not_private")
     }
     fn message(&self) -> String {
-        format!("Local variable `{}` is not private", self.variable)
+        format!("local variable `{}` is not private", self.variable)
     }
     fn label_message(&self) -> String {
         String::from("can be private")
@@ -145,8 +145,6 @@ impl CodeS16NotPrivate {
         }
         .generate_processed(processed)
     }
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS16NotPrivate);

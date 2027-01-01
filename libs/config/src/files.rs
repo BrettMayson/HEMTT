@@ -49,7 +49,17 @@ pub fn can_rapify(entry: &WorkspacePath) -> Result<bool, hemtt_workspace::Error>
     Ok(buffer != b"\0raP")
 }
 
+/// Is this a `model.cfg`?
+///
+/// They are config files used by binarize, they are checked but are not part of the PBO.
+#[must_use]
+pub fn is_model_config(entry: &WorkspacePath) -> bool {
+    entry.filename().eq_ignore_ascii_case("model.cfg")
+}
+
 /// The files in an addon that should be config-checked.
+///
+/// This includes `model.cfg`, which is checked but never rapified.
 ///
 /// Honours the addon's `rapify` settings: nothing if it is disabled, and
 /// anything matching an `exclude` pattern is left out.
@@ -75,7 +85,7 @@ pub fn checkable(root: &WorkspacePath, addon: &Addon) -> Result<Vec<WorkspacePat
     let mut files = Vec::new();
     let addon_root = format!("/{}/", addon.folder());
     for entry in root.join(addon.folder())?.walk_dir()? {
-        if !entry.is_file()? || !can_rapify(&entry)? {
+        if !entry.is_file()? || !(is_model_config(&entry) || can_rapify(&entry)?) {
             continue;
         }
         // Patterns are relative to the addon folder, like the other `addon.toml` excludes,

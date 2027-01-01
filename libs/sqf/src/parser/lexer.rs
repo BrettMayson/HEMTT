@@ -1,18 +1,16 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use chumsky::prelude::*;
-use chumsky::text::ident;
+use chumsky::{
+    input::{SliceInput, StrInput},
+    prelude::*,
+    text::ascii::ident,
+};
+use hemtt_workspace::reporting::CharIndex;
 
 use crate::StringWrapper;
 
 pub type Tokens = Vec<(Token, Range<usize>)>;
-
-macro_rules! chain_collect {
-    ($Collect:ty: $($value:expr),+ $(,)?) => {
-        std::iter::empty()$(.chain($value))+.collect::<$Collect>()
-    };
-}
 
 pub fn strip_comments(tokens: &mut Tokens) {
     tokens.retain(|(token, _)| !matches!(token, Token::Comment(..)));
@@ -132,33 +130,59 @@ impl Operator {
     }
 }
 
-/// Lexes a raw SQF file into a token list, to be passed onto the parser stage.
+/// An error of the lexer, the span is in characters
+pub type Error<'src> = Rich<'src, char, Range<usize>>;
+type Extra<'src> = extra::Err<Error<'src>>;
+
+/// Text with spans in characters
 ///
-/// # Errors
-/// Returns chumsky's [`Simple`] error type, which is a wrapper around [`Range<usize>`] and [`String`].
-pub fn run(input: impl AsRef<str>) -> Result<Tokens, Vec<Simple<char>>> {
-    lexer().parse(input.as_ref())
+/// Spans in the output of the preprocessor are too, so what is known about the code there can be
+/// looked up with the span of a token, and of everything that is parsed from the tokens.
+trait Source<'src>:
+    StrInput<'src>
+    + Input<'src, Token = char, Span = Range<usize>>
+    + SliceInput<'src, Slice = &'src str>
+{
+}
+impl<'src, I> Source<'src> for I where
+    I: StrInput<'src>
+        + Input<'src, Token = char, Span = Range<usize>>
+        + SliceInput<'src, Slice = &'src str>
+{
 }
 
-fn lexer() -> impl Parser<char, Tokens, Error = Simple<char>> {
+/// Lexes a raw SQF file into a token list, to be passed onto the parser stage.
+///
+/// The index is the one of the input, [`Processed`](hemtt_workspace::reporting::Processed) has it.
+///
+/// # Errors
+/// If the input contains something that is not a token
+pub fn run<'src>(input: &'src str, index: &'src CharIndex) -> Result<Tokens, Vec<Error<'src>>> {
+    lexer()
+        .parse(input.map_span(|span: SimpleSpan| index.to_chars(span.into_range())))
+        .into_result()
+}
+
+fn lexer<'src, I: Source<'src>>() -> impl Parser<'src, I, Tokens, Extra<'src>> {
     end().padded().map(|()| vec![]).or(comment()
         .or(base())
-        .map_with_span(|token, span| (token, span))
+        .map_with(|token, extra| (token, extra.span()))
         .padded()
         .repeated()
+        .collect()
         .then_ignore(end()))
 }
 
-fn base() -> impl Parser<char, Token, Error = Simple<char>> {
+fn base<'src, I: Source<'src>>() -> impl Parser<'src, I, Token, Extra<'src>> {
     let number = number().map(Token::Number);
-    let identifier = ident().map(Token::Identifier);
+    let identifier = ident().map(|name: &str| Token::Identifier(name.to_string()));
     let string_single = string('\'').map(|s| Token::String(s.into(), StringWrapper::SingleQuote));
-    let string_double = string('\"').map(|s| Token::String(s.into(), StringWrapper::DoubleQuote));
+    let string_double = string('"').map(|s| Token::String(s.into(), StringWrapper::DoubleQuote));
 
     // a constant (ident, number or string) must not be immediately followed
     // by another constant (without whitespace), or something is wrong
     let constant = choice((number, identifier, string_single, string_double)).boxed();
-    let not_constant = constant.clone().not().ignored().or(end()).rewind();
+    let not_constant = constant.clone().not();
 
     choice((
         operator().map(Token::Operator),
@@ -168,32 +192,23 @@ fn base() -> impl Parser<char, Token, Error = Simple<char>> {
 }
 
 /// Captures comments
-fn comment() -> impl Parser<char, Token, Error = Simple<char>> {
-    choice((
-        multi_line_comment().map(Token::Comment),
-        single_line_comment().map(Token::Comment),
-    ))
+fn comment<'src, I: Source<'src>>() -> impl Parser<'src, I, Token, Extra<'src>> {
+    let multi_line = just("/*")
+        .then(any().and_is(just("*/").not()).repeated())
+        .then(just("*/"))
+        .to_slice();
+    let single_line = just("//")
+        .then(any().and_is(newline().not()).repeated())
+        .to_slice();
+    choice((multi_line, single_line)).map(|comment: &str| Token::Comment(comment.to_string()))
 }
 
-fn multi_line_comment() -> impl Parser<char, String, Error = Simple<char>> {
-    just("/*").then(just("*/").not().repeated()).then(just("*/"))
-    .map(|((prefix, comment), suffix)| {
-        chain_collect!(String: prefix.chars(), comment, suffix.chars())
-    })
-}
-
-fn single_line_comment() -> impl Parser<char, String, Error = Simple<char>> {
-    just("//")
-        .then(newline().not().repeated())
-        .map(|(prefix, comment)| chain_collect!(String: prefix.chars(), comment))
-}
-
-fn newline() -> impl Parser<char, (), Error = Simple<char>> {
+fn newline<'src, I: Source<'src>>() -> impl Parser<'src, I, (), Extra<'src>> + Clone {
     just("\r\n").or(just("\n")).ignored()
 }
 
 #[allow(clippy::cast_precision_loss)]
-fn number() -> impl Parser<char, crate::Scalar<f32>, Error = Simple<char>> {
+fn number<'src, I: Source<'src>>() -> impl Parser<'src, I, crate::Scalar<f32>, Extra<'src>> {
     choice((
         number_float_exponent(),
         number_float_basic(),
@@ -203,60 +218,59 @@ fn number() -> impl Parser<char, crate::Scalar<f32>, Error = Simple<char>> {
     .map(crate::Scalar)
 }
 
-fn number_hex() -> impl Parser<char, u64, Error = Simple<char>> {
-    let digits = one_of("0123456789abcdefABCDEF").repeated().at_least(1);
+fn number_hex<'src, I: Source<'src>>() -> impl Parser<'src, I, u64, Extra<'src>> {
     just("$")
         .or(just("0x"))
-        .ignore_then(digits)
-        .collect::<String>()
-        .map(|value| u64::from_str_radix(&value, 16))
-        .try_map(error_map)
+        .ignore_then(
+            any()
+                .filter(char::is_ascii_hexdigit)
+                .repeated()
+                .at_least(1)
+                .to_slice(),
+        )
+        .try_map(|digits, span| u64::from_str_radix(digits, 16).map_err(|e| invalid(&e, span)))
 }
 
-fn number_int() -> impl Parser<char, u64, Error = Simple<char>> {
+fn number_int<'src, I: Source<'src>>() -> impl Parser<'src, I, u64, Extra<'src>> {
     number_digits()
-        .collect::<String>()
-        //.then_ignore(just('.').not().rewind())
-        .from_str::<u64>()
-        .try_map(error_map)
+        .to_slice()
+        .try_map(|digits: &str, span| digits.parse().map_err(|e| invalid(&e, span)))
 }
 
-fn number_float_exponent() -> impl Parser<char, f32, Error = Simple<char>> {
+fn number_float_exponent<'src, I: Source<'src>>() -> impl Parser<'src, I, f32, Extra<'src>> {
     number_digits()
-        .chain(just('.'))
+        .then(just('.'))
         .or_not()
-        .chain::<char, _, _>(number_digits())
-        .chain::<char, _, _>(one_of("eE"))
-        .chain::<char, _, _>(one_of("-+").or_not())
-        .chain::<char, _, _>(number_digits())
-        .collect::<String>()
-        .from_str::<f32>()
-        .try_map(error_map)
+        .then(number_digits())
+        .then(one_of("eE"))
+        .then(one_of("-+").or_not())
+        .then(number_digits())
+        .to_slice()
+        .try_map(|number: &str, span| number.parse().map_err(|e| invalid(&e, span)))
 }
 
-fn number_float_basic() -> impl Parser<char, f32, Error = Simple<char>> {
+fn number_float_basic<'src, I: Source<'src>>() -> impl Parser<'src, I, f32, Extra<'src>> {
     number_digits()
         .or_not()
-        .chain::<char, _, _>(just('.'))
-        .chain::<char, _, _>(number_digits())
-        .collect::<String>()
-        .from_str::<f32>()
-        .try_map(error_map)
+        .then(just('.'))
+        .then(number_digits())
+        .to_slice()
+        .try_map(|number: &str, span| number.parse().map_err(|e| invalid(&e, span)))
 }
 
-fn number_digits() -> impl Parser<char, Vec<char>, Error = Simple<char>> {
-    one_of("0123456789").repeated().at_least(1)
+fn number_digits<'src, I: Source<'src>>() -> impl Parser<'src, I, (), Extra<'src>> {
+    any().filter(char::is_ascii_digit).repeated().at_least(1)
 }
 
-fn string(delimiter: char) -> impl Parser<char, String, Error = Simple<char>> {
-    let content = just(delimiter).not().or(just([delimiter; 2]).to(delimiter));
-    just(delimiter)
-        .ignore_then(content.repeated())
-        .then_ignore(just(delimiter))
+fn string<'src, I: Source<'src>>(delimiter: char) -> impl Parser<'src, I, String, Extra<'src>> {
+    none_of(delimiter)
+        .or(just([delimiter; 2]).to(delimiter))
+        .repeated()
         .collect()
+        .delimited_by(just(delimiter), just(delimiter))
 }
 
-fn operator() -> impl Parser<char, Operator, Error = Simple<char>> + Copy {
+fn operator<'src, I: Source<'src>>() -> impl Parser<'src, I, Operator, Extra<'src>> {
     choice((
         just("&&").to(Operator::And),
         just("||").to(Operator::Or),
@@ -280,7 +294,7 @@ fn operator() -> impl Parser<char, Operator, Error = Simple<char>> + Copy {
     ))
 }
 
-fn control() -> impl Parser<char, Control, Error = Simple<char>> + Copy {
+fn control<'src, I: Source<'src>>() -> impl Parser<'src, I, Control, Extra<'src>> {
     choice((
         just(";").to(Control::Terminator),
         just(",").to(Control::Separator),
@@ -293,11 +307,6 @@ fn control() -> impl Parser<char, Control, Error = Simple<char>> + Copy {
     ))
 }
 
-#[inline]
-fn error_map<T, E, I>(result: Result<T, E>, span: Range<usize>) -> Result<T, Simple<I>>
-where
-    E: ToString,
-    I: std::hash::Hash + Eq,
-{
-    result.map_err(|err| Simple::custom(span, err))
+fn invalid<'src>(error: &impl ToString, span: Range<usize>) -> Error<'src> {
+    Rich::custom(span, error.to_string())
 }

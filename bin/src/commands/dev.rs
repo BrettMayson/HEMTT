@@ -48,7 +48,7 @@ pub struct Command {
     pub(crate) global: crate::GlobalArgs,
 }
 
-#[derive(clap::Args, Debug)]
+#[derive(Clone, clap::Args, Debug)]
 #[allow(clippy::module_name_repetitions)]
 pub struct DevArgs {
     #[arg(long, short, action = clap::ArgAction::Append, verbatim_doc_comment)]
@@ -72,6 +72,9 @@ pub struct DevArgs {
     ///
     /// They will be copied directly into the PBO, not .bin version is created.
     pub(crate) no_rap: bool,
+
+    #[clap(flatten)]
+    pub(crate) macros: super::MacroArgs,
 }
 
 #[derive(Clone, clap::Args, Debug)]
@@ -174,7 +177,7 @@ pub fn context(
         }
     }
 
-    let mut executor = Executor::new(ctx);
+    let mut executor = Executor::new(dev.macros.apply(ctx));
     global_modules(&mut executor);
 
     executor.collapse(Collapse::Yes);

@@ -4,14 +4,17 @@ pub use error::Error;
 #[macro_use]
 extern crate tracing;
 
+pub mod baseline;
 pub mod commands;
 pub mod context;
 pub mod controller;
+pub mod coverage;
 pub mod error;
 pub mod executor;
 pub mod link;
 pub mod logging;
 pub mod modules;
+pub mod output;
 mod progress;
 pub mod report;
 pub mod update;
@@ -75,8 +78,11 @@ enum Commands {
     New(commands::new::Command),
     Check(commands::check::Command),
     Dev(commands::dev::Command),
+    Docs(commands::docs::Command),
     Doctor(commands::doctor::Command),
     Explain(commands::explain::Command),
+    #[clap(alias = "fmt")]
+    Format(commands::format::Command),
     Launch(commands::launch::Command),
     License(commands::license::Command),
     Link(commands::link::Command),
@@ -123,6 +129,11 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
 
     let debug = cfg!(debug_assertions);
 
+    let format = match &cli.command {
+        Some(Commands::Check(cmd)) => cmd.format(),
+        _ => output::Format::Human,
+    };
+
     let is_simple_command = matches!(
         cli.command,
         Some(
@@ -136,16 +147,22 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
                 | Commands::Value(_)
                 | Commands::Doctor(_)
                 | Commands::Explain(_)
+                | Commands::Format(_)
         )
     );
 
     if debug {
         static INIT: std::sync::Once = std::sync::Once::new();
         INIT.call_once(|| {
-            logging::init(cli.global.verbosity, false).expect("Failed to initialize logging");
+            logging::init(cli.global.verbosity, false, format.is_machine())
+                .expect("Failed to initialize logging");
         });
     } else if !matches!(cli.command, Some(Commands::Value(_))) {
-        logging::init(cli.global.verbosity, !is_simple_command)?;
+        logging::init(
+            cli.global.verbosity,
+            !is_simple_command,
+            format.is_machine(),
+        )?;
     }
 
     // doctor reports the update status itself
@@ -180,8 +197,10 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
         Commands::New(cmd) => commands::new::execute(cmd),
         Commands::Check(cmd) => commands::check::execute(cmd),
         Commands::Dev(cmd) => commands::dev::execute(cmd, &[], false).map(|(r, _)| r),
+        Commands::Docs(cmd) => commands::docs::execute(cmd),
         Commands::Doctor(cmd) => commands::doctor::execute(cmd),
         Commands::Explain(cmd) => commands::explain::execute(cmd),
+        Commands::Format(cmd) => commands::format::execute(cmd),
         Commands::Launch(cmd) => commands::launch::execute(cmd),
         Commands::License(cmd) => commands::license::execute(cmd),
         Commands::Link(cmd) => commands::link::execute(cmd),
@@ -203,7 +222,11 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
 
     match report {
         Ok(report) => {
-            report.write_to_stdout();
+            if format.is_machine() {
+                println!("{}", output::machine(&report, format)?);
+            } else {
+                report.write_to_stdout();
+            }
             if !is_simple_command {
                 report.write_ci_annotations()?;
             }

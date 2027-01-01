@@ -1,6 +1,6 @@
 use crate::{
-    analyze::{inspector::Issue, LintData},
     Statements,
+    analyze::{LintData, inspector::Issue},
 };
 use hemtt_common::config::LintConfig;
 use hemtt_workspace::{
@@ -22,8 +22,7 @@ impl Lint<LintData> for LintS54BranchTypesMismatch {
         "Checks for branch types mismatch"
     }
     fn documentation(&self) -> &'static str {
-        r#"
-        ### Example
+        r#"### Example
 
 **Incorrect**
 ```sqf
@@ -87,10 +86,10 @@ impl Code for CodeS54BranchTypesMismatch {
         "L-S54"
     }
     fn link(&self) -> Option<&str> {
-        Some("/analysis/sqf.html#branch_types_mismatch")
+        Some("/lints/sqf.html#branch_types_mismatch")
     }
     fn message(&self) -> String {
-        format!("Branch types mismatch in command `{}`", self.command)
+        format!("branch types mismatch in command `{}`", self.command)
     }
     fn label_message(&self) -> String {
         "mismatched types".to_string()
@@ -119,8 +118,6 @@ impl CodeS54BranchTypesMismatch {
         }
         .generate_processed(processed)
     }
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(CodeS54BranchTypesMismatch);

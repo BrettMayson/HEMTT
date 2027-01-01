@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Diagnostic, Label, Processed},
 };
 
-use crate::{analyze::LintData, Property, Value};
+use crate::{Property, Value, analyze::LintData};
 
 crate::analyze::lint!(LintC06UnexpectedArray);
 
@@ -24,7 +24,7 @@ impl Lint<LintData> for LintC06UnexpectedArray {
     }
 
     fn documentation(&self) -> &'static str {
-"### Example
+        "### Example
 
 **Incorrect**
 ```hpp
@@ -138,7 +138,9 @@ impl Code06UnexpectedArray {
             ..
         } = &self.property
         else {
-            panic!("Code06UnexpectedArray::generate_processed called on non-Code06UnexpectedArray property");
+            panic!(
+                "Code06UnexpectedArray::generate_processed called on non-Code06UnexpectedArray property"
+            );
         };
         let array_start = processed
             .mapping(array.span.start)

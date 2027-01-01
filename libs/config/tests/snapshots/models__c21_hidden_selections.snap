@@ -1,0 +1,20 @@
+---
+source: libs/config/tests/models.rs
+expression: "lint_with_model(HIDDEN_SELECTIONS, Some(model_cfg),\nvec![lod(VISUAL, &[\"camo\", \"Camo2\"], None)], \"L-C21\")"
+---
+[0m[1m[38;5;11mwarning[L-C21][0m[1m: hidden selection `camo2` is not a section of `box.p3d`[0m
+  [0m[36m┌─[0m abe/addons/main/config.cpp:5:39
+  [0m[36m│[0m
+[0m[36m5[0m [0m[36m│[0m         hiddenSelections[] = {"Camo", [0m[33m"camo2"[0m, "camoo", ""};
+  [0m[36m│[0m                                       [0m[33m^^^^^^^[0m [0m[33mnot in `sections[]`[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [36mnote[0m: its texture can't be changed, add it to `sections[]` of the model in `model.cfg`
+
+
+[0m[1m[38;5;11mwarning[L-C21][0m[1m: hidden selection `camoo` does not exist in `box.p3d`[0m
+  [0m[36m┌─[0m abe/addons/main/config.cpp:5:48
+  [0m[36m│[0m
+[0m[36m5[0m [0m[36m│[0m         hiddenSelections[] = {"Camo", "camo2", [0m[33m"camoo"[0m, ""};
+  [0m[36m│[0m                                                [0m[33m^^^^^^^[0m [0m[33mnot in the model[0m
+  [0m[36m│[0m
+  [0m[36m=[0m [33mhelp[0m: did you mean `camo`, `camo2`?

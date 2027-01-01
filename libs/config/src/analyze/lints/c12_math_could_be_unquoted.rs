@@ -6,7 +6,7 @@ use hemtt_workspace::{
     reporting::{Code, Diagnostic, Processed, Severity},
 };
 
-use crate::{analyze::LintData, Item, Number, Property, Value};
+use crate::{Item, Number, Property, Value, analyze::LintData};
 
 crate::analyze::lint!(LintC12MathCouldBeUnquoted);
 
@@ -20,7 +20,7 @@ impl Lint<LintData> for LintC12MathCouldBeUnquoted {
     }
 
     fn description(&self) -> &'static str {
-        "Reports on quoted math statements that could be evaulated at build-time"
+        "Reports on quoted math statements that could be evaluated at build-time"
     }
 
     fn documentation(&self) -> &'static str {
@@ -50,7 +50,7 @@ x = 1+1; // HEMTT will evaluate at build-time to 2
 ```
 
 ### Explanation
-Quoted math statements will have to be evaulated on each use in-game, by allowing HEMTT to evaluate the math at build-time you can save some performance."#
+Quoted math statements will have to be evaluated on each use in-game, by allowing HEMTT to evaluate the math at build-time you can save some performance."#
     }
 
     fn default_config(&self) -> LintConfig {
@@ -80,12 +80,23 @@ impl LintRunner<LintData> for Runner {
         let Some(processed) = processed else {
             return vec![];
         };
+        // HEMTT doesn't rapify them, so it can't evaluate the math
+        if processed
+            .sources()
+            .first()
+            .is_some_and(|(path, _)| crate::files::is_model_config(path))
+        {
+            return vec![];
+        }
         let Property::Entry { name, value, .. } = target else {
             return vec![];
         };
         let name = name.as_str().to_lowercase();
         let ignore = if let Some(toml::Value::Array(ignore)) = config.option("ignore") {
-            ignore.iter().map(|v| v.as_str().expect("ignore items must be strings")).collect::<Vec<&str>>()
+            ignore
+                .iter()
+                .map(|v| v.as_str().expect("ignore items must be strings"))
+                .collect::<Vec<&str>>()
         } else {
             vec!["text", "name", "displayname", "icontext"]
         };
@@ -94,10 +105,28 @@ impl LintRunner<LintData> for Runner {
         }
         let check_if_equation = !match config.option("forced") {
             Some(toml::Value::Boolean(forced)) => *forced,
-            Some(toml::Value::Array(forced)) => forced.iter().map(|v| v.as_str().expect("forced items must be strings").to_lowercase()).any(|x| x == name.as_str()),
-            None => ["initspeed", "ambient", "diffuse", "forceddiffuse", "emmisive", "specular", "specularpower"].contains(&name.as_str()),
+            Some(toml::Value::Array(forced)) => forced
+                .iter()
+                .map(|v| {
+                    v.as_str()
+                        .expect("forced items must be strings")
+                        .to_lowercase()
+                })
+                .any(|x| x == name.as_str()),
+            None => [
+                "initspeed",
+                "ambient",
+                "diffuse",
+                "forceddiffuse",
+                "emmisive",
+                "specular",
+                "specularpower",
+            ]
+            .contains(&name.as_str()),
             _ => {
-                println!("Invalid forced value on math_could_be_unquoted, expected boolean or array of strings");
+                println!(
+                    "Invalid forced value on math_could_be_unquoted, expected boolean or array of strings"
+                );
                 false
             }
         };
@@ -144,10 +173,11 @@ fn check_str(
 ) {
     let raw_string = target_str.value();
     // check if it contains some kind of math ops (avoid false positives from `displayName = "556";`)
-    if check_if_equation && !(raw_string.contains('+')
-        || raw_string.contains('-')
-        || raw_string.contains('*')
-        || raw_string.contains('/'))
+    if check_if_equation
+        && !(raw_string.contains('+')
+            || raw_string.contains('-')
+            || raw_string.contains('*')
+            || raw_string.contains('/'))
     {
         return;
     }
@@ -186,7 +216,7 @@ impl Code for Code12MathCouldBeUnquoted {
     }
 
     fn message(&self) -> String {
-        "Math could be unquoted".to_string()
+        "math could be unquoted".to_string()
     }
 
     fn label_message(&self) -> String {
@@ -194,7 +224,7 @@ impl Code for Code12MathCouldBeUnquoted {
     }
 
     fn note(&self) -> Option<String> {
-        Some("Could remove quotes to allow evaluation at build-time".to_string())
+        Some("remove the quotes to allow evaluation at build-time".to_string())
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {
@@ -218,9 +248,6 @@ impl Code12MathCouldBeUnquoted {
         }
         .generate_processed(processed)
     }
-
-    fn generate_processed(mut self, processed: &Processed) -> Self {
-        self.diagnostic = Diagnostic::from_code_processed(&self, self.span.clone(), processed);
-        self
-    }
 }
+
+hemtt_workspace::generate_processed!(Code12MathCouldBeUnquoted);
