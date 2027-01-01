@@ -18,8 +18,9 @@ pub type Sources = Vec<(WorkspacePath, String)>;
 #[derive(Debug)]
 /// A processed file
 pub struct Processed {
-    sources: Sources,
-    included_files: Vec<WorkspacePath>,
+    // Shared with every sub-region, a config can have a lot of them
+    sources: Arc<Sources>,
+    included_files: Arc<Vec<WorkspacePath>>,
 
     output: String,
     clean_output: String,
@@ -29,19 +30,19 @@ pub struct Processed {
     char_index: CharIndex,
 
     /// character offset for each line
-    line_offsets: HashMap<WorkspacePath, HashMap<usize, usize>>,
+    line_offsets: Arc<HashMap<WorkspacePath, HashMap<usize, usize>>>,
 
     /// string offset(start, stop), source, source position
     mappings: Vec<Mapping>,
     mappings_interval: intervaltree::IntervalTree<usize, usize>,
 
-    macros: HashMap<String, Vec<(Position, Definition)>>,
+    macros: Arc<HashMap<String, Vec<(Position, Definition)>>>,
 
     #[allow(dead_code)]
     #[cfg(feature = "lsp")]
     /// Map of token definition to usage
     /// (definition, usages)
-    usage: HashMap<Position, Vec<Position>>,
+    usage: Arc<HashMap<Position, Vec<Position>>>,
 
     /// Warnings
     warnings: Codes,
@@ -338,15 +339,15 @@ impl Processed {
         )?;
 
         let mut processed = Self {
-            sources: processing.sources,
-            included_files,
+            sources: Arc::new(processing.sources),
+            included_files: Arc::new(included_files),
             char_index: CharIndex::new(&processing.output),
             directives: processing.directives,
             output: processing.output,
             clean_output: String::new(),
             clean_output_line_indexes: Vec::new(),
             clean_char_index: CharIndex::default(),
-            line_offsets: processing.line_offsets,
+            line_offsets: Arc::new(processing.line_offsets),
             mappings_interval: processing
                 .mappings
                 .iter()
@@ -360,9 +361,9 @@ impl Processed {
                 .collect(),
             mappings: processing.mappings,
             total_chars: processing.total_chars,
-            macros,
+            macros: Arc::new(macros),
             #[cfg(feature = "lsp")]
-            usage,
+            usage: Arc::new(usage),
             warnings,
             uses_debug_macro: false,
             expansions: ExpansionMetadataStore::new(),
@@ -381,7 +382,7 @@ impl Processed {
 
     #[must_use]
     /// Get the included files
-    pub const fn included_files(&self) -> &Vec<WorkspacePath> {
+    pub fn included_files(&self) -> &Vec<WorkspacePath> {
         &self.included_files
     }
 
@@ -399,7 +400,7 @@ impl Processed {
 
     #[must_use]
     /// Get the files used in preprocessing
-    pub const fn sources(&self) -> &Sources {
+    pub fn sources(&self) -> &Sources {
         &self.sources
     }
 
@@ -560,7 +561,7 @@ impl Processed {
 
     #[must_use]
     /// Get the macros defined
-    pub const fn macros(&self) -> &HashMap<String, Vec<(Position, Definition)>> {
+    pub fn macros(&self) -> &HashMap<String, Vec<(Position, Definition)>> {
         &self.macros
     }
 
@@ -620,44 +621,64 @@ impl Processed {
     }
 
     #[must_use]
-    /// Extract a sub-region of the processed output and remap its source mappings.
+    /// Create a [`Processed`] for text that is in a part of the output, like the code in a string
+    ///
+    /// `boundaries` has the offset in `new_output` for each character of `from_span`, and for the
+    /// end of it. All offsets are in characters.
+    ///
     /// # Panics
+    /// If `boundaries` is not for `from_span`
     pub fn select_sub_region(
         &self,
         new_output: String,
+        boundaries: &[usize],
         from_span: &Range<usize>,
-        add_source: Option<&str>,
+        ignore_variables: &[&str],
     ) -> Self {
-        let mut boundaries = Vec::with_capacity(new_output.chars().count() + 1);
-        let mut byte_offset = 0;
-        for c in new_output.chars() {
-            boundaries.push(byte_offset);
-            byte_offset += c.len_utf8();
-        }
-        boundaries.push(byte_offset);
+        assert_eq!(
+            boundaries.len(),
+            from_span.len() + 1,
+            "there must be a boundary for every character, and for the end"
+        );
+        let total_chars = new_output.chars().count();
+        let translate = |range: &Range<usize>| {
+            if range.start >= from_span.end || range.end <= from_span.start {
+                return None;
+            }
+            let start = boundaries[range.start.max(from_span.start) - from_span.start];
+            let end = if range.end >= from_span.end {
+                // what is at the end of the region is also what is right after the new output,
+                // that is where the parser reports an unexpected end
+                total_chars + 1
+            } else {
+                boundaries[range.end - from_span.start]
+            };
+            (start < end).then_some(start..end)
+        };
+
+        // where each line of the new output starts
+        let lines: Vec<usize> = std::iter::once(0)
+            .chain(
+                new_output
+                    .chars()
+                    .enumerate()
+                    .filter(|(_, c)| *c == '\n')
+                    .map(|(offset, _)| offset + 1),
+            )
+            .collect();
+        let line_col = |offset: usize| {
+            let line = lines.partition_point(|start| *start <= offset);
+            LineCol(offset, (line, offset - lines[line - 1] + 1))
+        };
 
         let mappings: Vec<Mapping> = self
             .mappings
             .iter()
             .filter_map(|m| {
-                let start = m.processed_start().offset();
-                if start < from_span.start || start >= from_span.end {
-                    return None;
-                }
-                let end = m.processed_end().offset();
-                let start_idx = (start - from_span.start).min(boundaries.len() - 1);
-                let end_idx = (end - from_span.start).min(boundaries.len() - 1);
-                let start = boundaries[start_idx];
-                let end = boundaries[end_idx] + 1;
-                if start >= end {
-                    return None;
-                }
+                let range = translate(&(m.processed_start().offset()..m.processed_end().offset()))?;
                 Some(Mapping {
                     source: m.source,
-                    processed: (
-                        LineCol::from_content(&new_output, start),
-                        LineCol::from_content(&new_output, end),
-                    ),
+                    processed: (line_col(range.start), line_col(range.end)),
                     original: m.original.clone(),
                     token: m.token.clone(),
                     was_macro: m.was_macro,
@@ -676,22 +697,29 @@ impl Processed {
             })
             .collect();
 
-        let mut sources = self.sources.clone();
-        assert!(!sources.is_empty(), "Sources cannot be empty");
-        if let Some(add_source) = add_source
-            && !add_source.is_empty()
-            && let Some((dummy, _)) = sources.first()
-        {
-            sources.push((dummy.clone(), add_source.to_string()));
+        let mut expansions = ExpansionMetadataStore::new();
+        for (range, metadata) in self.expansions.iter() {
+            if let Some(range) = translate(range) {
+                expansions.register(range, metadata.clone());
+            }
         }
+        expansions.build_interval_tree();
 
-        let total_chars = new_output.chars().count();
+        let mut directives = self.directives.clone();
+        // where the branches are in the output is not the same in the sub-region
+        directives.conditionals.clear();
+        directives
+            .ignored_variables
+            .extend(ignore_variables.iter().map(ToString::to_string));
+
         let mut processed = Self {
-            sources,
+            sources: self.sources.clone(),
             included_files: self.included_files.clone(),
+            char_index: CharIndex::new(&new_output),
             output: new_output,
             clean_output: String::new(),
             clean_output_line_indexes: Vec::new(),
+            clean_char_index: CharIndex::default(),
             total_chars,
             line_offsets: self.line_offsets.clone(),
             mappings_interval,
@@ -699,10 +727,11 @@ impl Processed {
             macros: self.macros.clone(),
             #[cfg(feature = "lsp")]
             usage: self.usage.clone(),
+            // they are already reported for the whole file
             warnings: Vec::new(),
-            no_rapify: self.no_rapify,
             uses_debug_macro: self.uses_debug_macro,
-            expansions: self.expansions.clone(),
+            directives,
+            expansions,
         };
 
         clean_output(&mut processed);
@@ -736,7 +765,7 @@ impl Processed {
 
     #[cfg(feature = "lsp")]
     #[must_use]
-    pub const fn usage(&self) -> &HashMap<Position, Vec<Position>> {
+    pub fn usage(&self) -> &HashMap<Position, Vec<Position>> {
         &self.usage
     }
 
@@ -745,8 +774,8 @@ impl Processed {
     pub fn cache(self) -> CacheProcessed {
         CacheProcessed {
             output: self.clean_output,
-            macros: self.macros,
-            usage: self.usage,
+            macros: Arc::unwrap_or_clone(self.macros),
+            usage: Arc::unwrap_or_clone(self.usage),
         }
     }
 }

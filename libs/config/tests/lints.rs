@@ -152,12 +152,16 @@ fn test_collect_localizations() {
 #[test]
 fn test_collect_quoted_code() {
     let (_, report) = lint(stringify!(collect_quoted_code), None);
-    let quoted_code: Vec<(String, Option<String>)> = report
+    let quoted_code: Vec<(&str, &[String], Option<&str>)> = report
         .quoted_code()
         .iter()
-        .map(|p| {
-            let inspector_pragma = p.source(1).map(|s| s.1.clone());
-            (p.as_str().to_string(), inspector_pragma)
+        .map(|code| {
+            let processed = code.processed();
+            (
+                processed.as_str(),
+                processed.ignored_variables(),
+                code.event(),
+            )
         })
         .collect();
     insta::assert_compact_debug_snapshot!(quoted_code);
@@ -166,13 +170,66 @@ fn test_collect_quoted_code() {
 #[test]
 fn test_collect_quoted_code_complex() {
     let (_, report) = lint(stringify!(collect_quoted_code_complex), None);
-    let quoted_code: Vec<(String, Option<String>)> = report
+    let quoted_code: Vec<(&str, &[String], Option<&str>)> = report
         .quoted_code()
         .iter()
-        .map(|p| {
-            let inspector_pragma = p.source(1).map(|s| s.1.clone());
-            (p.as_str().to_string(), inspector_pragma)
+        .map(|code| {
+            let processed = code.processed();
+            (
+                processed.as_str(),
+                processed.ignored_variables(),
+                code.event(),
+            )
         })
         .collect();
     insta::assert_compact_debug_snapshot!(quoted_code);
+}
+
+/// The code is decoded, but what is in it still has to be found in the file
+#[test]
+fn test_collect_quoted_code_offsets() {
+    let (_, report) = lint(stringify!(collect_quoted_code_offsets), None);
+    let code: Vec<&str> = report
+        .quoted_code()
+        .iter()
+        .map(|code| code.processed().as_str())
+        .collect();
+    assert_eq!(
+        code,
+        [
+            r#"hint "first"; systemChat "second"; alpha = 1;"#,
+            "hint 'ünïcödé 日本'; bravo = 2;",
+            "charlie = 3;\ndelta = \"four\";\necho = 5;",
+            "foxtrot = 6",
+            "golf",
+        ]
+    );
+    let words = [
+        vec!["hint", "first", "systemChat", "second", "alpha"],
+        vec!["hint", "bravo"],
+        vec!["charlie", "delta", "four", "echo"],
+        // what is made by a macro is where the macro is used
+        vec![],
+        vec!["golf"],
+    ];
+    for (code, words) in report.quoted_code().iter().zip(words) {
+        let processed = code.processed();
+        for word in words {
+            let byte = processed.as_str().find(word).expect("word is in the code");
+            let offset = processed.char_index().to_char(byte);
+            let mapping = processed.mapping(offset).expect("mapped");
+            let (_, source) = processed.source(mapping.source()).expect("has a source");
+            assert!(
+                source[mapping.original_start()..].starts_with(word),
+                "{word} is at {:?}",
+                &source[mapping.original_start()..mapping.original_end()]
+            );
+        }
+        // where an unexpected end is reported
+        assert!(processed.mapping(processed.output_chars()).is_some());
+    }
+    let from_macro = report.quoted_code()[3].processed();
+    let mapping = from_macro.mapping(0).expect("mapped");
+    assert!(mapping.was_macro());
+    assert_eq!(mapping.token().symbol().to_string(), "WRAP");
 }

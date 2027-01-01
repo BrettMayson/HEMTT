@@ -575,3 +575,65 @@ fn baseline_from_before_lowercase_messages() {
         .does_not_print("L-S13")
         .does_not_print("BCCW1");
 }
+
+/// Append a button with SQF in its handlers to a config of the clean workspace
+fn write_handlers(handlers: &str) {
+    let config = common::read("addons/main/config.cpp");
+    write(
+        "addons/main/config.cpp",
+        format!("{config}class RscTest {{\n{handlers}\n}};\n"),
+    );
+}
+
+#[sealed_test]
+fn sqf_in_config_is_checked() {
+    let _directory = clean_workspace();
+    write_handlers(r#"onLoad = "hint ""a""; private _a = ;";"#);
+    let line = common::read("addons/main/config.cpp")
+        .lines()
+        .position(|line| line.starts_with("onLoad"))
+        .unwrap()
+        + 1;
+    let result = run(&["check"]);
+    assert!(matches!(result.fails(), Error::ReportFailed));
+    result
+        .prints("error[SPE2]")
+        // the `;` where a value is missing, after the escaped quotes
+        .prints(&format!("addons/main/config.cpp:{line}:36"));
+}
+
+/// Which entries are handlers comes from the wiki, not everything that starts with `on` is
+#[sealed_test]
+fn sqf_in_config_is_checked_for_all_ui_events() {
+    let _directory = clean_workspace();
+    write_handlers(r#"onTreeSelChanged = "private _a = ;";"#);
+    run(&["check"]).prints("error[SPE2]");
+}
+
+#[sealed_test]
+fn text_in_config_is_not_an_event() {
+    let _directory = clean_workspace();
+    write_handlers(r#"onlyText = "private _a = ;";"#);
+    run(&["check"]).succeeds().does_not_print("SPE2");
+}
+
+#[sealed_test]
+fn sqf_in_config_can_have_multiple_lines() {
+    let _directory = clean_workspace();
+    write_handlers(r#"onLoad = "hint 'a';" \n "hint 'b';";"#);
+    run(&["check"]).succeeds().does_not_print("error[");
+}
+
+#[sealed_test]
+fn sqf_file_lints_do_not_check_configs() {
+    let _directory = clean_workspace();
+    write(
+        ".hemtt/lints/forbid.toml",
+        "message = \"forbidden\"\n[sqf.file]\npatterns = [\"RscTest\"]\n",
+    );
+    write_handlers("onLoad = \"hint 'a';\";\nonUnload = \"hint 'b';\";");
+    run(&["check"]).succeeds().does_not_print("forbidden");
+    // the lint does work
+    write("addons/main/forbidden.sqf", "hint \"RscTest\";\n");
+    run(&["check"]).prints("forbidden");
+}

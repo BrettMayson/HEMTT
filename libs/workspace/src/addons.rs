@@ -13,9 +13,8 @@ use tracing::{trace, warn};
 
 use crate::WorkspacePath;
 use crate::position::Position;
-use crate::reporting::{Code, Mapping, Processed};
 use crate::remote_exec::RemoteExec;
-use crate::reporting::{Code, Mapping, Suppression};
+use crate::reporting::{Code, Mapping, Processed, Suppression};
 
 #[derive(thiserror::Error, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -298,6 +297,34 @@ impl MentionedFunctions {
     }
 }
 
+#[derive(Debug, Clone)]
+/// SQF in a string of a config
+pub struct QuotedCode {
+    processed: Arc<Processed>,
+    event: Option<String>,
+}
+
+impl QuotedCode {
+    #[must_use]
+    /// `event` is for a string that is only code if there is a UI event with that name
+    pub const fn new(processed: Arc<Processed>, event: Option<String>) -> Self {
+        Self { processed, event }
+    }
+
+    #[must_use]
+    pub const fn processed(&self) -> &Arc<Processed> {
+        &self.processed
+    }
+
+    #[must_use]
+    /// The lowercase name of the UI event that has to exist for this to be code, without the `on`
+    ///
+    /// `None` if it is always code
+    pub fn event(&self) -> Option<&str> {
+        self.event.as_deref()
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct BuildData {
     required_version: Arc<RwLock<Option<RequiredVersion>>>,
@@ -307,7 +334,7 @@ pub struct BuildData {
     functions_used: Arc<Mutex<UsedFunctions>>,
     functions_mentioned: Arc<Mutex<Vec<MentionedFunctions>>>,
     magazine_well_info: Arc<Mutex<MagazineWellInfo>>,
-    quoted_code: Arc<Mutex<Vec<Arc<Processed>>>>,
+    quoted_code: Arc<Mutex<Vec<QuotedCode>>>,
     config_dependencies: Arc<Mutex<Vec<ConfigDependencies>>>,
     suppressions: Arc<Mutex<Vec<Suppression>>>,
 }
@@ -395,8 +422,10 @@ impl BuildData {
     }
     #[must_use]
     /// Fetches the quoted code
-    pub fn quoted_code(&self) -> Arc<Mutex<Vec<Arc<Processed>>>> {
+    pub fn quoted_code(&self) -> Arc<Mutex<Vec<QuotedCode>>> {
         self.quoted_code.clone()
+    }
+    #[must_use]
     /// Fetches the dependencies of each config in the addon
     pub fn config_dependencies(&self) -> Arc<Mutex<Vec<ConfigDependencies>>> {
         self.config_dependencies.clone()

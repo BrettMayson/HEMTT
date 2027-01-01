@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use arma3_wiki::{
     Wiki,
-    model::{Call, Function, Version},
+    model::{Call, EventHandlerNamespace, Function, Version},
 };
 use hemtt_common::config::InspectorOptions;
 use hemtt_workspace::WorkspacePath;
@@ -249,6 +249,15 @@ impl Database {
     }
 
     #[must_use]
+    /// If there is an event for displays and controls with this name, without the `on` used in configs
+    pub fn is_ui_event(&self, name: &str) -> bool {
+        self.wiki
+            .event_handlers()
+            .get(&EventHandlerNamespace::UserInterface)
+            .is_some_and(|events| events.iter().any(|e| e.id().eq_ignore_ascii_case(name)))
+    }
+
+    #[must_use]
     /// A function documented by the wiki, if the project wants calls to it checked.
     ///
     /// Never one of the project's own functions, the wiki describes a released
@@ -469,6 +478,18 @@ examples: []
             panic!("expected an error");
         };
         assert!(error.to_string().contains("bananize.yml"), "{error}");
+    }
+
+    #[test]
+    fn ui_events() {
+        let database = Database::a3(false);
+        for event in ["buttonclick", "ButtonClick", "load", "treeselchanged"] {
+            assert!(database.is_ui_event(event), "{event}");
+        }
+        // an event of units, and the name with the prefix
+        for event in ["killed", "onLoad", ""] {
+            assert!(!database.is_ui_event(event), "{event}");
+        }
     }
 
     #[test]

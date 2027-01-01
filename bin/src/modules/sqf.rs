@@ -86,8 +86,6 @@ impl Module for SQFCompiler {
     fn pre_build(&self, ctx: &Context) -> Result<Report, Error> {
         let mut report = Report::new();
         let mut entries = Vec::new();
-        let mut quoted_sqf = Vec::new();
-        for addon in ctx.addons() {
         let mut fsms = Vec::new();
         for (addon, entry, mode) in ctx.find_in_addons(|addon| {
             let addon = Arc::new(addon.clone());
@@ -106,16 +104,6 @@ impl Module for SQFCompiler {
                     found.push((addon.clone(), entry, mode));
                 }
             }
-            quoted_sqf.extend(
-                addon
-                    .build_data()
-                    .quoted_code()
-                    .lock()
-                    .expect("mutex")
-                    .iter()
-                    .cloned()
-                    .map(|code| (addon.clone(), code)),
-            );
             Ok(found)
         })? {
             match mode {
@@ -124,6 +112,20 @@ impl Module for SQFCompiler {
             }
         }
         let database = self.database()?;
+        let mut quoted_sqf = Vec::new();
+        for addon in ctx.addons() {
+            let addon = Arc::new(addon.clone());
+            quoted_sqf.extend(
+                addon
+                    .build_data()
+                    .quoted_code()
+                    .lock()
+                    .expect("mutex")
+                    .iter()
+                    .filter(|code| code.event().is_none_or(|event| database.is_ui_event(event)))
+                    .map(|code| (addon.clone(), code.processed().clone())),
+            );
+        }
         let manager = match create_lint_manager(Some(ctx.config())) {
             Ok(manager) => Arc::new(manager),
             Err(errors) => {
@@ -248,14 +250,10 @@ impl Module for SQFCompiler {
             .par_iter()
             .map(|(addon, processed)| {
                 let mut report = Report::new();
-                let Some(source) = processed.source(0) else {
-                    return (report, ProjectFunctions::default());
-                };
-                let checked = hemtt_sqf::check::check(
+                let checked = hemtt_sqf::check::check_snippet(
                     processed,
                     Some(ctx.config()),
                     addon,
-                    &source.0,
                     database.clone(),
                     Some(manager.clone()),
                 );

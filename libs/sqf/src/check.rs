@@ -45,6 +45,34 @@ pub fn check(
     database: Arc<Database>,
     manager: Option<Arc<LintManager<LintData>>>,
 ) -> Checked {
+    let mut checked = check_snippet(processed, project, addon, database, manager);
+    if let Some(statements) = &checked.statements {
+        let fallback;
+        let raw_source =
+            if let Some((_, content)) = processed.sources().iter().find(|(p, _)| p == path) {
+                content.as_str()
+            } else {
+                fallback = path.read_to_string().unwrap_or_default();
+                fallback.as_str()
+            };
+        checked.codes.extend(analyze_toml(
+            statements, raw_source, path, project, processed,
+        ));
+    }
+    checked
+}
+
+#[must_use]
+/// Check SQF that is only a part of a file, such as the code in a string of a config.
+///
+/// Lints for whole files are not run, the file is not SQF.
+pub fn check_snippet(
+    processed: &Processed,
+    project: Option<&ProjectConfig>,
+    addon: &Arc<Addon>,
+    database: Arc<Database>,
+    manager: Option<Arc<LintManager<LintData>>>,
+) -> Checked {
     // Preprocessor warnings belong to the file as much as lint codes do
     let mut codes: Codes = processed.warnings().to_vec();
     match crate::parser::run(&database, processed) {
@@ -58,21 +86,6 @@ pub fn check(
                 manager,
             );
             codes.extend(lints);
-            let fallback;
-            let raw_source =
-                if let Some((_, content)) = processed.sources().iter().find(|(p, _)| p == path) {
-                    content.as_str()
-                } else {
-                    fallback = path.read_to_string().unwrap_or_default();
-                    fallback.as_str()
-                };
-            codes.extend(analyze_toml(
-                &statements,
-                raw_source,
-                path,
-                project,
-                processed,
-            ));
             Checked {
                 codes,
                 statements: Some(statements),
