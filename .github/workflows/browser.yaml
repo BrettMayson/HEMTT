@@ -12,11 +12,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout the source code
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Install wasm-pack
       run: cargo install wasm-pack
     - name: Rust Cache
-      uses: Swatinem/rust-cache@v2
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         key: browser
     - name: Build
@@ -26,7 +26,7 @@ jobs:
         mv libs/paa/pkg/hemtt_paa_bg.wasm hemtt_paa_bg.wasm
         mv libs/paa/pkg/hemtt_paa.js hemtt_paa.js
     - name: Upload
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: wasm
         path: |
@@ -39,9 +39,9 @@ jobs:
     needs: build-wasm
     steps:
     - name: Checkout the source code
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Download wasm
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: wasm
         path: wasm
@@ -57,7 +57,7 @@ jobs:
         zip -r firefox.zip *
         mv firefox.zip ../firefox.zip
     - name: Upload
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: firefox
         path: firefox.zip
@@ -68,9 +68,9 @@ jobs:
     needs: build-wasm
     steps:
     - name: Checkout the source code
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Download wasm
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: wasm
         path: wasm
@@ -86,7 +86,7 @@ jobs:
         zip -r chrome.zip *
         mv chrome.zip ../chrome.zip
     - name: Upload
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: chrome
         path: chrome.zip
