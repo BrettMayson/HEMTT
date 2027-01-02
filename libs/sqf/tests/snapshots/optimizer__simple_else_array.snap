@@ -1,0 +1,193 @@
+---
+source: libs/sqf/tests/optimizer.rs
+expression: optimize(stringify! (else_array))
+---
+Statements {
+    content: [
+        Expression(
+            BinaryCommand(
+                Named(
+                    "in",
+                ),
+                String(
+                    "a",
+                    0..3,
+                    DoubleQuote,
+                ),
+                Array(
+                    [
+                        String(
+                            "a",
+                            8..11,
+                            DoubleQuote,
+                        ),
+                        BinaryCommand(
+                            Else,
+                            Code(
+                                Statements {
+                                    content: [
+                                        Expression(
+                                            Number(
+                                                FloatOrd(
+                                                    1.0,
+                                                ),
+                                                14..15,
+                                            ),
+                                            14..15,
+                                        ),
+                                    ],
+                                    source: "1",
+                                    span: 14..15,
+                                    issues: [],
+                                    calls: [],
+                                    code_strings: [],
+                                },
+                            ),
+                            Code(
+                                Statements {
+                                    content: [
+                                        Expression(
+                                            Number(
+                                                FloatOrd(
+                                                    2.0,
+                                                ),
+                                                23..24,
+                                            ),
+                                            23..24,
+                                        ),
+                                    ],
+                                    source: "2",
+                                    span: 23..24,
+                                    issues: [],
+                                    calls: [],
+                                    code_strings: [],
+                                },
+                            ),
+                            17..21,
+                        ),
+                    ],
+                    8..25,
+                ),
+                4..6,
+            ),
+            0..26,
+        ),
+        AssignGlobal(
+            "x",
+            BinaryCommand(
+                Else,
+                Code(
+                    Statements {
+                        content: [
+                            Expression(
+                                Number(
+                                    FloatOrd(
+                                        3.0,
+                                    ),
+                                    33..34,
+                                ),
+                                33..34,
+                            ),
+                        ],
+                        source: "3",
+                        span: 33..34,
+                        issues: [],
+                        calls: [],
+                        code_strings: [],
+                    },
+                ),
+                Code(
+                    Statements {
+                        content: [
+                            Expression(
+                                Number(
+                                    FloatOrd(
+                                        4.0,
+                                    ),
+                                    42..43,
+                                ),
+                                42..43,
+                            ),
+                        ],
+                        source: "4",
+                        span: 42..43,
+                        issues: [],
+                        calls: [],
+                        code_strings: [],
+                    },
+                ),
+                36..40,
+            ),
+            28..44,
+        ),
+        Expression(
+            BinaryCommand(
+                Named(
+                    "then",
+                ),
+                UnaryCommand(
+                    Named(
+                        "if",
+                    ),
+                    Variable(
+                        "y",
+                        50..51,
+                    ),
+                    46..48,
+                ),
+                ConsumableArray(
+                    [
+                        Code(
+                            Statements {
+                                content: [
+                                    Expression(
+                                        Number(
+                                            FloatOrd(
+                                                5.0,
+                                            ),
+                                            59..60,
+                                        ),
+                                        59..60,
+                                    ),
+                                ],
+                                source: "5",
+                                span: 59..60,
+                                issues: [],
+                                calls: [],
+                                code_strings: [],
+                            },
+                        ),
+                        Code(
+                            Statements {
+                                content: [
+                                    Expression(
+                                        Number(
+                                            FloatOrd(
+                                                6.0,
+                                            ),
+                                            68..69,
+                                        ),
+                                        68..69,
+                                    ),
+                                ],
+                                source: "6",
+                                span: 68..69,
+                                issues: [],
+                                calls: [],
+                                code_strings: [],
+                            },
+                        ),
+                    ],
+                    62..66,
+                ),
+                53..57,
+            ),
+            46..70,
+        ),
+    ],
+    source: "\"a\" in [\"a\", {1} else {2}];\nx = {3} else {4};\nif (y) then {5} else {6};\n",
+    span: 0..71,
+    issues: [],
+    calls: [],
+    code_strings: [],
+}

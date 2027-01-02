@@ -230,6 +230,17 @@ impl Expression {
                             }
                         }
                         "then" => {
+                            // only safe as the arg of `then`, anything else could keep or modify the array
+                            if let Self::BinaryCommand(BinaryCommand::Else, if_true, if_false, else_range) = &right_o
+                                && let (Self::Code(_), Self::Code(_)) = (if_true.as_ref(), if_false.as_ref())
+                            {
+                                #[cfg(debug_assertions)]
+                                trace!("optimizing [B:else] => ConsumableArray");
+                                right_o = Self::ConsumableArray(
+                                    vec![if_true.as_ref().clone(), if_false.as_ref().clone()],
+                                    else_range.clone(),
+                                );
+                            }
                             if let Self::ConsumableArray(else_array, _cr) = &mut right_o
                                 && let Self::UnaryCommand(UnaryCommand::Named(if_cmd), if_rhs, if_range) = &left_o
                                 && if_cmd.eq_ignore_ascii_case("if")
@@ -289,13 +300,6 @@ impl Expression {
                     }
                     BinaryCommand::And | BinaryCommand::Or => {
                         return Self::nest_short_circuit(op_type, left_o, right_o, range.clone());
-                    }
-                    BinaryCommand::Else => {
-                        if let (Self::Code(_), Self::Code(_)) = (&left_o, &right_o) {
-                            #[cfg(debug_assertions)]
-                            trace!("optimizing [B:{}] => ConsumableArray", op_type.as_str());
-                            return Self::ConsumableArray(vec![left_o, right_o], range.clone());
-                        }
                     }
                     _ => {}
                 }
